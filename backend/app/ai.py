@@ -635,15 +635,18 @@ async def complete_text(content: MessageContent, *, model: str | None = None, ma
 
 
 def parse_json_text(text: str) -> Any:
-    """Parse model JSON, tolerating Markdown code fences or stray text around the object."""
+    """Parse model JSON, tolerating Markdown code fences, stray text or a second object after the first one."""
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
     try:
         return json.loads(cleaned)
     except json.JSONDecodeError:
-        start, end = cleaned.find("{"), cleaned.rfind("}")
-        if start == -1 or end <= start:
+        start = cleaned.find("{")
+        if start == -1:
             raise
-        return json.loads(cleaned[start:end + 1])
+        # Read exactly the first complete object; some models append another object or prose after it,
+        # which made a first-"{"-to-last-"}" slice fail with "Extra data".
+        value, _ = json.JSONDecoder().raw_decode(cleaned, start)
+        return value
 
 
 async def complete_json(content: MessageContent, *, model: str | None = None, max_tokens: int | None = None) -> Any:
