@@ -2,9 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { MouseEvent, useEffect, useMemo, useState } from "react";
+import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { Clock3, LayoutGrid, LucideIcon, Plus, Search, X } from "lucide-react";
+import { Check, ChevronDown, Clock3, LayoutGrid, LucideIcon, Plus, Search, X } from "lucide-react";
 
 import { ApplianceBadge } from "@/components/appliance-badge";
 import { OvernightBadge } from "@/components/recipe-details";
@@ -90,11 +90,10 @@ export function RecipeExplorer({ initialType }: { initialType?: string }) {
         return () => { window.clearTimeout(timer); controller.abort(); };
     }, [query, attempt]);
 
-    function selectFilter(option: FilterOption, event?: MouseEvent<HTMLButtonElement>) {
+    function selectFilter(option: FilterOption) {
         if (option.type !== filter.type) tick();
         setFilter(option);
         window.history.replaceState(null, "", option.type === allOption.type ? "/recipes" : `/recipes?type=${option.type}`);
-        event?.currentTarget.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
     }
 
     function retry() { tick(); setError(""); setAttempt((value) => value + 1); }
@@ -117,8 +116,8 @@ export function RecipeExplorer({ initialType }: { initialType?: string }) {
                 <p className="mt-3 h-5 text-sm text-bark" aria-live="polite">{summary}</p>
             </header>
 
-            <div className="sticky top-16 z-30 -mx-5 mt-4 bg-linen/90 px-5 py-3 backdrop-blur-md sm:-mx-8 sm:px-8">
-                <label className="relative block">
+            <div className="sticky top-16 z-30 -mx-5 mt-4 flex items-center gap-2 bg-linen/90 px-5 py-3 backdrop-blur-md sm:-mx-8 sm:px-8">
+                <label className="relative block min-w-0 flex-1">
                     <span className="sr-only">Rezepte durchsuchen</span>
                     <span className="pointer-events-none absolute top-1/2 left-4 grid -translate-y-1/2 text-bark/60" aria-hidden="true">
                         <AnimatePresence mode="wait" initial={false}>
@@ -136,28 +135,7 @@ export function RecipeExplorer({ initialType }: { initialType?: string }) {
                         </motion.button>}
                     </AnimatePresence>
                 </label>
-            </div>
-
-            {/* Kategorien als Chips statt Dropdown: am Handy auf einen Blick sichtbar und mit einem Tipp gewechselt. */}
-            <div className="-mx-5 scroll-px-5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:-mx-8 sm:scroll-px-8 sm:px-8 [&::-webkit-scrollbar]:hidden">
-                <ul className="flex w-max gap-2" aria-label="Kategorie">
-                    {options.map((option) => {
-                        const active = option.type === filter.type;
-                        return <li key={option.type}>
-                            <button type="button" onClick={(event) => selectFilter(option, event)} aria-pressed={active}
-                                className={`relative flex h-10 items-center rounded-full px-4 text-sm font-semibold transition-[color,transform] duration-200 select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 ${active ? "text-white" : "text-bark hover:text-espresso"}`}>
-                                {active
-                                    ? <motion.span layoutId="recipe-filter" className="absolute inset-0 rounded-full bg-espresso shadow-[0_8px_18px_-10px_rgba(66,52,33,0.8)]" transition={{ type: "spring", stiffness: 500, damping: 38 }} aria-hidden="true" />
-                                    : <span className="absolute inset-0 rounded-full bg-white ring-1 ring-espresso/[0.08]" aria-hidden="true" />}
-                                <span className="relative flex items-center gap-2">
-                                    <option.icon size={16} strokeWidth={2} className={active ? "text-saffron" : "text-caramel"} aria-hidden="true" />
-                                    {option.short}
-                                    {data && <span className={`text-xs font-medium tabular-nums ${active ? "text-white/60" : "text-bark/50"}`}>{counts[option.type] ?? 0}</span>}
-                                </span>
-                            </button>
-                        </li>;
-                    })}
-                </ul>
+                <CategoryFilter value={filter} counts={data ? counts : null} onChange={selectFilter} />
             </div>
 
             <AnimatePresence initial={false}>
@@ -184,6 +162,73 @@ export function RecipeExplorer({ initialType }: { initialType?: string }) {
                     </ul>}
         </div>
     </MotionConfig>;
+}
+
+/** Kategorie-Auswahl als Dropdown neben der Suche – mit Anzahl je Kategorie und Tastatursteuerung. */
+function CategoryFilter({ value, counts, onChange }: { value: FilterOption; counts: Record<string, number> | null; onChange: (option: FilterOption) => void }) {
+    const [isOpen, setIsOpen] = useState(false);
+    const rootRef = useRef<HTMLDivElement>(null);
+    const triggerRef = useRef<HTMLButtonElement>(null);
+    const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+    const isFiltered = value.type !== allOption.type;
+    const TriggerIcon = value.icon;
+
+    function close(returnFocus = true) {
+        setIsOpen(false);
+        if (returnFocus) triggerRef.current?.focus();
+    }
+
+    // Beim Öffnen die aktive Option fokussieren; Klick außerhalb schließt das Menü.
+    useEffect(() => {
+        if (!isOpen) return;
+        optionRefs.current[options.findIndex((option) => option.type === value.type)]?.focus({ preventScroll: true });
+        const onPointerDown = (event: PointerEvent) => { if (!rootRef.current?.contains(event.target as Node)) setIsOpen(false); };
+        document.addEventListener("pointerdown", onPointerDown);
+        return () => document.removeEventListener("pointerdown", onPointerDown);
+    }, [isOpen, value.type]);
+
+    function onListKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+        const current = optionRefs.current.findIndex((element) => element === document.activeElement);
+        const focusAt = (index: number) => optionRefs.current[(index + options.length) % options.length]?.focus();
+        if (event.key === "ArrowDown") { event.preventDefault(); focusAt(current + 1); }
+        else if (event.key === "ArrowUp") { event.preventDefault(); focusAt(current - 1); }
+        else if (event.key === "Home") { event.preventDefault(); focusAt(0); }
+        else if (event.key === "End") { event.preventDefault(); focusAt(options.length - 1); }
+        else if (event.key === "Escape") { event.preventDefault(); close(); }
+        else if (event.key === "Tab") setIsOpen(false);
+    }
+
+    return <div ref={rootRef} className="relative shrink-0">
+        <button ref={triggerRef} type="button" onClick={() => { tick(); setIsOpen((open) => !open); }} onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); setIsOpen(true); } }}
+            aria-haspopup="listbox" aria-expanded={isOpen} aria-label={`Kategorie filtern, aktuell: ${value.label}`}
+            className={`inline-flex h-12 items-center gap-2 rounded-full px-4 text-sm font-medium shadow-[0_1px_2px_rgba(66,52,33,0.05),0_12px_30px_-22px_rgba(66,52,33,0.35)] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 ${isFiltered ? "bg-espresso text-white" : "bg-white text-bark ring-1 ring-espresso/[0.08] hover:text-espresso"}`}>
+            <TriggerIcon size={17} strokeWidth={2} className={isFiltered ? "text-saffron" : "text-caramel"} aria-hidden="true" />
+            <span className="hidden max-w-40 truncate sm:inline">{isFiltered ? value.label : "Alle"}</span>
+            <ChevronDown size={16} strokeWidth={2.25} className={`transition-transform duration-200 ${isFiltered ? "text-white/60" : "text-bark/60"} ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+        </button>
+
+        <AnimatePresence>
+            {isOpen && <motion.div key="menu" role="listbox" aria-label="Kategorie" onKeyDown={onListKeyDown}
+                initial={{ opacity: 0, y: -6, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.97, transition: { duration: 0.12 } }} transition={{ type: "spring", stiffness: 520, damping: 34 }}
+                className="absolute top-full right-0 z-40 mt-2 w-[min(18rem,calc(100vw-2.5rem))] origin-top-right rounded-2xl bg-white p-1.5 shadow-[0_20px_50px_-12px_rgba(66,52,33,0.3)] ring-1 ring-espresso/[0.08]">
+                <p className="px-3 pt-2 pb-1.5 text-[11px] font-semibold tracking-[0.14em] text-bark/60">KATEGORIE</p>
+                {options.map((option, index) => {
+                    const isActive = option.type === value.type;
+                    return <div key={option.type}>
+                        {index === 1 && <div className="mx-3 my-1 h-px bg-espresso/[0.07]" aria-hidden="true" />}
+                        <button ref={(element) => { optionRefs.current[index] = element; }} type="button" role="option" aria-selected={isActive}
+                            onClick={() => { onChange(option); close(); }}
+                            className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition outline-none select-none focus-visible:bg-linen active:scale-[0.98] active:bg-linen ${isActive ? "text-espresso" : "text-bark hover:bg-linen hover:text-espresso"}`}>
+                            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl transition-colors ${isActive ? "bg-caramel text-white" : "bg-cream/80 text-caramel"}`}><option.icon size={17} strokeWidth={2} aria-hidden="true" /></span>
+                            <span className={`flex-1 ${isActive ? "font-semibold" : "font-medium"}`}>{option.label}</span>
+                            {counts && <span className="text-xs text-bark/60 tabular-nums">{counts[option.type] ?? 0}</span>}
+                            <Check size={16} strokeWidth={2.5} className={`text-caramel transition-opacity ${isActive ? "opacity-100" : "opacity-0"}`} aria-hidden="true" />
+                        </button>
+                    </div>;
+                })}
+            </motion.div>}
+        </AnimatePresence>
+    </div>;
 }
 
 function RecipeCard({ recipe, showCategory }: { recipe: Recipe; showCategory: boolean }) {
