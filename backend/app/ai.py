@@ -155,11 +155,57 @@ class GeneratedBasicDetails(BaseModel):
     resting_time_minutes: int = Field(ge=0, le=10_080)
 
 
+class GeneratedCafeDetails(BaseModel):
+    brew_method: Literal["espresso", "fully_automatic", "filter", "french_press", "aeropress", "moka", "cold_brew", "instant"]
+    coffee_g: float = Field(ge=0, le=500)
+    grind_size: Literal["none", "extra_fine", "fine", "medium", "coarse"]
+    water_temperature_c: int = Field(ge=0, le=100)
+    brew_time_seconds: int = Field(ge=0, le=172_800)
+    shots: int = Field(ge=0, le=6)
+    milk_style: Literal["none", "warm", "foamed", "cold_foam", "cold"]
+    served_temperature: Literal["hot", "iced", "chilled"]
+    ice_type: Literal["none", "cubes", "crushed"]
+    glass_type: str = Field(min_length=1, max_length=80)
+    volume_ml: int = Field(gt=0, le=2_000)
+    required_equipment: list[str] = Field(max_length=20)
+
+
+class GeneratedBowlDetails(BaseModel):
+    prep_style: Literal["cooked", "overnight", "baked", "blended", "raw"]
+    base: str = Field(min_length=1, max_length=80)
+    liquid: str = Field(max_length=80)
+    soak_time_minutes: int = Field(ge=0, le=2_880)
+    cook_time_minutes: int = Field(ge=0, le=240)
+    oven_temperature_c: int = Field(ge=0, le=300)
+    sweetness_level: int = Field(ge=1, le=3)
+    served_temperature: Literal["warm", "cold"]
+    toppings: list[str] = Field(max_length=20)
+    container: str = Field(max_length=80)
+    meal_prep_friendly: bool
+    fridge_life_days: int = Field(ge=0, le=14)
+
+
+class GeneratedCocktailDetails(BaseModel):
+    technique: Literal["shaken", "stirred", "built", "blended", "layered"]
+    base_spirit: str = Field(max_length=80)
+    abv_percent: float = Field(ge=0, le=80)
+    glass_type: str = Field(min_length=1, max_length=80)
+    volume_ml: int = Field(gt=0, le=2_000)
+    ice_type: Literal["none", "cubes", "crushed", "large_cube"]
+    chill_glass: bool
+    garnish: list[str] = Field(max_length=10)
+    flavor_notes: list[Literal["fruity", "sour", "sweet", "bitter", "herbal", "spicy", "creamy", "strong"]] = Field(max_length=4)
+    required_equipment: list[str] = Field(max_length=20)
+
+
 GENERATED_DETAIL_MODELS: dict[str, type[BaseModel]] = {
     "meal": GeneratedMealDetails,
     "baking": GeneratedBakingDetails,
     "drink": GeneratedDrinkDetails,
     "basic": GeneratedBasicDetails,
+    "cafe": GeneratedCafeDetails,
+    "bowl": GeneratedBowlDetails,
+    "cocktail": GeneratedCocktailDetails,
 }
 
 class GeneratedRecipe(BaseModel):
@@ -168,7 +214,7 @@ class GeneratedRecipe(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1, max_length=2_000)
     image_data: None = None
-    recipe_type: Literal["meal", "baking", "drink", "basic"]
+    recipe_type: Literal["meal", "baking", "drink", "basic", "cafe", "bowl", "cocktail"]
     servings: int = Field(gt=0, le=100)
     total_time_minutes: int = Field(ge=0, le=10_080)
     difficulty: Literal["easy", "medium", "hard"]
@@ -272,6 +318,9 @@ IMPORT_DETAIL_DEFAULTS: dict[str, dict[str, Any]] = {
     "baking": {"oven_temperature_c": 180, "oven_mode": "conventional", "preheat_required": True, "pan_type": "Backform", "pan_size_cm": 20, "resting_time_minutes": 0, "cooling_time_minutes": 15, "dough_type": "Rührteig", "special_techniques": []},
     "drink": {"prep_method": "stirred", "required_equipment": [], "served_temperature": "chilled", "ice_type": "none", "abv_percent": 0, "caffeine_level": "none", "glass_type": "Glas", "volume_ml": 250},
     "basic": {"yield_amount": 1, "yield_unit": "Portion", "serving_size_amount": 1, "serving_size_unit": "Portion", "storage_method": "fridge", "shelf_life_days": 2, "storage_tips": [], "component_type": "Grundrezept", "pairs_well_with": [], "resting_time_minutes": 0},
+    "cafe": {"brew_method": "espresso", "coffee_g": 18, "grind_size": "fine", "water_temperature_c": 93, "brew_time_seconds": 28, "shots": 1, "milk_style": "none", "served_temperature": "hot", "ice_type": "none", "glass_type": "Tasse", "volume_ml": 200, "required_equipment": []},
+    "bowl": {"prep_style": "cooked", "base": "Haferflocken", "liquid": "Milch", "soak_time_minutes": 0, "cook_time_minutes": 5, "oven_temperature_c": 0, "sweetness_level": 2, "served_temperature": "warm", "toppings": [], "container": "", "meal_prep_friendly": False, "fridge_life_days": 2},
+    "cocktail": {"technique": "shaken", "base_spirit": "", "abv_percent": 0, "glass_type": "Glas", "volume_ml": 200, "ice_type": "cubes", "chill_glass": False, "garnish": [], "flavor_notes": [], "required_equipment": []},
 }
 
 # The model occasionally answers with German or plural category names.
@@ -280,6 +329,9 @@ RECIPE_TYPE_ALIASES: dict[str, str] = {
     "getränk": "drink", "getränke": "drink", "drinks": "drink",
     "grundrezept": "basic", "grundrezepte": "basic",
     "mahlzeit": "meal", "mahlzeiten": "meal", "meals": "meal",
+    "café": "cafe", "kaffee": "cafe", "coffee": "cafe", "kaffeegetränk": "cafe", "kaffeespezialität": "cafe",
+    "bowls": "bowl", "oats": "bowl", "oats & bowls": "bowl", "oats_and_bowls": "bowl", "porridge": "bowl", "frühstücksbowl": "bowl",
+    "cocktails": "cocktail", "mocktail": "cocktail", "mocktails": "cocktail", "longdrink": "cocktail", "longdrinks": "cocktail",
 }
 
 DETAIL_KEY_ALIASES: dict[str, str] = {
@@ -308,14 +360,34 @@ DETAIL_KEY_ALIASES: dict[str, str] = {
     "formgröße": "pan_size_cm",
     "teig": "dough_type",
     "haltbarkeit": "fridge_life_days",
+    "brühmethode": "brew_method",
+    "kaffeemenge": "coffee_g",
+    "mahlgrad": "grind_size",
+    "wassertemperatur": "water_temperature_c",
+    "milchschaum": "milk_style",
+    "basis": "base",
+    "flüssigkeit": "liquid",
+    "einweichzeit": "soak_time_minutes",
+    "süße": "sweetness_level",
+    "behälter": "container",
+    "technik": "technique",
+    "spirituose": "base_spirit",
+    "garnitur": "garnish",
+    "geschmack": "flavor_notes",
 }
 
 # Shared guidance so suggestions and imports classify recipes the same way.
 RECIPE_TYPE_GUIDANCE = (
-    'Wähle recipe_type passend: "baking" für Kuchen, Torten, Brownies, Kekse, Brot, Brötchen, Muffins und Gebäck '
-    "sowie für alle süßen Desserts und Süßspeisen, auch ohne Ofen (z. B. Tiramisu, Mousse, Panna Cotta, Pudding, Cheesecake, Eis); "
+    'Wähle recipe_type passend: "bowl" für Porridge, Overnight Oats, Baked Oats, Bircher Müsli, Chia Pudding, Granola und Müsli '
+    "sowie Smoothie-, Açaí-, Joghurt- und Skyr-Bowls; "
+    '"baking" für Kuchen, Torten, Brownies, Kekse, Brot, Brötchen, Muffins und Gebäck '
+    "sowie für alle übrigen süßen Desserts und Süßspeisen, auch ohne Ofen (z. B. Tiramisu, Mousse, Panna Cotta, Pudding, Cheesecake, Eis); "
     "setze bei Desserts ohne Ofen oven_temperature_c auf 0, preheat_required auf false und beschreibe Form und Basis in pan_type und dough_type. "
-    '"drink" für Kaffee, Tee, Smoothies, Shakes, Cocktails und andere Getränke; '
+    '"cocktail" für alle alkoholischen Mixgetränke und Longdrinks (auch mit Kaffee, z. B. Espresso Martini oder Irish Coffee) '
+    "sowie für alkoholfreie Cocktails (Mocktails); "
+    '"cafe" für alle alkoholfreien Getränke mit Kaffee oder Espresso (z. B. Cappuccino, Latte Macchiato, Flat White, Filterkaffee, '
+    "Cold Brew, Eiskaffee, Mocha, Dirty Chai, Espresso Tonic); "
+    '"drink" für alle übrigen Getränke ohne Kaffee, z. B. Tee, Matcha, Chai, Kakao, Smoothies, Shakes, Säfte, Limonaden und Eistee; '
     '"basic" für Saucen, Dips, Dressings, Fonds, Teige, Würzmischungen und andere Grundrezepte; '
     '"meal" nur für herzhafte Gerichte.'
 )
@@ -348,7 +420,28 @@ RECIPE_DETAILS_GUIDANCE = (
     'storage_method ("fridge", "pantry" oder "freezer"), shelf_life_days (int), storage_tips (Liste von Strings), '
     'component_type (String), pairs_well_with (Liste von Strings), resting_time_minutes (int).\n'
     '- Für "preserving": preservation_method (String, z. B. "Einkochen", "Fermentieren"), '
-    'storage_method ("fridge", "pantry" oder "freezer"), shelf_life_days (int), processing_time_minutes (int).'
+    'storage_method ("fridge", "pantry" oder "freezer"), shelf_life_days (int), processing_time_minutes (int).\n'
+    '- Für "cafe": brew_method ("espresso" für Siebträger, "fully_automatic" für Vollautomat oder Kapselmaschine, "filter", "french_press", '
+    '"aeropress", "moka", "cold_brew" oder "instant"), coffee_g (float, Kaffee in Gramm), '
+    'grind_size ("none" bei Vollautomat, Kapseln oder Instant, sonst "extra_fine", "fine", "medium" oder "coarse"), '
+    'water_temperature_c (int, z. B. 93; 0 bei Cold Brew oder wenn nicht relevant), '
+    'brew_time_seconds (int, Brüh- bzw. Ziehzeit in Sekunden, z. B. 28 für Espresso, 240 für French Press, 50400 für Cold Brew), '
+    'shots (int, Anzahl Espresso-Shots, 0 ohne Espresso), milk_style ("none", "warm", "foamed" für Milchschaum, "cold_foam" oder "cold"), '
+    'served_temperature ("hot", "iced" mit Eis, "chilled" kalt ohne Eis), ice_type ("none", "cubes" oder "crushed"), '
+    'glass_type (String, z. B. "Cappuccinotasse"), volume_ml (int), required_equipment (Liste von Strings).\n'
+    '- Für "bowl": prep_style ("cooked" für Porridge, "overnight" für über Nacht eingeweicht, "baked" für Baked Oats, '
+    '"blended" für Smoothie-Bowls, "raw" ohne Kochen wie Bircher oder Joghurt-Bowls), '
+    'base (String, z. B. "Haferflocken", "Chiasamen", "Skyr"), liquid (String, z. B. "Hafermilch", leer wenn keine), '
+    'soak_time_minutes (int, Einweich- oder Quellzeit, z. B. 480 über Nacht, sonst 0), cook_time_minutes (int, Koch- oder Backzeit), '
+    'oven_temperature_c (int, 0 ohne Ofen), sweetness_level (int 1–3), served_temperature ("warm" oder "cold"), '
+    'toppings (Liste von Strings), container (String, z. B. "Schraubglas (400 ml)", leer wenn egal), '
+    'meal_prep_friendly (bool), fridge_life_days (int).\n'
+    '- Für "cocktail": technique ("shaken", "stirred", "built" für direkt im Glas gebaut, "blended" oder "layered"), '
+    'base_spirit (String, z. B. "Gin", leer bei Mocktails), abv_percent (float, Alkoholgehalt des fertigen Drinks, 0.0 bei Mocktails), '
+    'glass_type (String, z. B. "Coupette", "Highball-Glas"), volume_ml (int), ice_type ("none", "cubes", "crushed" oder "large_cube"), '
+    'chill_glass (bool), garnish (Liste von Strings), '
+    'flavor_notes (höchstens vier Werte aus "fruity", "sour", "sweet", "bitter", "herbal", "spicy", "creamy", "strong"), '
+    'required_equipment (Liste von Strings).'
 )
 
 
@@ -405,7 +498,7 @@ def normalise_imported_recipe(payload: dict[str, Any], preferred_type: str | Non
             details[key] = recipe.pop(key)
 
     # Domain-aware refinement for drinks based on title, description, ingredients, instructions
-    if recipe_type == "drink":
+    if recipe_type in ("drink", "cafe", "cocktail"):
         ingredients = recipe.get("ingredients") or []
         ing_text = " ".join([i.get("name", "") if isinstance(i, dict) else str(i) for i in ingredients])
         instructions = recipe.get("instructions") or []
@@ -421,6 +514,8 @@ def normalise_imported_recipe(payload: dict[str, Any], preferred_type: str | Non
             elif has_cubes:
                 details["ice_type"] = "cubes"
 
+    # Koffein und Serviertemperatur gibt es so nur bei „drink“; Café-Getränke mit Eis setzt CafeDetails selbst auf „iced“.
+    if recipe_type == "drink":
         current_caff = str(details.get("caffeine_level", "")).lower()
         has_high_caffeine = any(w in context_text for w in ("kaffee", "espresso", "coffee", "cold brew", "coldbrew", "matcha", "energy drink", "energydrink", "starker tee", "schwarztee"))
         has_low_caffeine = any(w in context_text for w in ("grüntee", "gruentee", "green tea", "schwarzer tee", "earl grey"))

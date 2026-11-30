@@ -78,7 +78,27 @@ async def initialize_database() -> None:
             ") t WHERE e.id = t.event_id AND e.team_key IS NULL"
         ))
 
+    await extend_recipe_type_enum()
     await backfill_thumbnails()
+
+
+async def extend_recipe_type_enum() -> None:
+    """Add new recipe categories to the Postgres enum of existing databases.
+
+    SQLAlchemy stores the member *names* (e.g. "CAFE"). ALTER TYPE … ADD VALUE gets its own
+    autocommit connection: the new value must not be used in the transaction that adds it.
+    """
+    from sqlalchemy import Enum, text
+
+    from app.recipe_enums import RecipeType
+
+    async with get_engine().execution_options(isolation_level="AUTOCOMMIT").connect() as connection:
+        existing = set((await connection.execute(text(
+            "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'recipe_type'"
+        ))).scalars())
+        for label in Enum(RecipeType, name="recipe_type").enums:
+            if label not in existing:
+                await connection.execute(text(f"ALTER TYPE recipe_type ADD VALUE IF NOT EXISTS '{label}'"))
 
 
 async def backfill_thumbnails() -> None:

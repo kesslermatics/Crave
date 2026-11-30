@@ -1,4 +1,5 @@
 import { formatQuantity } from "@/lib/amount";
+import { DETAIL_LABELS, DETAIL_UNITS, ENUM_LABELS } from "@/lib/recipe-details";
 
 /** Shape of a recipe as held by the editor / returned by the AI draft endpoint. */
 export type RecipeDraft = {
@@ -36,14 +37,6 @@ export type RecipeDiff = {
     isEmpty: boolean;
 };
 
-const ENUM_LABELS: Record<string, string> = {
-    easy: "Einfach", medium: "Mittel", hard: "Schwer", low: "Gering", high: "Hoch",
-    hot: "Heiß", warm: "Warm", cold: "Kalt", iced: "Eiskalt", chilled: "Gekühlt", room_temperature: "Zimmertemperatur",
-    conventional: "Ober-/Unterhitze", fan: "Umluft", hot_air: "Heißluft",
-    blended: "Püriert", shaken: "Geschüttelt", stirred: "Gerührt", brewed: "Gebrüht", steeped: "Ziehen lassen", built_in_glass: "Direkt im Glas",
-    none: "Ohne", cubes: "Eiswürfel", crushed: "Crushed Ice", fridge: "Kühlschrank", pantry: "Vorratsschrank", freezer: "Tiefkühler",
-};
-
 const APPLIANCE_LABELS: Record<string, string> = {
     none: "Ohne Gerät", thermomix: "Thermomix", monsieur_cuisine: "Monsieur Cuisine",
 };
@@ -54,23 +47,8 @@ const FIELD_LABELS: Record<string, string> = {
     appliance: "Küchengerät", tags: "Tags",
 };
 
-const DETAIL_LABELS: Record<string, string> = {
-    cooking_method: "Kochmethode", required_equipment: "Geräte", prep_time_minutes: "Vorbereitung", cook_time_minutes: "Kochzeit",
-    meal_prep_friendly: "Meal-Prep", fridge_life_days: "Haltbarkeit (Kühlschrank)", freezable: "Einfrierbar", spiciness_level: "Schärfe",
-    volume_index: "Sättigung", served_temperature: "Serviertemperatur",
-    oven_temperature_c: "Ofentemperatur", oven_mode: "Ofenmodus", preheat_required: "Vorheizen", pan_type: "Form", pan_size_cm: "Formgröße",
-    resting_time_minutes: "Ruhezeit", cooling_time_minutes: "Abkühlzeit", dough_type: "Teig", special_techniques: "Techniken",
-    prep_method: "Zubereitung", ice_type: "Eis", abv_percent: "Alkohol", caffeine_level: "Koffein", glass_type: "Glas", volume_ml: "Volumen",
-    yield_amount: "Ertrag", yield_unit: "Ertragseinheit", serving_size_amount: "Portionsmenge", serving_size_unit: "Portionseinheit",
-    storage_method: "Aufbewahrung", shelf_life_days: "Haltbarkeit", storage_tips: "Hinweise", component_type: "Komponente", pairs_well_with: "Passt zu",
-    preservation_method: "Konservierung", processing_time_minutes: "Verarbeitungszeit",
-};
-
 const UNITS: Record<string, string> = {
-    total_time_minutes: "Min", prep_time_minutes: "Min", cook_time_minutes: "Min", resting_time_minutes: "Min",
-    cooling_time_minutes: "Min", processing_time_minutes: "Min", fridge_life_days: "Tage", shelf_life_days: "Tage",
-    oven_temperature_c: "°C", pan_size_cm: "cm", volume_ml: "ml", abv_percent: "%",
-    calories: "kcal", protein_g: "g", carbs_g: "g", fat_g: "g",
+    ...DETAIL_UNITS, total_time_minutes: "Min", calories: "kcal", protein_g: "g", carbs_g: "g", fat_g: "g",
 };
 
 const formatNumber = (value: number) => (Number.isInteger(value) ? String(value) : value.toLocaleString("de-DE", { maximumFractionDigits: 2 }));

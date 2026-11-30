@@ -1,12 +1,14 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { ArrowUp, Check, Sparkles, X } from "lucide-react";
 
 import { apiUrl } from "@/lib/api";
 import { diffRecipes, RecipeDiff, RecipeDraft } from "@/lib/recipe-diff";
 import { FormattedMessage } from "@/components/formatted-message";
 import { LoadingIndicator } from "@/components/loading-indicator";
+import { success, tick, warn } from "@/lib/haptics";
 
 type ChatLine = { role: "user" | "assistant"; content: string };
 // A pending change request the user confirmed as a proposal; before it is applied.
@@ -14,8 +16,10 @@ type Proposal = { sourceMessage: string; text: string };
 // A fully regenerated recipe with its computed diff, awaiting final confirmation.
 type Review = { answer: string; recipe: RecipeDraft; diff: RecipeDiff };
 
-const confirmButton = "inline-flex items-center justify-center gap-1.5 rounded-full bg-caramel px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-espresso focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-60";
-const cancelButton = "inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold text-bark transition hover:bg-espresso/[0.05] hover:text-espresso focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-60";
+const ease = [0.22, 1, 0.36, 1] as const;
+const panel = { initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6, transition: { duration: 0.15 } }, transition: { duration: 0.35, ease } };
+const confirmButton = "inline-flex items-center justify-center gap-1.5 rounded-full bg-caramel px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-espresso active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-60";
+const cancelButton = "inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold text-bark transition hover:bg-espresso/[0.05] hover:text-espresso active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-60";
 
 export function RecipeEditChat({ buildRecipe, onApply }: { buildRecipe: () => RecipeDraft; onApply: (recipe: RecipeDraft) => void }) {
     const [messages, setMessages] = useState<ChatLine[]>([]);
@@ -34,6 +38,7 @@ export function RecipeEditChat({ buildRecipe, onApply }: { buildRecipe: () => Re
         event.preventDefault();
         const question = message.trim();
         if (!question || busy) return;
+        tick();
         const history = messages;
         setMessages((items) => [...items, { role: "user", content: question }]);
         setMessage(""); setError(""); setProposal(null); setReview(null); setIsSending(true);
@@ -46,13 +51,15 @@ export function RecipeEditChat({ buildRecipe, onApply }: { buildRecipe: () => Re
             } else {
                 setMessages((items) => [...items, { role: "assistant", content: result.message! }]);
             }
-        } catch (caught) { setError(caught instanceof Error ? caught.message : "Der Rezept-Chat ist momentan nicht verfügbar."); }
+            success();
+        } catch (caught) { warn(); setError(caught instanceof Error ? caught.message : "Der Rezept-Chat ist momentan nicht verfügbar."); }
         finally { setIsSending(false); }
     }
 
     // Stage 2: the user accepted the proposal → regenerate the full recipe and compute the diff.
     async function generate() {
         if (!proposal || busy) return;
+        tick();
         setError(""); setIsGenerating(true);
         const current = buildRecipe();
         try {
@@ -61,12 +68,14 @@ export function RecipeEditChat({ buildRecipe, onApply }: { buildRecipe: () => Re
             if (!response.ok || !result.recipe) throw new Error(result.detail ?? "Der Rezeptentwurf konnte nicht erstellt werden.");
             setProposal(null);
             setReview({ answer: result.answer ?? "", recipe: result.recipe, diff: diffRecipes(current, result.recipe) });
-        } catch (caught) { setError(caught instanceof Error ? caught.message : "Der Rezeptentwurf konnte nicht erstellt werden."); }
+            success();
+        } catch (caught) { warn(); setError(caught instanceof Error ? caught.message : "Der Rezeptentwurf konnte nicht erstellt werden."); }
         finally { setIsGenerating(false); }
     }
 
     function declineProposal() {
         if (!proposal) return;
+        tick();
         setMessages((items) => [...items, { role: "assistant", content: "Alles klar, ich habe nichts geändert. Sag mir, was du stattdessen möchtest." }]);
         setProposal(null);
     }
@@ -74,17 +83,19 @@ export function RecipeEditChat({ buildRecipe, onApply }: { buildRecipe: () => Re
     // Stage 3: the user confirmed the diff → push every field into the editor.
     function applyReview() {
         if (!review) return;
+        success();
         onApply(review.recipe);
         setMessages((items) => [...items, { role: "assistant", content: "Die Änderungen sind übernommen. Du kannst sie jetzt oben prüfen und als Änderung oder Kopie speichern." }]);
         setReview(null);
     }
 
     function declineReview() {
+        tick();
         setMessages((items) => [...items, { role: "assistant", content: "Okay, ich habe die Änderungen verworfen. Dein Rezept bleibt unverändert." }]);
         setReview(null);
     }
 
-    return <section className="mt-20 border-t border-espresso/10 pt-12" aria-labelledby="recipe-edit-chat-title">
+    return <MotionConfig reducedMotion="user"><section className="mt-20 border-t border-espresso/10 pt-12" aria-labelledby="recipe-edit-chat-title">
         <div className="flex items-start gap-3">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-saffron/40 text-espresso" aria-hidden="true"><Sparkles size={16} strokeWidth={2.25} /></span>
             <div>
@@ -94,27 +105,29 @@ export function RecipeEditChat({ buildRecipe, onApply }: { buildRecipe: () => Re
         </div>
 
         {(messages.length > 0 || isSending) && <div className="mt-8 space-y-3" aria-live="polite">
-            {messages.map((entry, index) => <div key={`${entry.role}-${index}`} className={`flex motion-safe:animate-page-in ${entry.role === "user" ? "justify-end" : "justify-start"}`}>
+            {messages.map((entry, index) => <motion.div key={`${entry.role}-${index}`} initial={{ opacity: 0, y: 10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 460, damping: 32 }}
+                className={`flex ${entry.role === "user" ? "origin-bottom-right justify-end" : "origin-bottom-left justify-start"}`}>
                 <div className={`max-w-[85%] px-4 py-2.5 text-sm leading-6 sm:max-w-xl ${entry.role === "user" ? "rounded-[1.25rem] rounded-br-md bg-espresso whitespace-pre-line text-white" : "rounded-[1.25rem] rounded-bl-md bg-white text-espresso shadow-[0_1px_2px_rgba(66,52,33,0.06)]"}`}>
                     <span className="sr-only">{entry.role === "user" ? "Du: " : "Crave: "}</span>
                     {entry.role === "user" ? entry.content : <FormattedMessage text={entry.content} />}
                 </div>
-            </div>)}
+            </motion.div>)}
             {isSending && <div className="flex justify-start"><div className="rounded-[1.25rem] rounded-bl-md bg-white px-4 py-3 text-sm shadow-[0_1px_2px_rgba(66,52,33,0.06)]"><LoadingIndicator label="Crave denkt nach…" /></div></div>}
         </div>}
 
+        <AnimatePresence mode="wait" initial={false}>
         {/* Stage 2 — proposal of what would change */}
-        {proposal && <div className="mt-6 rounded-2xl border border-caramel/25 bg-saffron/[0.12] p-5 motion-safe:animate-page-in">
+        {proposal && <motion.div key="proposal" {...panel} className="mt-6 rounded-2xl border border-caramel/25 bg-saffron/[0.12] p-5">
             <p className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.18em] text-caramel"><Sparkles size={14} strokeWidth={2.25} aria-hidden="true" />VORSCHLAG</p>
             <div className="mt-2 text-sm leading-6 text-espresso"><FormattedMessage text={proposal.text} /></div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
                 <button type="button" onClick={generate} disabled={busy} className={confirmButton}>{isGenerating ? <LoadingIndicator label="Wird erstellt…" light /> : <><Check size={15} strokeWidth={2.5} aria-hidden="true" />Vorschlag umsetzen</>}</button>
                 <button type="button" onClick={declineProposal} disabled={busy} className={cancelButton}><X size={15} strokeWidth={2.5} aria-hidden="true" />Abbrechen</button>
             </div>
-        </div>}
+        </motion.div>}
 
         {/* Stage 3 — diff of the regenerated recipe */}
-        {review && <div className="mt-6 rounded-2xl border border-espresso/10 bg-white p-5 shadow-[0_1px_2px_rgba(66,52,33,0.06)] motion-safe:animate-page-in">
+        {review && <motion.div key="review" {...panel} className="mt-6 rounded-2xl border border-espresso/10 bg-white p-5 shadow-[0_1px_2px_rgba(66,52,33,0.06)]">
             <p className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.18em] text-caramel"><Sparkles size={14} strokeWidth={2.25} aria-hidden="true" />DAS ÄNDERT SICH</p>
             {review.answer && <div className="mt-2 text-sm leading-6 text-bark"><FormattedMessage text={review.answer} /></div>}
 
@@ -160,16 +173,17 @@ export function RecipeEditChat({ buildRecipe, onApply }: { buildRecipe: () => Re
                 <button type="button" onClick={applyReview} className={confirmButton}><Check size={15} strokeWidth={2.5} aria-hidden="true" />Übernehmen</button>
                 <button type="button" onClick={declineReview} className={cancelButton}><X size={15} strokeWidth={2.5} aria-hidden="true" />Verwerfen</button>
             </div>
-        </div>}
+        </motion.div>}
+        </AnimatePresence>
 
         {error && <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{error}</p>}
 
         <form onSubmit={submit} className="mt-6 flex items-center gap-2 rounded-full border border-espresso/10 bg-white py-1.5 pr-1.5 pl-5 shadow-[0_1px_2px_rgba(66,52,33,0.05)] transition focus-within:border-caramel/50 focus-within:ring-4 focus-within:ring-caramel/10">
-            <input value={message} onChange={(event) => setMessage(event.target.value)} placeholder="z. B. Ersetze Zucker durch Erythrit" aria-label="Frage oder Änderungswunsch an Crave" disabled={busy || Boolean(proposal) || Boolean(review)} className="min-w-0 flex-1 bg-transparent py-2 text-sm text-espresso outline-none placeholder:text-bark/50 disabled:opacity-60" />
-            <button disabled={busy || !message.trim() || Boolean(proposal) || Boolean(review)} aria-label="Senden" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-caramel text-white transition hover:bg-espresso focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:bg-espresso/15 disabled:text-espresso/40">
+            <input value={message} onChange={(event) => setMessage(event.target.value)} placeholder="z. B. Ersetze Zucker durch Erythrit" enterKeyHint="send" aria-label="Frage oder Änderungswunsch an Crave" disabled={busy || Boolean(proposal) || Boolean(review)} className="min-w-0 flex-1 bg-transparent py-2 text-sm text-espresso outline-none placeholder:text-bark/50 disabled:opacity-60" />
+            <button disabled={busy || !message.trim() || Boolean(proposal) || Boolean(review)} aria-label="Senden" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-caramel text-white transition hover:bg-espresso active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:bg-espresso/15 disabled:text-espresso/40">
                 <ArrowUp size={17} strokeWidth={2.5} aria-hidden="true" />
             </button>
         </form>
         {(proposal || review) && <p className="mt-2 px-5 text-xs text-bark/70">Bitte entscheide zuerst über den {proposal ? "Vorschlag" : "Änderungsvorschlag"} oben, bevor du weiterschreibst.</p>}
-    </section>;
+    </section></MotionConfig>;
 }

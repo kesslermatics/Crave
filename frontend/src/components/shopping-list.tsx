@@ -5,6 +5,7 @@ import { AnimatePresence, MotionConfig, motion, type Transition } from "framer-m
 import { FormEvent, ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUp, Beef, Carrot, Cloud, CloudOff, Croissant, CupSoda, LucideIcon, Milk, Package, RefreshCw, Share2, ShoppingBasket, Snowflake, Sparkles, Trash2, Wheat, WifiOff } from "lucide-react";
 
+import { Roll } from "@/components/roll";
 import { Toast, toastActionClass, useToast } from "@/components/toast";
 import { tick } from "@/lib/haptics";
 import {
@@ -26,7 +27,6 @@ const CONFIRM_MS = 3000;
 
 const ease = [0.22, 1, 0.36, 1] as const;
 const collapse: Transition = { duration: 0.3, ease };
-const spring: Transition = { type: "spring", stiffness: 520, damping: 36 };
 const grow = { initial: { height: 0, opacity: 0 }, animate: { height: "auto", opacity: 1 }, exit: { height: 0, opacity: 0 }, transition: collapse };
 
 const iconButton = "grid h-10 w-10 place-items-center rounded-full text-bark transition hover:bg-espresso/[0.05] hover:text-espresso active:scale-90 active:bg-espresso/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40";
@@ -344,16 +344,6 @@ function CheckMark({ checked, className, delay = 0.06, drawOnMount = false }: { 
     return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="white" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <motion.path d="M4.5 12.5l5 5L19.5 7" initial={drawOnMount ? { pathLength: 0, opacity: 0 } : false} animate={{ pathLength: checked ? 1 : 0, opacity: checked ? 1 : 0 }} transition={{ duration: 0.24, delay: checked ? delay : 0, ease: "easeOut" }} />
     </svg>;
-}
-
-/** Wert rollt beim Ändern heraus/herein (Zähler, Mengen). */
-function Roll({ value, from }: { value: string | number; from: "above" | "below" }) {
-    const offset = from === "above" ? "-70%" : "70%";
-    return <span className="relative inline-flex overflow-hidden align-bottom tabular-nums">
-        <AnimatePresence mode="popLayout" initial={false}>
-            <motion.span key={value} initial={{ y: offset, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: from === "above" ? "70%" : "-70%", opacity: 0 }} transition={spring}>{value}</motion.span>
-        </AnimatePresence>
-    </span>;
 }
 
 function EmptyState({ done }: { done: boolean }) {

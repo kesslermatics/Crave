@@ -7,7 +7,7 @@ export default async function RecipesPage({ searchParams }: { searchParams: Prom
     return (
         <AuthGate>
             <SiteHeader />
-            <main className="flex-1">
+            <main className="flex-1 bg-linen">
                 <RecipeExplorer initialType={type} />
             </main>
         </AuthGate>

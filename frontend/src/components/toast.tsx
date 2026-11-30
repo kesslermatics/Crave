@@ -20,9 +20,9 @@ export function useToast(duration = 5000) {
     return { toast, show, hide };
 }
 
-/** `onDismiss`: Toast lässt sich nach unten wegwischen. */
-export function Toast({ toast, onDismiss }: { toast: ToastState; onDismiss?: () => void }) {
-    return <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-5 md:bottom-8" role="status" aria-live="polite">
+/** `onDismiss`: Toast lässt sich nach unten wegwischen. `lifted`: über einer schwebenden Aktionsleiste (z. B. im Editor). */
+export function Toast({ toast, onDismiss, lifted = false }: { toast: ToastState; onDismiss?: () => void; lifted?: boolean }) {
+    return <div className={`pointer-events-none fixed inset-x-0 z-50 flex justify-center px-5 ${lifted ? "bottom-[calc(9rem+env(safe-area-inset-bottom))] md:bottom-24" : "bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-8"}`} role="status" aria-live="polite">
         <AnimatePresence>
             {toast && <motion.div key={toast.id}
                 initial={{ opacity: 0, y: 24, scale: 0.94 }}

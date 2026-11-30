@@ -14,6 +14,12 @@ class RecipeType(StrEnum):
     DRINK = "drink"
     BASIC = "basic"
     PRESERVING = "preserving"
+    # Kaffee- und Espressogetränke (ohne Alkohol).
+    CAFE = "cafe"
+    # Porridge, Overnight Oats, Bircher, Chia Pudding, Smoothie- und Joghurt-Bowls.
+    BOWL = "bowl"
+    # Alkoholische Mixgetränke und alkoholfreie Mocktails.
+    COCKTAIL = "cocktail"
 
 
 class Appliance(StrEnum):
@@ -84,6 +90,7 @@ class IceType(StrEnum):
     NONE = "none"
     CUBES = "cubes"
     CRUSHED = "crushed"
+    LARGE_CUBE = "large_cube"
     OHNE = "ohne"
     WUERFEL = "wuerfel"
 
@@ -104,3 +111,57 @@ class StorageMethod(StrEnum):
     KUEHLSCHRANK = "kuehlschrank"
     VORRATSSCHRANK = "vorratsschrank"
     TIEFKUEHLER = "tiefkuehler"
+
+
+class BrewMethod(StrEnum):
+    ESPRESSO = "espresso"  # Siebträger
+    FULLY_AUTOMATIC = "fully_automatic"  # Vollautomat oder Kapselmaschine
+    FILTER = "filter"
+    FRENCH_PRESS = "french_press"
+    AEROPRESS = "aeropress"
+    MOKA = "moka"
+    COLD_BREW = "cold_brew"
+    INSTANT = "instant"
+
+
+class GrindSize(StrEnum):
+    NONE = "none"  # Vollautomat, Kapseln, Instant
+    EXTRA_FINE = "extra_fine"
+    FINE = "fine"
+    MEDIUM = "medium"
+    COARSE = "coarse"
+
+
+class MilkStyle(StrEnum):
+    NONE = "none"
+    WARM = "warm"
+    FOAMED = "foamed"
+    COLD_FOAM = "cold_foam"
+    COLD = "cold"
+
+
+class BowlPrepStyle(StrEnum):
+    COOKED = "cooked"  # Porridge
+    OVERNIGHT = "overnight"
+    BAKED = "baked"
+    BLENDED = "blended"  # Smoothie-Bowl
+    RAW = "raw"  # Bircher, Granola-, Joghurt-Bowls
+
+
+class CocktailTechnique(StrEnum):
+    SHAKEN = "shaken"
+    STIRRED = "stirred"
+    BUILT = "built"  # direkt im Glas
+    BLENDED = "blended"
+    LAYERED = "layered"
+
+
+class FlavorNote(StrEnum):
+    FRUITY = "fruity"
+    SOUR = "sour"
+    SWEET = "sweet"
+    BITTER = "bitter"
+    HERBAL = "herbal"
+    SPICY = "spicy"
+    CREAMY = "creamy"
+    STRONG = "strong"

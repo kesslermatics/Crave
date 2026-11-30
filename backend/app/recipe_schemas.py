@@ -1,17 +1,23 @@
 """Validation contracts for common recipe content and recipe-type details."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.recipe_enums import (
     Appliance,
+    BowlPrepStyle,
+    BrewMethod,
     CaffeineLevel,
+    CocktailTechnique,
     Difficulty,
     DrinkPreparationMethod,
+    FlavorNote,
+    GrindSize,
     IceType,
+    MilkStyle,
     OvenMode,
     RecipeType,
     ServingTemperature,
@@ -62,7 +68,78 @@ ICE_TYPE_CANONICAL: dict[str, IceType] = {
     "none": IceType.NONE, "ohne": IceType.NONE, "kein": IceType.NONE,
     "cubes": IceType.CUBES, "wuerfel": IceType.CUBES, "würfel": IceType.CUBES, "eiswürfel": IceType.CUBES, "eiswuerfel": IceType.CUBES, "cube": IceType.CUBES,
     "crushed": IceType.CRUSHED, "crushed_ice": IceType.CRUSHED,
+    "large_cube": IceType.LARGE_CUBE, "großer eiswürfel": IceType.LARGE_CUBE, "grosser eiswuerfel": IceType.LARGE_CUBE, "eisblock": IceType.LARGE_CUBE, "eiskugel": IceType.LARGE_CUBE,
 }
+
+BREW_METHOD_CANONICAL: dict[str, BrewMethod] = {
+    "espresso": BrewMethod.ESPRESSO, "siebträger": BrewMethod.ESPRESSO, "siebtraeger": BrewMethod.ESPRESSO, "espressomaschine": BrewMethod.ESPRESSO,
+    "fully_automatic": BrewMethod.FULLY_AUTOMATIC, "vollautomat": BrewMethod.FULLY_AUTOMATIC, "kaffeevollautomat": BrewMethod.FULLY_AUTOMATIC,
+    "kapsel": BrewMethod.FULLY_AUTOMATIC, "kapselmaschine": BrewMethod.FULLY_AUTOMATIC, "capsule": BrewMethod.FULLY_AUTOMATIC,
+    "filter": BrewMethod.FILTER, "filterkaffee": BrewMethod.FILTER, "handfilter": BrewMethod.FILTER, "pour_over": BrewMethod.FILTER, "v60": BrewMethod.FILTER,
+    "french_press": BrewMethod.FRENCH_PRESS, "french press": BrewMethod.FRENCH_PRESS, "stempelkanne": BrewMethod.FRENCH_PRESS,
+    "aeropress": BrewMethod.AEROPRESS,
+    "moka": BrewMethod.MOKA, "bialetti": BrewMethod.MOKA, "herdkanne": BrewMethod.MOKA, "espressokocher": BrewMethod.MOKA,
+    "cold_brew": BrewMethod.COLD_BREW, "cold brew": BrewMethod.COLD_BREW, "kaltbrühen": BrewMethod.COLD_BREW, "kaltbruehen": BrewMethod.COLD_BREW,
+    "instant": BrewMethod.INSTANT, "löslich": BrewMethod.INSTANT, "loeslich": BrewMethod.INSTANT, "instantkaffee": BrewMethod.INSTANT,
+}
+
+GRIND_SIZE_CANONICAL: dict[str, GrindSize] = {
+    "none": GrindSize.NONE, "ohne": GrindSize.NONE, "keiner": GrindSize.NONE,
+    "extra_fine": GrindSize.EXTRA_FINE, "extrafein": GrindSize.EXTRA_FINE, "sehr fein": GrindSize.EXTRA_FINE,
+    "fine": GrindSize.FINE, "fein": GrindSize.FINE,
+    "medium": GrindSize.MEDIUM, "mittel": GrindSize.MEDIUM, "mittelfein": GrindSize.MEDIUM,
+    "coarse": GrindSize.COARSE, "grob": GrindSize.COARSE,
+}
+
+MILK_STYLE_CANONICAL: dict[str, MilkStyle] = {
+    "none": MilkStyle.NONE, "ohne": MilkStyle.NONE, "keine": MilkStyle.NONE,
+    "warm": MilkStyle.WARM, "hot": MilkStyle.WARM, "heiß": MilkStyle.WARM, "heiss": MilkStyle.WARM, "steamed": MilkStyle.WARM,
+    "foamed": MilkStyle.FOAMED, "milchschaum": MilkStyle.FOAMED, "aufgeschäumt": MilkStyle.FOAMED, "aufgeschaeumt": MilkStyle.FOAMED,
+    "cold_foam": MilkStyle.COLD_FOAM, "cold foam": MilkStyle.COLD_FOAM,
+    "cold": MilkStyle.COLD, "kalt": MilkStyle.COLD,
+}
+
+BOWL_PREP_STYLE_CANONICAL: dict[str, BowlPrepStyle] = {
+    "cooked": BowlPrepStyle.COOKED, "gekocht": BowlPrepStyle.COOKED, "porridge": BowlPrepStyle.COOKED,
+    "overnight": BowlPrepStyle.OVERNIGHT, "über nacht": BowlPrepStyle.OVERNIGHT, "ueber nacht": BowlPrepStyle.OVERNIGHT, "eingeweicht": BowlPrepStyle.OVERNIGHT,
+    "baked": BowlPrepStyle.BAKED, "gebacken": BowlPrepStyle.BAKED,
+    "blended": BowlPrepStyle.BLENDED, "gemixt": BowlPrepStyle.BLENDED, "püriert": BowlPrepStyle.BLENDED, "pueriert": BowlPrepStyle.BLENDED,
+    "raw": BowlPrepStyle.RAW, "roh": BowlPrepStyle.RAW, "ohne kochen": BowlPrepStyle.RAW, "angerührt": BowlPrepStyle.RAW,
+}
+
+COCKTAIL_TECHNIQUE_CANONICAL: dict[str, CocktailTechnique] = {
+    "shaken": CocktailTechnique.SHAKEN, "geschüttelt": CocktailTechnique.SHAKEN, "geschuettelt": CocktailTechnique.SHAKEN,
+    "stirred": CocktailTechnique.STIRRED, "gerührt": CocktailTechnique.STIRRED, "geruehrt": CocktailTechnique.STIRRED,
+    "built": CocktailTechnique.BUILT, "built_in_glass": CocktailTechnique.BUILT, "im glas": CocktailTechnique.BUILT, "gebaut": CocktailTechnique.BUILT,
+    "blended": CocktailTechnique.BLENDED, "gemixt": CocktailTechnique.BLENDED, "püriert": CocktailTechnique.BLENDED, "frozen": CocktailTechnique.BLENDED,
+    "layered": CocktailTechnique.LAYERED, "geschichtet": CocktailTechnique.LAYERED,
+}
+
+FLAVOR_NOTE_CANONICAL: dict[str, FlavorNote] = {
+    "fruity": FlavorNote.FRUITY, "fruchtig": FlavorNote.FRUITY,
+    "sour": FlavorNote.SOUR, "sauer": FlavorNote.SOUR, "säuerlich": FlavorNote.SOUR, "frisch": FlavorNote.SOUR,
+    "sweet": FlavorNote.SWEET, "süß": FlavorNote.SWEET, "suess": FlavorNote.SWEET, "süss": FlavorNote.SWEET,
+    "bitter": FlavorNote.BITTER, "herb": FlavorNote.BITTER,
+    "herbal": FlavorNote.HERBAL, "kräuterig": FlavorNote.HERBAL, "kräutrig": FlavorNote.HERBAL, "kraeuterig": FlavorNote.HERBAL,
+    "spicy": FlavorNote.SPICY, "würzig": FlavorNote.SPICY, "wuerzig": FlavorNote.SPICY, "scharf": FlavorNote.SPICY,
+    "creamy": FlavorNote.CREAMY, "cremig": FlavorNote.CREAMY,
+    "strong": FlavorNote.STRONG, "kräftig": FlavorNote.STRONG, "kraeftig": FlavorNote.STRONG, "stark": FlavorNote.STRONG,
+}
+
+# Kaffee: heiß, mit Eis oder kalt ohne Eis. Bowls: warm oder kalt.
+CAFE_TEMPERATURE_CANONICAL: dict[str, str] = {
+    "hot": "hot", "heiß": "hot", "heiss": "hot", "warm": "hot",
+    "iced": "iced", "eiskalt": "iced", "auf eis": "iced",
+    "chilled": "chilled", "cold": "chilled", "kalt": "chilled", "gekühlt": "chilled", "gekuehlt": "chilled",
+}
+BOWL_TEMPERATURE_CANONICAL: dict[str, str] = {
+    "warm": "warm", "hot": "warm", "heiß": "warm", "heiss": "warm",
+    "cold": "cold", "kalt": "cold", "chilled": "cold", "gekühlt": "cold", "gekuehlt": "cold", "room_temperature": "cold", "zimmertemperatur": "cold",
+}
+
+
+def _canonical(mapping: dict[str, Any], value: Any) -> Any:
+    return mapping.get(str(value).strip().lower(), value)
 
 CAFFEINE_LEVEL_CANONICAL: dict[str, CaffeineLevel] = {
     "none": CaffeineLevel.NONE, "ohne": CaffeineLevel.NONE, "kein": CaffeineLevel.NONE,
@@ -191,12 +268,93 @@ class PreservingDetails(BaseModel):
         return STORAGE_METHOD_CANONICAL.get(str(value).strip().lower(), value)
 
 
+class CafeDetails(BaseModel):
+    brew_method: BrewMethod = BrewMethod.ESPRESSO
+    coffee_g: float = Field(default=0, ge=0, le=500)
+    grind_size: GrindSize = GrindSize.NONE
+    water_temperature_c: int = Field(default=0, ge=0, le=100)
+    # Sekunden: 28 für Espresso, 240 für French Press, 50 400 für Cold Brew.
+    brew_time_seconds: int = Field(default=0, ge=0, le=172_800)
+    shots: int = Field(default=0, ge=0, le=6)
+    milk_style: MilkStyle = MilkStyle.NONE
+    served_temperature: Literal["hot", "iced", "chilled"] = "hot"
+    ice_type: IceType = IceType.NONE
+    glass_type: str = Field(default="Tasse", min_length=1, max_length=80)
+    volume_ml: int = Field(default=200, gt=0, le=2_000)
+    required_equipment: list[str] = Field(default_factory=list, max_length=20)
+
+    _brew_method = field_validator("brew_method", mode="before")(lambda value: _canonical(BREW_METHOD_CANONICAL, value))
+    _grind_size = field_validator("grind_size", mode="before")(lambda value: _canonical(GRIND_SIZE_CANONICAL, value))
+    _milk_style = field_validator("milk_style", mode="before")(lambda value: _canonical(MILK_STYLE_CANONICAL, value))
+    _served = field_validator("served_temperature", mode="before")(lambda value: _canonical(CAFE_TEMPERATURE_CANONICAL, value))
+    _ice_type = field_validator("ice_type", mode="before")(lambda value: _canonical(ICE_TYPE_CANONICAL, value))
+
+    @model_validator(mode="after")
+    def iced_when_ice(self) -> "CafeDetails":
+        if self.ice_type != IceType.NONE:
+            self.served_temperature = "iced"
+        return self
+
+
+class BowlDetails(BaseModel):
+    prep_style: BowlPrepStyle
+    base: str = Field(min_length=1, max_length=80)
+    liquid: str = Field(default="", max_length=80)
+    soak_time_minutes: int = Field(default=0, ge=0, le=2_880)
+    cook_time_minutes: int = Field(default=0, ge=0, le=240)
+    oven_temperature_c: int = Field(default=0, ge=0, le=300)
+    sweetness_level: int = Field(default=2, ge=1, le=3)
+    served_temperature: Literal["warm", "cold"] = "cold"
+    toppings: list[str] = Field(default_factory=list, max_length=20)
+    container: str = Field(default="", max_length=80)
+    meal_prep_friendly: bool = False
+    fridge_life_days: int = Field(default=0, ge=0, le=14)
+
+    _prep_style = field_validator("prep_style", mode="before")(lambda value: _canonical(BOWL_PREP_STYLE_CANONICAL, value))
+    _served = field_validator("served_temperature", mode="before")(lambda value: _canonical(BOWL_TEMPERATURE_CANONICAL, value))
+
+    @model_validator(mode="after")
+    def overnight_needs_soaking(self) -> "BowlDetails":
+        # „Über Nacht“ ohne Zeitangabe: übliche 8 Stunden, damit „Am Vorabend ansetzen“ korrekt erscheint.
+        if self.prep_style == BowlPrepStyle.OVERNIGHT and self.soak_time_minutes == 0:
+            self.soak_time_minutes = 480
+        return self
+
+
+class CocktailDetails(BaseModel):
+    technique: CocktailTechnique
+    base_spirit: str = Field(default="", max_length=80)
+    abv_percent: float = Field(default=0, ge=0, le=80)
+    glass_type: str = Field(default="Glas", min_length=1, max_length=80)
+    volume_ml: int = Field(default=200, gt=0, le=2_000)
+    ice_type: IceType = IceType.CUBES
+    chill_glass: bool = False
+    garnish: list[str] = Field(default_factory=list, max_length=10)
+    flavor_notes: list[FlavorNote] = Field(default_factory=list, max_length=4)
+    required_equipment: list[str] = Field(default_factory=list, max_length=20)
+
+    _technique = field_validator("technique", mode="before")(lambda value: _canonical(COCKTAIL_TECHNIQUE_CANONICAL, value))
+    _ice_type = field_validator("ice_type", mode="before")(lambda value: _canonical(ICE_TYPE_CANONICAL, value))
+
+    @field_validator("flavor_notes", mode="before")
+    @classmethod
+    def canonicalize_flavor_notes(cls, value: Any) -> Any:
+        # Unbekannte Noten fallen weg statt das ganze Rezept abzulehnen; höchstens vier, ohne Doppelte.
+        if not isinstance(value, list):
+            return value
+        notes = [FLAVOR_NOTE_CANONICAL.get(str(item).strip().lower()) for item in value]
+        return list(dict.fromkeys(note for note in notes if note is not None))[:4]
+
+
 DETAIL_MODELS = {
     RecipeType.MEAL: MealDetails,
     RecipeType.BAKING: BakingDetails,
     RecipeType.DRINK: DrinkDetails,
     RecipeType.BASIC: BasicDetails,
     RecipeType.PRESERVING: PreservingDetails,
+    RecipeType.CAFE: CafeDetails,
+    RecipeType.BOWL: BowlDetails,
+    RecipeType.COCKTAIL: CocktailDetails,
 }
 
 
@@ -275,6 +433,7 @@ class RecipeListItem(BaseModel):
     fat_g: float
     tags: list[str]
     appliance: Appliance = Appliance.NONE
+    details: dict[str, Any] = Field(default_factory=dict)
 
 
 class RecipeRead(RecipeSummary):

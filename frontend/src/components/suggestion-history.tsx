@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, History, Layers, Plus } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { ChevronLeft, ChevronRight, History, Layers, Plus } from "lucide-react";
 
 import { apiUrl } from "@/lib/api";
+import { tick } from "@/lib/haptics";
 
 type SearchHistory = { id: string; title: string; created_at: string; updated_at: string; iteration_count: number };
 type Group = { label: string; items: SearchHistory[] };
 
-const ghostPill = "inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold text-bark transition hover:bg-espresso/[0.05] hover:text-espresso focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40";
+const ease = [0.22, 1, 0.36, 1] as const;
 const timeFormat = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" });
 const weekdayFormat = new Intl.DateTimeFormat("de-DE", { weekday: "long" });
 const dateFormat = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", year: "numeric" });
@@ -43,86 +45,112 @@ function whenLabel(value: string, now: Date) {
     return dateFormat.format(date);
 }
 
-function HistoryItem({ item, now }: { item: SearchHistory; now: Date }) {
+type Loaded = { items: SearchHistory[]; now: Date };
+
+export function SuggestionHistory() {
+    const [data, setData] = useState<Loaded | null>(null);
+    const [error, setError] = useState("");
+
+    const load = useCallback((signal?: AbortSignal) => {
+        const token = sessionStorage.getItem("crave_access_token");
+        fetch(`${apiUrl}/ai/suggestion-history`, { headers: { Authorization: `Bearer ${token}` }, signal })
+            .then(async (response) => { if (!response.ok) throw new Error("Der Verlauf konnte nicht geladen werden."); return response.json(); })
+            .then((items: SearchHistory[]) => { setData({ items, now: new Date() }); setError(""); })
+            .catch((caught) => { if ((caught as Error).name !== "AbortError") setError(caught instanceof Error ? caught.message : "Der Verlauf konnte nicht geladen werden."); });
+    }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        load(controller.signal);
+        return () => controller.abort();
+    }, [load]);
+
+    const groups = useMemo(() => data ? groupByDay(data.items, data.now) : [], [data]);
+    const summary = !data ? "" : data.items.length === 0 ? "Noch keine Suchen" : `${data.items.length} ${data.items.length === 1 ? "Suche" : "Suchen"} – tippe eine an, um weiterzumachen`;
+    const view = error && !data ? "error" : !data ? "loading" : data.items.length === 0 ? "empty" : "list";
+
+    return <MotionConfig reducedMotion="user">
+        <main className="flex-1 bg-linen">
+            <div className="mx-auto w-full max-w-2xl px-5 pt-3 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-8">
+                <Link href="/" onClick={tick} className="-ml-2 flex h-10 w-fit items-center gap-0.5 rounded-full pr-3 pl-1 text-sm font-semibold text-caramel transition active:scale-95 active:bg-caramel/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40">
+                    <ChevronLeft size={20} strokeWidth={2.25} aria-hidden="true" />Start
+                </Link>
+
+                <header className="mt-3 motion-safe:animate-page-in">
+                    <p className="text-[11px] font-semibold tracking-[0.2em] text-caramel">DEINE SUCHEN</p>
+                    <h1 className="mt-1 text-[2.5rem] leading-none font-semibold tracking-[-0.05em] text-espresso sm:text-5xl">Verlauf</h1>
+                    <p className="mt-3 h-5 text-sm text-bark" aria-live="polite">{summary}</p>
+                </header>
+
+                <AnimatePresence mode="wait" initial={false}>
+                    {view === "error" && <motion.div key="error" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease }} role="alert" className="mt-7 rounded-[1.75rem] bg-red-50 px-5 py-5 text-sm text-red-800">
+                        <p className="font-medium">{error}</p>
+                        <button type="button" onClick={() => { tick(); setError(""); load(); }} className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95">Erneut versuchen</button>
+                    </motion.div>}
+
+                    {view === "loading" && <ListSkeleton key="loading" />}
+
+                    {view === "empty" && <motion.div key="empty" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.4, ease }} className="mt-20 text-center">
+                        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-cream text-caramel"><History size={26} strokeWidth={1.75} aria-hidden="true" /></span>
+                        <h2 className="mt-5 text-xl font-semibold tracking-[-0.03em] text-espresso">Noch keine Suchen</h2>
+                        <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-bark">Sobald du Crave nach Ideen fragst, findest du deine Suchen hier wieder – mit allen Runden.</p>
+                        <Link href="/" onClick={tick} className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-caramel px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgba(153,97,48,0.6)] transition hover:bg-espresso active:scale-95"><Plus size={16} strokeWidth={2.5} aria-hidden="true" />Neue Suche starten</Link>
+                    </motion.div>}
+
+                    {view === "list" && data && <motion.div key="list" className="mt-7 space-y-7">
+                        {groups.map((group, groupIndex) => {
+                            // Fortlaufende Verzögerung über alle Gruppen hinweg, gedeckelt, damit lange Listen nicht ewig nachlaufen.
+                            const offset = groups.slice(0, groupIndex).reduce((sum, previous) => sum + previous.items.length, 0) + groupIndex;
+                            return <motion.section key={group.label} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease, delay: Math.min(offset, 10) * 0.04 }} aria-labelledby={`history-group-${groupIndex}`}>
+                                <h2 id={`history-group-${groupIndex}`} className="flex items-center gap-2 px-1 text-[11px] font-semibold tracking-[0.14em] text-bark/75">
+                                    {group.label.toUpperCase()}<span className="font-medium tracking-normal text-bark/50">{group.items.length}</span>
+                                </h2>
+                                <ul className="mt-2.5 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(66,52,33,0.04)] ring-1 ring-espresso/[0.07]">
+                                    {group.items.map((item) => <HistoryRow key={item.id} item={item} now={data.now} />)}
+                                </ul>
+                            </motion.section>;
+                        })}
+                    </motion.div>}
+                </AnimatePresence>
+            </div>
+        </main>
+    </MotionConfig>;
+}
+
+function HistoryRow({ item, now }: { item: SearchHistory; now: Date }) {
     const rounds = `${item.iteration_count} ${item.iteration_count === 1 ? "Runde" : "Runden"}`;
-    return <li>
-        <Link href={`/?history=${item.id}`} aria-label={`${item.title}, ${rounds}, fortsetzen`}
-            className="group flex items-center gap-4 rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(66,52,33,0.04)] ring-1 ring-espresso/[0.08] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-16px_rgba(66,52,33,0.3)] hover:ring-caramel/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/50 sm:p-5">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-cream/80 text-caramel transition group-hover:bg-caramel group-hover:text-white" aria-hidden="true"><History size={19} strokeWidth={2} /></span>
+    return <li className="group/row relative">
+        {/* Eingerückte Trennlinie wie bei iOS-Listen: beginnt erst nach dem Symbol. */}
+        <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 left-[4.25rem] h-px bg-espresso/[0.07] group-first/row:hidden" />
+        <Link href={`/?history=${item.id}`} onClick={tick} aria-label={`${item.title}, ${rounds}, fortsetzen`}
+            className="group flex items-center gap-3.5 px-4 py-3.5 transition-colors duration-500 select-none [-webkit-touch-callout:none] hover:bg-linen/60 focus-visible:bg-linen focus-visible:outline-none active:bg-espresso/[0.04] active:duration-0">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cream/80 text-caramel transition-transform duration-200 group-active:scale-90" aria-hidden="true"><History size={18} strokeWidth={2} /></span>
             <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold tracking-[-0.02em] text-espresso">{item.title}</span>
-                <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-bark">
+                <span className="block truncate text-[15px] font-medium text-espresso">{item.title}</span>
+                <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-bark/75">
                     <span>{whenLabel(item.updated_at, now)}</span>
                     <span className="text-bark/40" aria-hidden="true">·</span>
                     <span className="inline-flex items-center gap-1"><Layers size={12} strokeWidth={2.25} className="text-caramel" aria-hidden="true" />{rounds}</span>
                 </span>
             </span>
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-linen text-bark transition group-hover:bg-caramel group-hover:text-white" aria-hidden="true"><ArrowUpRight size={15} strokeWidth={2.25} /></span>
+            <ChevronRight size={18} strokeWidth={2} className="shrink-0 text-bark/40 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
         </Link>
     </li>;
 }
 
 function ListSkeleton() {
-    return <div className="mt-8 space-y-3" aria-busy="true" aria-label="Verlauf wird geladen">
-        <div className="h-3 w-16 rounded-full bg-espresso/[0.06] motion-safe:animate-shimmer" />
-        {[0, 1, 2, 3].map((item) => <div key={item} className="flex animate-fade-in items-center gap-4 rounded-2xl bg-white/70 p-4 ring-1 ring-espresso/[0.06] [animation-delay:150ms] sm:p-5">
-            <div className="h-11 w-11 shrink-0 rounded-xl bg-espresso/[0.06] motion-safe:animate-shimmer" />
-            <div className="flex-1">
-                <div className="h-4 w-3/5 rounded-full bg-espresso/[0.07] motion-safe:animate-shimmer" />
-                <div className="mt-2.5 h-3 w-2/5 rounded-full bg-espresso/[0.05] motion-safe:animate-shimmer" />
+    return <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.15 } }} transition={{ duration: 0.3, delay: 0.15 }} className="mt-7" role="status" aria-label="Verlauf wird geladen…">
+        <div className="motion-safe:animate-shimmer" aria-hidden="true">
+            <div className="ml-1 h-2.5 w-20 rounded-full bg-espresso/[0.07]" />
+            <div className="mt-3 overflow-hidden rounded-2xl bg-white ring-1 ring-espresso/[0.07]">
+                {[64, 46, 56, 40].map((width) => <div key={width} className="flex items-center gap-3.5 px-4 py-3.5">
+                    <span className="h-10 w-10 shrink-0 rounded-xl bg-espresso/[0.06]" />
+                    <span className="flex-1">
+                        <span className="block h-3.5 rounded-full bg-espresso/[0.07]" style={{ width: `${width}%` }} />
+                        <span className="mt-2 block h-2.5 w-1/3 rounded-full bg-espresso/[0.05]" />
+                    </span>
+                </div>)}
             </div>
-        </div>)}
-    </div>;
-}
-
-export function SuggestionHistory() {
-    const [items, setItems] = useState<SearchHistory[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState("");
-    const [now, setNow] = useState(() => new Date());
-
-    useEffect(() => {
-        const controller = new AbortController();
-        const token = sessionStorage.getItem("crave_access_token");
-        fetch(`${apiUrl}/ai/suggestion-history`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
-            .then(async (response) => { if (!response.ok) throw new Error("Suchverlauf konnte nicht geladen werden."); return response.json(); })
-            .then((result: SearchHistory[]) => { setItems(result); setNow(new Date()); })
-            .catch((caught) => { if ((caught as Error).name !== "AbortError") setError(caught instanceof Error ? caught.message : "Suchverlauf konnte nicht geladen werden."); })
-            .finally(() => { if (!controller.signal.aborted) setIsLoading(false); });
-        return () => controller.abort();
-    }, []);
-
-    const groups = useMemo(() => groupByDay(items, now), [items, now]);
-
-    return <main className="min-h-[calc(100vh-4rem)] flex-1 bg-linen pb-32">
-        <div className="mx-auto max-w-3xl px-5 pt-5 motion-safe:animate-page-in sm:px-8 sm:pt-8">
-            <Link href="/" className={`-ml-3.5 ${ghostPill}`}><ArrowLeft size={16} strokeWidth={2.25} aria-hidden="true" />Startseite</Link>
-
-            <header className="mt-5">
-                <p className="text-[11px] font-semibold tracking-[0.2em] text-caramel">DEINE SUCHEN</p>
-                <h1 className="mt-2 text-[2.5rem] leading-none font-semibold tracking-[-0.05em] text-espresso sm:text-5xl">Verlauf</h1>
-                <p className="mt-3 max-w-md text-sm leading-6 text-bark">Öffne eine frühere Suche und mach genau dort weiter, wo du aufgehört hast.</p>
-            </header>
-
-            {error && <p role="alert" className="mt-8 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{error}</p>}
-
-            {isLoading ? <ListSkeleton /> : !error && items.length === 0 ? (
-                <div className="mx-auto mt-20 max-w-sm text-center motion-safe:animate-page-in">
-                    <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-cream text-caramel"><History size={26} strokeWidth={1.75} aria-hidden="true" /></span>
-                    <h2 className="mt-5 text-xl font-semibold tracking-[-0.03em] text-espresso">Noch keine Suchen</h2>
-                    <p className="mt-2 text-sm leading-6 text-bark">Sobald du Crave nach Ideen fragst, findest du deine Suchen hier wieder.</p>
-                    <Link href="/" className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-caramel px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-espresso"><Plus size={16} strokeWidth={2.5} aria-hidden="true" />Neue Suche starten</Link>
-                </div>
-            ) : (
-                <div className="mt-8 space-y-9">
-                    {groups.map((group, index) => <section key={group.label} aria-labelledby={`history-group-${index}`}>
-                        <h2 id={`history-group-${index}`} className="text-[11px] font-semibold tracking-[0.14em] text-bark/70">{group.label.toUpperCase()} · {group.items.length}</h2>
-                        <ul className="mt-3 space-y-3">
-                            {group.items.map((item) => <HistoryItem key={item.id} item={item} now={now} />)}
-                        </ul>
-                    </section>)}
-                </div>
-            )}
         </div>
-    </main>;
+    </motion.div>;
 }

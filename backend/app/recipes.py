@@ -138,10 +138,11 @@ async def list_recipes(
     """List the current user's matching recipes, alphabetically by title, using type, time, macro, and tag filters."""
     # Only load what the list shows; the heavy columns (full image, ingredients, steps) are skipped.
     # Searching needs the recipe body, so those columns are loaded only then.
+    # Details are small and drive list badges such as „über Nacht“.
     columns = [Recipe.title, Recipe.description, Recipe.recipe_type, Recipe.thumbnail_data, Recipe.total_time_minutes,
-               Recipe.difficulty, Recipe.calories, Recipe.protein_g, Recipe.carbs_g, Recipe.fat_g, Recipe.appliance]
+               Recipe.difficulty, Recipe.calories, Recipe.protein_g, Recipe.carbs_g, Recipe.fat_g, Recipe.appliance, Recipe.details]
     if search is not None:
-        columns += [Recipe.ingredients, Recipe.instructions, Recipe.details]
+        columns += [Recipe.ingredients, Recipe.instructions]
     statement = (
         select(Recipe)
         .options(load_only(*columns), selectinload(Recipe.tags))
@@ -175,6 +176,7 @@ async def list_recipes(
             fat_g=recipe.fat_g,
             tags=[tag.name for tag in recipe.tags],
             appliance=recipe.appliance if recipe.appliance in Appliance._value2member_map_ else Appliance.NONE,
+            details=recipe.details or {},
         )
         for recipe in recipes
     ]
