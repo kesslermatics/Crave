@@ -21,7 +21,11 @@ const panel = { initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, e
 const confirmButton = "inline-flex items-center justify-center gap-1.5 rounded-full bg-caramel px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-espresso active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-60";
 const cancelButton = "inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold text-bark transition hover:bg-espresso/[0.05] hover:text-espresso active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-60";
 
-export function RecipeEditChat({ buildRecipe, onApply }: { buildRecipe: () => RecipeDraft; onApply: (recipe: RecipeDraft) => void }) {
+const defaultIntro = "Stell Fragen zum Rezept oder beschreibe eine Änderung. Crave zeigt dir zuerst einen Vorschlag und danach genau, was sich ändert.";
+const defaultApplied = "Die Änderungen sind übernommen. Du kannst sie jetzt oben prüfen und als Änderung oder Kopie speichern.";
+
+/** Agentischer Rezept-Chat: beantwortet Fragen oder ändert das Rezept – erst Vorschlag, dann genaue Änderungen, dann übernehmen. */
+export function RecipeEditChat({ buildRecipe, onApply, intro = defaultIntro, appliedMessage = defaultApplied }: { buildRecipe: () => RecipeDraft; onApply: (recipe: RecipeDraft) => void; intro?: string; appliedMessage?: string }) {
     const [messages, setMessages] = useState<ChatLine[]>([]);
     const [message, setMessage] = useState("");
     const [proposal, setProposal] = useState<Proposal | null>(null);
@@ -85,7 +89,7 @@ export function RecipeEditChat({ buildRecipe, onApply }: { buildRecipe: () => Re
         if (!review) return;
         success();
         onApply(review.recipe);
-        setMessages((items) => [...items, { role: "assistant", content: "Die Änderungen sind übernommen. Du kannst sie jetzt oben prüfen und als Änderung oder Kopie speichern." }]);
+        setMessages((items) => [...items, { role: "assistant", content: appliedMessage }]);
         setReview(null);
     }
 
@@ -100,7 +104,7 @@ export function RecipeEditChat({ buildRecipe, onApply }: { buildRecipe: () => Re
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-saffron/40 text-espresso" aria-hidden="true"><Sparkles size={16} strokeWidth={2.25} /></span>
             <div>
                 <h2 id="recipe-edit-chat-title" className="text-xl font-semibold tracking-[-0.03em] text-espresso sm:text-2xl">Mit Crave anpassen</h2>
-                <p className="mt-1 max-w-xl text-sm leading-6 text-bark">Stell Fragen zum Rezept oder beschreibe eine Änderung. Crave zeigt dir zuerst einen Vorschlag und danach genau, was sich ändert.</p>
+                <p className="mt-1 max-w-xl text-sm leading-6 text-bark">{intro}</p>
             </div>
         </div>
 

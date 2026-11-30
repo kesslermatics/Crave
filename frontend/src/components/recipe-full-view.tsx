@@ -11,6 +11,8 @@ import { ApplianceBadge } from "@/components/appliance-badge";
 import { LoadingIndicator } from "@/components/loading-indicator";
 import { ConfirmPanel } from "@/components/event-stage";
 import { RecipeChat } from "@/components/recipe-chat";
+import { RecipeEditChat } from "@/components/recipe-edit-chat";
+import type { RecipeDraft } from "@/lib/recipe-diff";
 import { IngredientChecklist, StepChecklist, useCookingProgress, useWakeLock } from "@/components/recipe-cooking";
 import { OvernightBadge, PrepCard, RecipeFacts } from "@/components/recipe-details";
 import { Roll } from "@/components/roll";
@@ -250,7 +252,11 @@ function FullView({ recipe, proposal, children }: { recipe: Recipe; proposal: bo
 
     // Portionen skalieren: alle Mengen rechnen sich relativ zur Originalportionenzahl um.
     const originalServings = Math.max(1, recipe.servings || 1);
-    const [servings, setServings] = useState(originalServings);
+    const [servingState, setServingState] = useState({ base: originalServings, value: originalServings });
+    // Ändert der Chat die Portionenzahl des Rezepts, startet die Anzeige wieder bei der neuen Grundmenge.
+    if (servingState.base !== originalServings) setServingState({ base: originalServings, value: originalServings });
+    const servings = servingState.base === originalServings ? servingState.value : originalServings;
+    const setServings = (value: number) => setServingState({ base: originalServings, value });
     const factor = servings / originalServings;
     const scaledIngredients = recipe.ingredients.map((ingredient) => ({ ...ingredient, amount: ingredient.amount * factor }));
     const changeServings = (value: number) => setServings(Math.min(MAX_SERVINGS, Math.max(1, value)));
@@ -360,7 +366,20 @@ export function SuggestionDetail() {
     useEffect(() => { const restore = window.setTimeout(() => { const stored = sessionStorage.getItem("crave_selected_suggestion"); if (stored) setRecipe(JSON.parse(stored)); setIsRestoring(false); }, 0); return () => window.clearTimeout(restore); }, []);
     if (isRestoring) return <RecipeSkeleton />;
     if (!recipe) return <Notice action={<Link href="/" className="mt-4 inline-block text-sm font-semibold text-caramel hover:text-espresso">Neue Ideen finden</Link>}>Dieser Vorschlag ist nicht mehr verfügbar.</Notice>;
-    return <FullView recipe={recipe} proposal><RecipeChat recipe={recipe} /></FullView>;
+
+    // Änderungen aus dem Chat gelten sofort für die Vorschau – und überleben ein Neuladen bis zum Speichern.
+    function applyEdit(next: RecipeDraft) {
+        if (!recipe) return;
+        const updated: Recipe = { ...recipe, ...next, image_data: recipe.image_data };
+        setRecipe(updated);
+        sessionStorage.setItem("crave_selected_suggestion", JSON.stringify(updated));
+    }
+
+    return <FullView recipe={recipe} proposal>
+        <RecipeEditChat buildRecipe={() => ({ ...recipe, appliance: recipe.appliance ?? "none" })} onApply={applyEdit}
+            intro="Frag nach Alternativen oder sag, was anders sein soll – z. B. „mehr Protein“ oder „ohne Laktose“. Crave zeigt dir genau, was sich ändert, bevor du den Vorschlag speicherst."
+            appliedMessage="Erledigt – der Vorschlag oben ist angepasst. Mit „In meine Rezepte“ speicherst du ihn so." />
+    </FullView>;
 }
 
 /** Löschen erst nach einem zweiten, erklärten Schritt – ohne Browser-Dialog. */
