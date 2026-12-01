@@ -12,7 +12,7 @@ import { apiUrl } from "@/lib/api";
 import { formatDuration } from "@/lib/duration";
 import { tick } from "@/lib/haptics";
 import { DIFFICULTY_LABELS } from "@/lib/recipe-details";
-import { rememberRecipeFilter } from "@/lib/recipe-filter";
+import { rememberedRecipeFilter, rememberRecipeFilter } from "@/lib/recipe-filter";
 import { RECIPE_TYPES } from "@/lib/recipe-types";
 
 type FilterOption = { type: string; label: string; short: string; single: string; icon: LucideIcon };
@@ -46,7 +46,8 @@ const categoryFor = (type: string) => categories.find((item) => item.type === ty
 const gradientFor = (id: string) => gradients[[...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % gradients.length];
 
 export function RecipeExplorer({ initialType }: { initialType?: string }) {
-    const [filter, setFilter] = useState<FilterOption>(categories.find((item) => item.type === initialType) ?? allOption);
+    // Ohne Kategorie in der URL (z. B. Tab „Rezepte“ oder App neu geöffnet) gilt der zuletzt gewählte Filter.
+    const [filter, setFilter] = useState<FilterOption>(() => categories.find((item) => item.type === (initialType ?? rememberedRecipeFilter())) ?? allOption);
     const [search, setSearch] = useState("");
     const [data, setData] = useState<Loaded | null>(null);
     const [isSearching, setIsSearching] = useState(false);
@@ -65,8 +66,12 @@ export function RecipeExplorer({ initialType }: { initialType?: string }) {
         .filter((recipe) => isAll || recipe.recipe_type === filter.type)
         .sort((a, b) => collator.compare(a.title, b.title)), [data, filter.type, isAll]);
 
-    // Merkt sich den Filter, damit „Zurück“ aus Rezept und Editor wieder hier landet.
-    useEffect(() => { rememberRecipeFilter(isAll ? null : filter.type); }, [filter.type, isAll]);
+    // Merkt sich den Filter, damit Übersicht und „Zurück“ aus Rezept und Editor wieder hier landen – auch nach dem Schließen der App.
+    useEffect(() => {
+        rememberRecipeFilter(isAll ? null : filter.type);
+        const href = isAll ? "/recipes" : `/recipes?type=${filter.type}`;
+        if (window.location.pathname + window.location.search !== href) window.history.replaceState(null, "", href);
+    }, [filter.type, isAll]);
 
     // Bei der Suche bleibt die bisherige Liste stehen, bis die neue da ist – kein Flackern bei jedem Tastendruck.
     useEffect(() => {
@@ -93,7 +98,6 @@ export function RecipeExplorer({ initialType }: { initialType?: string }) {
     function selectFilter(option: FilterOption) {
         if (option.type !== filter.type) tick();
         setFilter(option);
-        window.history.replaceState(null, "", option.type === allOption.type ? "/recipes" : `/recipes?type=${option.type}`);
     }
 
     function retry() { tick(); setError(""); setAttempt((value) => value + 1); }
