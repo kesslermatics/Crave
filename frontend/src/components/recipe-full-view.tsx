@@ -126,7 +126,7 @@ function RecipeBody({ recipe, servings, onServingsChange, ingredients, shoppingA
                 <SectionTitle aside={cooking.started
                     ? <><Roll value={cooking.doneSteps.size} from="below" /> von {stepCount} erledigt</>
                     : `${stepCount} ${stepCount === 1 ? "Schritt" : "Schritte"}`}>Zubereitung</SectionTitle>
-                <StepChecklist steps={recipe.instructions} done={cooking.doneSteps} current={cooking.current} started={cooking.started} finished={cooking.finished}
+                <StepChecklist steps={recipe.instructions} factor={servings / Math.max(1, recipe.servings || 1)} units={recipe.ingredients.map((ingredient) => ingredient.unit)} done={cooking.doneSteps} current={cooking.current} started={cooking.started} finished={cooking.finished}
                     onToggle={cooking.toggleStep} onReset={cooking.reset} />
             </section>
             <RecipeFacts recipe={recipe} />

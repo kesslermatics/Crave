@@ -42,3 +42,9 @@ Never commit `.env` files; only `.env.example` templates are tracked.
 New signup accounts are stored with `is_active=false`; they cannot obtain an access token until manually enabled. There is intentionally no public admin endpoint. Run the following command in the backend container (Dokploy: Terminal tab) to enable an account:
 
 `python -m app.admin activate-user person@example.com`
+
+## Ingredient amounts in steps
+
+New and edited recipes get each ingredient's amount written into the step text, e.g. `Haferflocken (40 g)`; the recipe view scales these with the servings stepper. To add the amounts to existing recipes, run in the backend container (dry run first; it only prints the changes):
+
+`python -m app.admin add-step-amounts` — then `python -m app.admin add-step-amounts --apply` to save. Use `--title-contains` or `--limit` to try a few recipes first. Recipes whose steps the model would change too much or whose step count it alters are skipped and listed.

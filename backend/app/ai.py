@@ -445,6 +445,18 @@ RECIPE_DETAILS_GUIDANCE = (
 )
 
 
+STEP_AMOUNT_GUIDANCE = (
+    "Mengen in den Schritten: Schreibe in jedem Schritt direkt hinter jede Zutat, die dort verwendet wird, ihre Menge in Klammern, "
+    'damit man beim Kochen nicht zur Zutatenliste scrollen muss, z. B. "Haferflocken (40 g)", "Wasser (320 ml)", "Salz (1 Prise)", "Eier (2)". '
+    "Format genau: öffnende Klammer, Zahl, Leerzeichen, Einheit, schließende Klammer. Die Zahl in Ziffern mit Dezimalkomma (z. B. 0,5), "
+    "ohne Bruchzeichen wie ½, ohne Spannen und ohne ca.; die Einheit genau so geschrieben wie in der Zutatenliste, bei Zutaten ohne Einheit nur die Zahl. "
+    'Wird eine Zutat auf mehrere Schritte aufgeteilt, nenne die Teilmenge des jeweiligen Schritts (z. B. "die Hälfte der Butter (25 g)"); '
+    "wird sie nur noch erwähnt, nachdem sie schon vollständig verwendet wurde, keine Menge wiederholen. "
+    'Temperaturen, Zeiten, Stufen und Größen nie in dieser Klammerform schreiben ("bei 180 °C", nicht "(180 °C)"); '
+    "Geräteeinstellungen bei Geräterezepten bleiben unverändert."
+)
+
+
 APPLIANCE_GUIDANCE = (
     'Setze appliance: "thermomix", wenn das Rezept für den Thermomix geschrieben ist (Hinweise: Vorwerk, Cookidoo, Mixtopf, Varoma, '
     'Linkslauf, Sanftrührstufe, Angaben wie "10 Sek./Stufe 5", TM5/TM6/TM7); "monsieur_cuisine", wenn es für Monsieur Cuisine ist '
@@ -581,6 +593,7 @@ async def import_recipe(source: RecipeImportRequest, _: User = Depends(get_curre
 Extrahiere alle vorhandenen Informationen und vervollständige fehlende Angaben plausibel. Antworte ausschließlich mit einem validen JSON-Objekt mit dem Schlüssel "recipe". Das recipe-Feld muss ein vollständiges RecipeCreate-Objekt sein, einschließlich title, description, recipe_type, appliance, image_data (immer null), servings, total_time_minutes, difficulty, calories, protein_g, carbs_g, fat_g, ingredients, instructions, details, is_ai_generated und tags.
 {type_guidance}
 {RECIPE_DETAILS_GUIDANCE}
+{STEP_AMOUNT_GUIDANCE}
 {appliance_guidance} Setze is_ai_generated auf true. Bewahre konkrete Mengen, Zutaten und Schritte aus der Quelle; ergänze nur fehlende Werte sorgfältig und plausibel. Ignoriere Werbung, Kommentare und Navigationstexte. Schreibe alle Texte auf Deutsch. Keine Markdown-Formatierung und keinen Text außerhalb des JSON.
 {source_label}:
 {source_text}"""
@@ -741,6 +754,7 @@ async def generate_recipe_suggestions(
     prompt = f"""Du bist der kulinarische Ideengeber für die deutsche Koch-App Crave.
 Erstelle exakt zwei unterschiedliche, realistische Rezeptvorschläge als valides JSON-Objekt mit den Schlüsseln "detected_ingredients" und "recipes". {photo_guidance} {ingredient_context} Jeder Eintrag in "recipes" muss vollständig und sofort speicherbar sein. {RECIPE_TYPE_GUIDANCE} {APPLIANCE_GUIDANCE}
 {RECIPE_DETAILS_GUIDANCE}
+{STEP_AMOUNT_GUIDANCE}
 {json_format_instruction(GeneratedRecipeSuggestions)}
 Setze image_data immer auf null und is_ai_generated immer auf true. total_time_minutes ist die Summe aus Vor- und Kochzeit.
 Die Beschreibungen müssen natürliches Deutsch sein, zwei kurze Sätze enthalten und ohne Marketingfloskeln auskommen. Zutaten brauchen präzise Namen, exakte Mengen und passende Einheiten. Erkläre die Zubereitung in klaren, ausführbaren Einzelschritten: Zutatenzustand, Reihenfolge, Hitze, Dauer, sichtbare Anzeichen und wichtige Zwischenschritte, soweit sie für ein verlässliches Ergebnis nötig sind. Verwende nur plausible Nährwerte und Zeitangaben. Keine Markdown-Formatierung und keinen Text außerhalb des JSON.
@@ -823,6 +837,7 @@ async def revise_recipe_draft(request: RecipeChatRequest, _: User = Depends(get_
     """Return a complete validated draft after applying a user's requested change."""
     prompt = f"""Du bist der Rezepteditor von Crave. Überarbeite das Rezept nach dem Änderungswunsch. Berücksichtige alle Folgewirkungen: Mengen, Würzung, Nährwerte, Zeiten, Zutaten, Schritte und passende Details. Antworte ausschließlich mit einem validen JSON-Objekt mit den Schlüsseln "answer" und "recipe". "answer" erklärt auf Deutsch in höchstens zwei Sätzen, was geändert wurde. "recipe" enthält das vollständig überarbeitete RecipeCreate-Objekt. Behalte recipe_type und appliance bei (bei Geräterezepten die Geräteeinstellungen in den Schritten im selben Stil), setze image_data auf null und is_ai_generated auf true.
 {RECIPE_DETAILS_GUIDANCE}
+{STEP_AMOUNT_GUIDANCE} Passe die Mengen in den Schritten an geänderte Zutatenmengen an.
 Rezept: {recipe_chat_context(request.recipe)}
 Änderungswunsch: {request.message}"""
     try:

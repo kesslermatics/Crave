@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { RotateCcw, SunMedium } from "lucide-react";
 
 import { Roll } from "@/components/roll";
-import { formatQuantity } from "@/lib/amount";
+import { formatQuantity, stepParts } from "@/lib/amount";
 import { success, tick } from "@/lib/haptics";
 
 type Progress = { ingredients: number[]; steps: number[] };
@@ -103,8 +103,8 @@ export function IngredientChecklist({ ingredients, checked, onToggle }: { ingred
     </ul>;
 }
 
-export function StepChecklist({ steps, done, current, started, finished, onToggle, onReset }: {
-    steps: string[]; done: Set<number>; current: number; started: boolean; finished: boolean; onToggle: (index: number) => void; onReset: () => void;
+export function StepChecklist({ steps, factor, units, done, current, started, finished, onToggle, onReset }: {
+    steps: string[]; factor: number; units: string[]; done: Set<number>; current: number; started: boolean; finished: boolean; onToggle: (index: number) => void; onReset: () => void;
 }) {
     const wakeLockSupported = typeof navigator !== "undefined" && "wakeLock" in navigator;
     return <>
@@ -138,7 +138,12 @@ export function StepChecklist({ steps, done, current, started, finished, onToggl
                         {isCurrent && <motion.span layoutId="current-step" transition={{ type: "spring", stiffness: 420, damping: 38 }} aria-hidden="true"
                             className="absolute inset-0 rounded-2xl bg-white shadow-[0_1px_2px_rgba(66,52,33,0.05),0_14px_32px_-22px_rgba(66,52,33,0.45)] ring-1 ring-espresso/[0.06]" />}
                         <StepMarker number={index + 1} done={isDone} current={isCurrent} />
-                        <span className={`relative block text-[15px] leading-7 transition-colors duration-300 ${isDone ? "text-bark/45" : "text-espresso/90"}`}>{instruction}</span>
+                        <span className={`relative block text-[15px] leading-7 transition-colors duration-300 ${isDone ? "text-bark/45" : "text-espresso/90"}`}>
+                            {/* Mengen stehen direkt im Schritt und rechnen sich mit den Portionen um – kein Hochscrollen zur Zutatenliste. */}
+                            {stepParts(instruction, factor, units).map((part, partIndex) => part.amount
+                                ? <span key={partIndex} className={`font-semibold whitespace-nowrap tabular-nums transition-colors duration-300 ${isDone ? "" : "text-caramel"}`}>{part.text}</span>
+                                : part.text)}
+                        </span>
                     </button>
                 </li>;
             })}

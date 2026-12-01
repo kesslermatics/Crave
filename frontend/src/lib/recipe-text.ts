@@ -1,3 +1,5 @@
+import { scaleStepText } from "@/lib/amount";
+
 /** Plain-text versions of recipes for the clipboard: ingredient lists for trackers (e.g. Yazio) and full recipes for chats (e.g. WhatsApp). */
 
 export type TextIngredient = { name: string; amount: number | null; unit: string };
@@ -37,7 +39,8 @@ export function recipeShareText(recipe: { title: string; description?: string; t
     if (recipe.description?.trim()) parts.push(recipe.description.trim());
     parts.push(facts);
     parts.push(`*Zutaten*\n${recipe.ingredients.filter((i) => i.name.trim()).map((i) => `• ${ingredientLine(i, factor)}`).join("\n")}`);
-    const steps = recipe.instructions.map((step) => step.trim()).filter(Boolean);
+    const units = recipe.ingredients.map((ingredient) => ingredient.unit);
+    const steps = recipe.instructions.map((step) => scaleStepText(step.trim(), factor, units)).filter(Boolean);
     if (steps.length) parts.push(`*Zubereitung*\n${steps.map((step, index) => `${index + 1}. ${step}`).join("\n\n")}`);
     return parts.join("\n\n");
 }
