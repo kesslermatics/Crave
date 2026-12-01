@@ -452,6 +452,9 @@ STEP_AMOUNT_GUIDANCE = (
     "ohne Bruchzeichen wie ½, ohne Spannen und ohne ca.; die Einheit genau so geschrieben wie in der Zutatenliste, bei Zutaten ohne Einheit nur die Zahl. "
     'Wird eine Zutat auf mehrere Schritte aufgeteilt, nenne die Teilmenge des jeweiligen Schritts (z. B. "die Hälfte der Butter (25 g)"); '
     "wird sie nur noch erwähnt, nachdem sie schon vollständig verwendet wurde, keine Menge wiederholen. "
+    'Jede Menge steht nur einmal: Steht sie schon im Fließtext vor der Zutat, ersetze sie durch die Klammerform '
+    '("Löffelbiskuits (100 g)" statt "100 g Löffelbiskuits (100 g)", "Salz (1 Prise)" statt "eine Prise Salz (1 Prise)", '
+    '"die restliche Butter (120 g)" statt "die restlichen 120 g Butter"), sonst stimmt der Text nicht mehr, wenn die App die Klammermengen auf andere Portionen umrechnet. '
     'Temperaturen, Zeiten, Stufen und Größen nie in dieser Klammerform schreiben ("bei 180 °C", nicht "(180 °C)"); '
     "Geräteeinstellungen bei Geräterezepten bleiben unverändert."
 )
