@@ -25,17 +25,20 @@ const defaultIntro = "Stell Fragen zum Rezept oder beschreibe eine Änderung. Cr
 const defaultApplied = "Die Änderungen sind übernommen. Du kannst sie jetzt oben prüfen und als Änderung oder Kopie speichern.";
 
 /** Agentischer Rezept-Chat: beantwortet Fragen oder ändert das Rezept – erst Vorschlag, dann genaue Änderungen, dann übernehmen. */
-export function RecipeEditChat({ buildRecipe, onApply, intro = defaultIntro, appliedMessage = defaultApplied }: { buildRecipe: () => RecipeDraft; onApply: (recipe: RecipeDraft) => void; intro?: string; appliedMessage?: string }) {
+export function RecipeEditChat({ buildRecipe, onApply, intro = defaultIntro, appliedMessage = defaultApplied, applyLabel = "Übernehmen" }: { buildRecipe: () => RecipeDraft; onApply: (recipe: RecipeDraft) => void | Promise<void>; intro?: string; appliedMessage?: string; applyLabel?: string }) {
     const [messages, setMessages] = useState<ChatLine[]>([]);
     const [message, setMessage] = useState("");
     const [proposal, setProposal] = useState<Proposal | null>(null);
     const [review, setReview] = useState<Review | null>(null);
     const [isSending, setIsSending] = useState(false);
     const [isGenerating, setIsGenerating] = useState(false);
+    const [isApplying, setIsApplying] = useState(false);
     const [error, setError] = useState("");
 
     const token = () => sessionStorage.getItem("crave_access_token");
-    const busy = isSending || isGenerating;
+    const busy = isSending || isGenerating || isApplying;
+    // Das Backend nimmt höchstens 12 Verlaufsnachrichten an.
+    const recent = (lines: ChatLine[]) => lines.slice(-12);
 
     // Stage 1: classify the message as a question (answer it) or a change request (propose it).
     async function submit(event: FormEvent<HTMLFormElement>) {
@@ -47,7 +50,7 @@ export function RecipeEditChat({ buildRecipe, onApply, intro = defaultIntro, app
         setMessages((items) => [...items, { role: "user", content: question }]);
         setMessage(""); setError(""); setProposal(null); setReview(null); setIsSending(true);
         try {
-            const response = await fetch(`${apiUrl}/ai/recipe-edit-intent`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ recipe: buildRecipe(), message: question, history }) });
+            const response = await fetch(`${apiUrl}/ai/recipe-edit-intent`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ recipe: buildRecipe(), message: question, history: recent(history) }) });
             const result: { is_change_request?: boolean; message?: string; detail?: string } = await response.json().catch(() => ({}));
             if (!response.ok || !result.message) throw new Error(result.detail ?? "Der Rezept-Chat ist momentan nicht verfügbar.");
             if (result.is_change_request) {
@@ -67,7 +70,7 @@ export function RecipeEditChat({ buildRecipe, onApply, intro = defaultIntro, app
         setError(""); setIsGenerating(true);
         const current = buildRecipe();
         try {
-            const response = await fetch(`${apiUrl}/ai/recipe-draft`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ recipe: current, message: proposal.sourceMessage, history: messages }) });
+            const response = await fetch(`${apiUrl}/ai/recipe-draft`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ recipe: current, message: proposal.sourceMessage, history: recent(messages) }) });
             const result: { answer?: string; recipe?: RecipeDraft; detail?: string } = await response.json().catch(() => ({}));
             if (!response.ok || !result.recipe) throw new Error(result.detail ?? "Der Rezeptentwurf konnte nicht erstellt werden.");
             setProposal(null);
@@ -84,13 +87,18 @@ export function RecipeEditChat({ buildRecipe, onApply, intro = defaultIntro, app
         setProposal(null);
     }
 
-    // Stage 3: the user confirmed the diff → push every field into the editor.
-    function applyReview() {
-        if (!review) return;
-        success();
-        onApply(review.recipe);
-        setMessages((items) => [...items, { role: "assistant", content: appliedMessage }]);
-        setReview(null);
+    // Stage 3: the user confirmed the diff → push every field into the editor (or save it, for stored recipes).
+    async function applyReview() {
+        if (!review || busy) return;
+        tick();
+        setError(""); setIsApplying(true);
+        try {
+            await onApply(review.recipe);
+            success();
+            setMessages((items) => [...items, { role: "assistant", content: appliedMessage }]);
+            setReview(null);
+        } catch (caught) { warn(); setError(caught instanceof Error ? caught.message : "Die Änderungen konnten nicht übernommen werden."); }
+        finally { setIsApplying(false); }
     }
 
     function declineReview() {
@@ -174,8 +182,8 @@ export function RecipeEditChat({ buildRecipe, onApply, intro = defaultIntro, app
                 </div>}
 
             <div className="mt-5 flex flex-wrap items-center gap-2">
-                <button type="button" onClick={applyReview} className={confirmButton}><Check size={15} strokeWidth={2.5} aria-hidden="true" />Übernehmen</button>
-                <button type="button" onClick={declineReview} className={cancelButton}><X size={15} strokeWidth={2.5} aria-hidden="true" />Verwerfen</button>
+                <button type="button" onClick={applyReview} disabled={busy} className={confirmButton}>{isApplying ? <LoadingIndicator label="Wird gespeichert…" light /> : <><Check size={15} strokeWidth={2.5} aria-hidden="true" />{applyLabel}</>}</button>
+                <button type="button" onClick={declineReview} disabled={busy} className={cancelButton}><X size={15} strokeWidth={2.5} aria-hidden="true" />Verwerfen</button>
             </div>
         </motion.div>}
         </AnimatePresence>

@@ -10,7 +10,6 @@ import { AnimatePresence, MotionConfig, motion, useInView } from "framer-motion"
 import { ApplianceBadge } from "@/components/appliance-badge";
 import { LoadingIndicator } from "@/components/loading-indicator";
 import { ConfirmPanel } from "@/components/event-stage";
-import { RecipeChat } from "@/components/recipe-chat";
 import { RecipeEditChat } from "@/components/recipe-edit-chat";
 import type { RecipeDraft } from "@/lib/recipe-diff";
 import { IngredientChecklist, StepChecklist, useCookingProgress, useWakeLock } from "@/components/recipe-cooking";
@@ -432,5 +431,22 @@ export function StoredRecipeDetail({ recipeId }: { recipeId: string }) {
     useEffect(() => { const token = sessionStorage.getItem("crave_access_token"); fetch(`${apiUrl}/recipes/${recipeId}`, { headers: { Authorization: `Bearer ${token}` } }).then(async (response) => { if (!response.ok) throw new Error("Das Rezept konnte nicht geladen werden."); return response.json(); }).then(setRecipe).catch((caught) => setError(caught instanceof Error ? caught.message : "Das Rezept konnte nicht geladen werden.")); }, [recipeId]);
     if (error) return <Notice action={<Link href="/recipes" className="mt-4 inline-block text-sm font-semibold text-caramel hover:text-espresso">Zu deinen Rezepten</Link>}><span className="text-red-800">{error}</span></Notice>;
     if (!recipe) return <RecipeSkeleton />;
-    return <FullView recipe={recipe} proposal={false}><RecipeChat recipe={recipe} /><DeleteRecipeButton recipeId={recipeId} title={recipe.title} /></FullView>;
+
+    // Bestätigte Chat-Änderungen werden direkt gespeichert; das Bild bleibt, wie es ist.
+    async function saveEdit(next: RecipeDraft) {
+        if (!recipe) return;
+        const token = sessionStorage.getItem("crave_access_token");
+        const payload = { ...recipe, ...next, image_data: recipe.image_data, appliance: next.appliance ?? recipe.appliance ?? "none" };
+        const response = await fetch(`${apiUrl}/recipes/${recipeId}`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
+        const result: Recipe & { detail?: string } = await response.json().catch(() => ({}));
+        if (!response.ok || !result.id) throw new Error(result.detail ?? "Die Änderungen konnten nicht gespeichert werden.");
+        setRecipe(result);
+    }
+
+    return <FullView recipe={recipe} proposal={false}>
+        <RecipeEditChat buildRecipe={() => ({ ...recipe, appliance: recipe.appliance ?? "none" })} onApply={saveEdit} applyLabel="Übernehmen & speichern"
+            intro="Frag nach Alternativen, Mengen oder einzelnen Schritten. Wenn du etwas ändern möchtest, sag es – Crave zeigt dir vorher genau, was sich ändert, und speichert erst nach deinem OK."
+            appliedMessage="Gespeichert – das Rezept oben ist aktualisiert." />
+        <DeleteRecipeButton recipeId={recipeId} title={recipe.title} />
+    </FullView>;
 }
