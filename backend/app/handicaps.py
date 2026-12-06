@@ -459,16 +459,20 @@ def black_hole_pick(indices: list[int], ingredients: list[dict[str, Any]], taken
 
 
 def tip_rules(effects: set[str]) -> tuple[str, int, bool]:
-    """Prompt rule, token budget and whether the one-hint check runs, depending on the tip handicaps."""
+    """Prompt rule, token budget and whether the one-hint check runs, depending on the tip handicaps.
+    The budgets are generous on purpose: Gemini spends part of max_tokens on hidden reasoning, and 300 left
+    it guessing (wrong temperatures, invented steps). Length is limited by the rule and the check, not here."""
     if "telegramm" in effects:
-        return "Antworte mit HÖCHSTENS 3 Wörtern. Kein Wort mehr, kein Satzzeichen-Trick.", 40, False
+        return "Antworte mit HÖCHSTENS 3 Wörtern. Kein Wort mehr, kein Satzzeichen-Trick.", 1_500, False
     if "philosoph" in effects:
-        return "Antworte NICHT direkt, sondern ausschließlich in einer Metapher oder einem kleinen Rätsel (höchstens 2 Sätze), das den Hinweis verschlüsselt enthält.", 300, True
+        return "Antworte NICHT direkt, sondern ausschließlich in einer Metapher oder einem kleinen Rätsel (höchstens 2 Sätze), das den Hinweis verschlüsselt enthält.", 2_000, True
     if "ein_schuss" in effects:
-        return "Dies ist die einzige Frage, die die Spieler stellen dürfen: Antworte ausführlich und hilfreich (bis 6 Sätze), aber ohne vollständige Schrittliste.", 700, False
+        return "Dies ist die einzige Frage, die die Spieler stellen dürfen: Antworte ausführlich und hilfreich (bis 6 Sätze), aber ohne vollständige Schrittliste.", 3_000, False
     return ("Beantworte GENAU die gestellte Frage, kurz (höchstens 2 Sätze), konkret und mit Zahlen, wenn danach gefragt ist "
+            "– aber geheimnisvoll und abenteuerlich formuliert, wie der Hinweis eines alten Küchenorakels oder auf einer Schatzkarte. "
+            "Der Kern (welche Zutat, wohin, wie heiß, wie lange) muss trotzdem eindeutig herauszulesen sein, Zahlen bleiben Zahlen. "
             "(z. B. Temperatur UND Zeit, wenn beides gefragt ist). Keine allgemeinen Ratschläge, die die Frage nicht beantworten "
-            "(\"Heizt den Ofen vor\" ist keine Antwort auf \"wie heiß?\"). Gib keine zusätzlichen Hinweise, nach denen nicht gefragt wurde."), 300, True
+            "(\"Heizt den Ofen vor\" ist keine Antwort auf \"wie heiß?\"). Gib keine zusätzlichen Hinweise, nach denen nicht gefragt wurde."), 2_000, True
 
 
 def three_words(text: str) -> str:
