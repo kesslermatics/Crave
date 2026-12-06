@@ -795,11 +795,13 @@ async def event_view(event_id: UUID, session: AsyncSession = Depends(get_session
                          "guess": g.guess, "correct": g.correct, "reason": g.reason if show_reason else None} for g in rows_g] if done else [],
             "bonus": GUESS_BONUS * sum(1 for g in rows_g if g.correct) if done else 0,
         }
-        # On the cook day the personal shopping list would undo the list handicaps, so it is withheld until the end.
-        if not finished and effects & {"phantom", "frankenstein", "prozente", "geteiltes_bewusstsein", "memory", "blindverkostung"}:
-            for entry in drops:
-                entry.pop("items", None)
-                entry.pop("teaser", None)
+
+    # While cooking the personal shopping list would undo the list handicaps, so it is withheld until the end.
+    # During the guessing round it stays visible: the team needs it to agree on what to bring.
+    if cook_day and not guess_open and not finished and effects & {"phantom", "frankenstein", "prozente", "geteiltes_bewusstsein", "memory", "blindverkostung"}:
+        for entry in drops:
+            entry.pop("items", None)
+            entry.pop("teaser", None)
 
     # Stille Post: player A asks, everyone else sees the answers.
     tip_asker = "stille_post" in effects and not finished

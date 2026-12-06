@@ -304,14 +304,14 @@ function DropTile({ drop, isToday, opening, disabled, onOpen, onView }: { drop: 
     </div>;
 }
 
-function MyIngredients({ title, items, carted, onCart }: { title: string; items: DropItem[]; carted: Set<number>; onCart: (indices: number[]) => void }) {
+function MyIngredients({ title, items, withheld, carted, onCart }: { title: string; items: DropItem[]; withheld: boolean; carted: Set<number>; onCart: (indices: number[]) => void }) {
     return <section className="mt-9" aria-labelledby="mine-title">
         <SectionHeading id="mine-title" aside={items.length > 0 && <button type="button" onClick={() => onCart(items.map((_, index) => index))}
             className="-mr-2 flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-caramel transition hover:bg-caramel/10 active:scale-95 active:bg-caramel/15">
             <ShoppingBasket size={14} strokeWidth={2.25} aria-hidden="true" />Alle auf die Liste
         </button>}>{title}</SectionHeading>
         {items.length === 0
-            ? <p className="mt-2.5 rounded-2xl border border-dashed border-espresso/15 px-4 py-5 text-center text-sm text-bark">Noch nichts ausgepackt – deine Zutaten landen hier.</p>
+            ? <p className="mt-2.5 rounded-2xl border border-dashed border-espresso/15 px-4 py-5 text-center text-sm text-bark">{withheld ? "Ein Handicap hält deine Liste beim Kochen bis zum Schluss verborgen – schau in deine Einkaufstüte." : "Noch nichts ausgepackt – deine Zutaten landen hier."}</p>
             : <ul className="mt-2.5 overflow-hidden rounded-2xl bg-white ring-1 ring-espresso/[0.07]">{items.map((item, index) => <li key={index} className="group/row relative flex items-center gap-3 py-2.5 pr-2 pl-3">
                 <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 left-[4.25rem] h-px bg-espresso/[0.07] group-first/row:hidden" />
                 <IngredientPicture item={item} size="h-11 w-11" />
@@ -654,7 +654,8 @@ export function EventDetail({ eventId }: { eventId: string }) {
         {event.status === "active" && <>
             {!event.is_cook_day && <DropCalendar drops={event.drops} today={event.today} opening={opening} disabled={opening !== null || event.images_pending} onOpen={reveal}
                 onView={(drop) => setRevealed({ day_index: drop.day_index, items: drop.items ?? [], teaser: drop.teaser ?? null, again: true })} />}
-            <MyIngredients title={event.is_cook_day ? "Was du mitbringen solltest" : "Deine Zutaten"} items={myItems} carted={carted} onCart={addToCart} />
+            <MyIngredients title={event.is_cook_day ? "Was du mitbringen solltest" : "Deine Zutaten"} items={myItems}
+                withheld={event.is_cook_day && event.drops.some((drop) => drop.state === "revealed")} carted={carted} onCart={addToCart} />
             {teasers.length > 0 && <section className="mt-9" aria-labelledby="hints-title">
                 <SectionHeading id="hints-title">Hinweise</SectionHeading>
                 <ul className="mt-2.5 space-y-2">{teasers.map((drop) => <li key={drop.day_index} className="flex gap-3 rounded-2xl bg-saffron/15 px-4 py-3 text-sm leading-6 text-espresso"><Sparkles size={16} className="mt-1 shrink-0 text-caramel" aria-hidden="true" />{drop.teaser}</li>)}</ul>
