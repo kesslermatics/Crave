@@ -36,7 +36,7 @@ from app.events import generate_image_data, recipe_image_prompt
 from app.models import LearnAttempt, LearnProfile, LearnRegion, LearnStage, LearnWorld, Recipe, User
 from app.recipe_schemas import RecipeCreate
 from app.recipes import create_recipe
-from app.thumbnails import make_thumbnail
+from app.thumbnails import make_thumbnail, same_picture
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/reise", tags=["reise"])
@@ -489,7 +489,7 @@ Aufgaben:
 - meal: das Format in 1–2 Wörtern, z. B. „Mittagessen“, „Abendessen“, „Frühstück“, „Kaffee“, „Kuchen“, „Brot“, „Cocktails“.
 - recipe_type: "meal" für herzhafte Mahlzeiten, "bowl" für Frühstücksbowls und Porridge, "baking" für Kuchen, Brot, Gebäck und Desserts, "cafe" für Kaffeegetränke, "drink" für andere alkoholfreie Getränke, "cocktail" für Cocktails.
 - tagline: ein Satz, der Lust macht, höchstens 90 Zeichen.
-- rules: 0–3 kurze, messbare Regeln als Anzeige, z. B. „≤ 600 kcal pro Portion“ oder „≤ 30 Minuten“. Nur Regeln, die die Person wirklich verlangt.
+- rules: 0–3 kurze Regeln als Anzeige: die harten Vorgaben aus der Beschreibung, z. B. „Vegetarisch“, „Ohne Zucker“, „≤ 600 kcal pro Portion“ oder „≤ 30 Minuten“. Ernährungsformen (vegetarisch, vegan, glutenfrei …) gehören immer dazu, wenn die Person sie nennt. Nur, was sie ausdrücklich verlangt: Wünsche wie „gern mit viel Gemüse“ sind keine Regeln, und erfinde keine Regeln dazu.
 - limits: dieselben Regeln maschinenlesbar: max_kcal, min_protein_g und max_minutes (jeweils Zahl oder null).
 - accent: eine Farbe aus {data(list(WORLD_ACCENTS))}, passend zur Stimmung.
 - icon_motif: auf Englisch, was das Icon der Welt zeigen soll: ein einzelnes, klares Objekt oder eine winzige Szene, die das Thema einfängt (z. B. "a steaming espresso cup on a tiny wooden bar counter").
@@ -622,7 +622,7 @@ def jury_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, attem
     }
     photo_cards = [card["text"] for card in lesson.get("cards", []) if card.get("kind") == "foto"]
     skills = [key for key in stage.skills if key in SKILLS]
-    again = (f"\nDie Person hat diese Station schon einmal gekocht. Letzter Versuch: {data(previous)}. Sag ausdrücklich, ob der Tipp von damals umgesetzt wurde und ob sie besser geworden ist."
+    again = (f"\nDie Person hat diese Station schon einmal gekocht. Letzter Versuch: {data(previous)}. Sag ausdrücklich, ob der Tipp von damals umgesetzt wurde und ob sie besser geworden ist – gemessen am besten Versuch bisher, nicht nur am letzten."
              if previous else "")
     exam = "Das ist das Prüfungsgericht der Region. Es verbindet die Techniken der Region; bewerte es wie eine Station. " if stage.kind == "exam" else ""
     return f"""Du bist der Ausbilder in der „Reise“, dem Kochlernspiel der deutschen App Crave. Die Person hat gerade das Rezept unten gekocht und gibt dir Fotos und eine Selbsteinschätzung. Du bewertest wie ein guter Ausbilder in einer Profiküche: warm, direkt und ehrlich. Du lobst konkret, was gelungen ist, und sagst genau, was beim nächsten Mal besser wird. Keine Floskeln.
@@ -850,7 +850,9 @@ async def run_jury(attempt_id: UUID) -> None:
                 select(LearnAttempt).where(LearnAttempt.stage_id == stage.id, LearnAttempt.phase == "judged", LearnAttempt.id != attempt.id)
                 .order_by(LearnAttempt.created_at.desc()).limit(1)
             )
-            previous = {"score": last.score, "tipp": (last.verdict or {}).get("next")} if last else None
+            best = await session.scalar(select(func.max(LearnAttempt.score)).where(
+                LearnAttempt.stage_id == stage.id, LearnAttempt.phase == "judged", LearnAttempt.id != attempt.id))
+            previous = {"score": last.score, "bester_score_bisher": best, "tipp": (last.verdict or {}).get("next")} if last else None
             content: list[dict[str, Any]] = [
                 {"type": "text", "text": jury_prompt(world, region, stage, attempt, previous)},
                 {"type": "text", "text": "Foto vom fertigen Gericht:"},
@@ -1159,6 +1161,9 @@ async def submit_stage(stage_id: UUID, request: Submission, background: Backgrou
     photo = await asyncio.to_thread(make_thumbnail, request.photo, PHOTO_SIDE)
     if photo is None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Das Foto konnte nicht gelesen werden.")
+    # The jury can't tell the lesson's own generated picture from a real dish – a copy of it would earn three stars.
+    if await asyncio.to_thread(same_picture, photo, stage.image_data):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Das ist das Beispielbild aus der Lektion. Lade ein Foto von deinem eigenen Gericht hoch.")
     thumbnail = await asyncio.to_thread(make_thumbnail, photo, STAGE_THUMBNAIL_SIDE)
     step_photos = [image for image in await asyncio.gather(*(asyncio.to_thread(make_thumbnail, item, STEP_PHOTO_SIDE) for item in request.step_photos)) if image]
     await load_profile(session, user.id)  # the jury credits XP to it

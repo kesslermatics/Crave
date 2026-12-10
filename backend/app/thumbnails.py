@@ -32,3 +32,39 @@ def make_thumbnail(image_data: str | None, max_side: int = THUMBNAIL_MAX_SIDE) -
         logger.warning("Thumbnail generation failed", exc_info=True)
         return None
     return f"data:image/jpeg;base64,{base64.b64encode(buffer.getvalue()).decode('ascii')}"
+
+
+def _decode(image_data: str | None) -> Image.Image | None:
+    if not image_data or not image_data.startswith("data:image/"):
+        return None
+    try:
+        encoded = image_data.split(",", 1)[1]
+        with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))) as source:
+            return ImageOps.exif_transpose(source).convert("L")
+    except (IndexError, binascii.Error, UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
+        return None
+
+
+def _difference_hash(image: Image.Image) -> int:
+    """64 bits that stay almost the same when a picture is scaled or re-encoded."""
+    pixels = list(image.resize((9, 8), Image.Resampling.LANCZOS).getdata())
+    bits = 0
+    for row in range(8):
+        for column in range(8):
+            bits = (bits << 1) | (pixels[row * 9 + column] > pixels[row * 9 + column + 1])
+    return bits
+
+
+def same_picture(photo: str | None, original: str | None, tolerance: int = 10) -> bool:
+    """True if the photo is a copy of the original picture: scaled, re-encoded or with a trimmed border
+    (the original is compared at several crops). False if either can't be decoded."""
+    first, second = _decode(photo), _decode(original)
+    if first is None or second is None:
+        return False
+    target = _difference_hash(first)
+    width, height = second.size
+    for trim in (0, 0.03, 0.06, 0.1, 0.15):
+        box = (round(width * trim), round(height * trim), round(width * (1 - trim)), round(height * (1 - trim)))
+        if bin(target ^ _difference_hash(second.crop(box))).count("1") <= tolerance:
+            return True
+    return False
