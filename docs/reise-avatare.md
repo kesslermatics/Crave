@@ -120,7 +120,21 @@ OPENROUTER_API_KEY=... python backend/scripts/reise_visitors.py                 
 OPENROUTER_API_KEY=... python backend/scripts/reise_visitors.py --items ramsay    # einzelne neu
 ```
 
-Kosten: 26 Bilder und 3 neu gemalte, zusammen ca. 1 $. Gelernt: Alter muss man deutlich sagen („a very old … grandmother (about 85) with wrinkles“, „clearly a small kid and not an adult“), sonst sehen alle wie der junge Koch aus. Bei Tieren und Szenen hilft „nothing behind it“, sonst malt das Modell eine helle Küche dazu.
+Im selben Skript stehen die drei Jury-Figuren (`JURY`: Ausbilder, Küchenchef, Prüfungsausschuss); sie landen in `frontend/public/reise/jury/`.
+
+Kosten: 26 Besucher, 3 Jury-Figuren und 5 neu gemalte, zusammen ca. 1,15 $. Gelernt: Alter muss man deutlich sagen („a very old … grandmother (about 85) with wrinkles“, „clearly a small kid and not an adult“), sonst sehen alle wie der junge Koch aus. Bei Tieren und Szenen hilft „nothing behind it“, sonst malt das Modell eine helle Küche dazu.
+
+## Freigestellt
+
+Für die Vollbild-Szenen (Auftritt eines Besuchers, Jury, Rang-Aufstieg) gibt es jede Figur zusätzlich mit transparentem Hintergrund in `cut/` neben dem Original, z. B. `visitors/cut/ramsay.webp` oder `avatars/m/cut/rank-3.webp`. Sie entstehen lokal und ohne API-Kosten mit `backend/scripts/reise_cutouts.py` (Freistell-Modell `rembg`, einmal ca. 180 MB). Das Skript nach jedem neu gemalten Bild für dieses Bild erneut laufen lassen:
+
+```bash
+pip install "rembg[cpu]"
+python backend/scripts/reise_cutouts.py                     # alles
+python backend/scripts/reise_cutouts.py visitors/ramsay     # einzelne
+```
+
+Gelernt: Ein Tisch oder Hintergrund-Teil, der bis an den Bildrand reicht, wird mit entfernt, und was darauf liegt, schwebt dann. Gruppen deshalb ohne Tisch malen („no table, nothing in front of them“). Bei der Dinner-Runde schneidet das Standardmodell die hellen Stimmkarten weg; für sie nimmt das Skript `u2net` (`MODEL_FOR`).
 
 ## Was wir gelernt haben
 

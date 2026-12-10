@@ -1,5 +1,5 @@
-"""Generate the visitor pictures of the Reise (Besuche, phase 5): one clay icon per visitor or event, saved as static
-files in the frontend.
+"""Generate the visitor and jury pictures of the Reise (Besuche, phase 5): one clay icon per visitor, event or jury
+figure, saved as static files in the frontend (reise/visitors and reise/jury).
 
 People (and the cat) get the male chef template as style reference, so they look like figures from the same board
 game as the chef; events without a person (power cut, rush, mystery crate …) get the gear template, like the
@@ -24,6 +24,7 @@ from reise_avatars import MODEL, STYLE, TEMPLATES, as_data_url, generate, save
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "frontend" / "public" / "reise" / "visitors"
+JURY_OUT = ROOT / "frontend" / "public" / "reise" / "jury"
 
 # person: a character, head and upper body (chef template as style reference)
 PEOPLE = {
@@ -51,14 +52,24 @@ PEOPLE = {
     "sommelier": "an elegant sommelier in a black waistcoat with a small silver tasting cup on a chain, swirling a glass of red wine",
     "katze": "a mischievous ginger house cat (an animal, not a person), upper body, sneakily holding a stolen piece of roast in its mouth, "
              "with a guilty sideways look; no counter, no kitchen, nothing behind it",
-    "dinner": "four small toy-like dinner guests side by side behind a little table, each holding up a blank round voting paddle, "
-              "different hair colours and outfits",
+    "dinner": "four small toy-like dinner guests standing close together side by side, upper bodies, each holding up a blank round "
+              "voting paddle on a stick at chest height, different hair colours and outfits; no table, nothing in front of them",
     # announced before cooking
     "lebensmittelkontrolle": "a strict food safety inspector from the health authority in a white coat and a hairnet, with a clipboard "
                              "and a probe thermometer",
     "stammgast": "a loyal regular guest, a round, friendly gentleman with a flat cap, leaning on a counter and raising one finger with a special request",
     "bauer": "a friendly farmer in dungarees and a straw hat, carrying a wooden crate of fresh seasonal vegetables",
     "schueler": "an eager young cooking student in a small paper chef's hat, holding a notebook and a pencil and raising one hand to ask a question",
+}
+# the jury of the tasting (same style as the visitors, saved to reise/jury)
+JURY = {
+    "ausbilder": "a warm, encouraging cooking instructor in his fifties with a short grey beard, a white chef jacket with rolled-up sleeves, "
+                 "a small toque and a tasting spoon in one hand, an approving smile",
+    "kuechenchef": "a strict head chef in his sixties with a tall toque, a black chef jacket and a neat grey moustache, arms crossed, "
+                   "one eyebrow raised, demanding but fair",
+    "ausschuss": "an examination board of three toy-like examiners standing close together side by side, upper bodies, all in dark suits: "
+                 "an older man with glasses in the middle holding a big wax-seal stamp, two women left and right holding folders; "
+                 "no table, nothing in front of them",
 }
 # object: an event without a person (gear template as style reference)
 EVENTS = {
@@ -71,10 +82,11 @@ EVENTS = {
 
 
 def person_prompt(key: str) -> str:
+    text = PEOPLE.get(key) or JURY[key]
     return (
         "Use the attached picture as the style reference: the same rendering style, materials, toy-like proportions and simple face "
         "(small dark dot eyes), framing, lighting and background, but a different character as described. "
-        f"Game character icon for a cooking-learning adventure game, a visitor who comes to judge the dish: {PEOPLE[key]}. "
+        f"Game character icon for a cooking-learning adventure game, a visitor who comes to judge the dish: {text}. "
         "Head and upper body, centred, facing the viewer, filling most of the frame and instantly recognisable at small size. "
         f"Style: {STYLE}. Square 1:1, plain dark espresso-brown background with a soft saffron glow behind the head. "
         "Absolutely no text, letters, numbers or logos."
@@ -93,11 +105,11 @@ def event_prompt(key: str) -> str:
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--items", choices=sorted(PEOPLE | EVENTS), nargs="*", help="only these visitors (default: all)")
+    parser.add_argument("--items", choices=sorted(PEOPLE | EVENTS | JURY), nargs="*", help="only these visitors (default: all)")
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--model", default=os.environ.get("IMAGE_MODEL", MODEL))
     args = parser.parse_args()
-    keys = [key for key in PEOPLE | EVENTS if not args.items or key in args.items]
+    keys = [key for key in PEOPLE | EVENTS | JURY if not args.items or key in args.items]
     client = AsyncOpenAI(api_key=os.environ["OPENROUTER_API_KEY"], base_url="https://openrouter.ai/api/v1")
     chef, gear = as_data_url(TEMPLATES / "m.webp"), as_data_url(TEMPLATES / "gear.webp")
     limit = asyncio.Semaphore(4)
@@ -105,8 +117,8 @@ async def main() -> None:
     async def one(key: str) -> None:
         async with limit:
             print(key)
-            path = args.out / f"{key}.webp"
-            if key in PEOPLE:
+            path = (JURY_OUT if key in JURY else args.out) / f"{key}.webp"
+            if key in PEOPLE or key in JURY:
                 save(await generate(client, args.model, person_prompt(key), chef), path)
             else:
                 reise_gear.save(await generate(client, args.model, event_prompt(key), gear), path)
