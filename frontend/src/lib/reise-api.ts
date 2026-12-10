@@ -1,14 +1,16 @@
 import { eventApi as api } from "@/lib/events";
-import { AttemptDetail, KitchenProfile, StageDetail, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
+import { AttemptDetail, ExamInfo, KitchenProfile, StageDetail, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
 
 export type WorldAnswer = { id: string; question: string; answer: string | string[]; profile: "equipment" | null; options: string[] };
 export type ProfileInput = Pick<KitchenProfile, "allergies" | "dislikes" | "equipment" | "missing_equipment" | "chef">;
-/** Abgabe: Foto vom fertigen Gericht, bis zu zwei Zwischenfotos und die Selbsteinschätzung. */
+/** Abgabe: Foto vom fertigen Gericht, bis zu zwei Zwischenfotos (in Prüfungen Pflicht) und die Selbsteinschätzung.
+ *  second_photo: der zweite Gang der Meisterprüfung. */
 export type SubmissionInput = {
-    photo: string; step_photos: string[];
+    photo: string; step_photos: string[]; second_photo?: string | null;
     check: { taste: number; scales: { label: string; value: string }[]; minutes: number | null; issue: string };
 };
-export type SubmitResult = { attempt_id: string; first_time: boolean; planning: boolean };
+/** first_time: Die Station war die aktuelle und ist jetzt erledigt. exam: Prüfung – was weitergeht, entscheidet erst die Jury. */
+export type SubmitResult = { attempt_id: string; first_time: boolean; exam: boolean };
 
 /** Alle Aufrufe der Reise ans Backend (siehe backend/app/reise.py). */
 export const reiseApi = {
@@ -25,5 +27,9 @@ export const reiseApi = {
     submit: (id: string, body: SubmissionInput) => api<SubmitResult>(`/reise/stages/${id}/submit`, { method: "POST", body }),
     attempt: (id: string) => api<AttemptDetail>(`/reise/attempts/${id}`),
     rejudge: (id: string) => api<AttemptDetail>(`/reise/attempts/${id}/judge`, { method: "POST" }),
+    /** Theorie: eine Antwort pro Frage, sofort aufgelöst, danach nicht mehr änderbar. */
+    answer: (id: string, question: number, choice: number) => api<ExamInfo>(`/reise/stages/${id}/answer`, { method: "POST", body: { question, choice } }),
+    /** Große Prüfungen: den Plan einmal abgeben. */
+    plan: (id: string, plan: string) => api<ExamInfo>(`/reise/stages/${id}/plan`, { method: "POST", body: { plan } }),
     save: (id: string) => api<{ id: string; already_saved: boolean }>(`/reise/stages/${id}/save`, { method: "POST" }),
 };

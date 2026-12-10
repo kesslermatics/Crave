@@ -89,6 +89,11 @@ async def initialize_database() -> None:
             "error TEXT",
         ):
             await connection.execute(text(f"ALTER TABLE learn_attempts ADD COLUMN IF NOT EXISTS {column}"))
+        # Reise phase 3: exams (theory, basket, seals, Nachhilfe and Nachprüfung).
+        for column in ("role VARCHAR(12)", "retake BOOLEAN NOT NULL DEFAULT false", "exam JSONB"):
+            await connection.execute(text(f"ALTER TABLE learn_stages ADD COLUMN IF NOT EXISTS {column}"))
+        await connection.execute(text("ALTER TABLE learn_regions ADD COLUMN IF NOT EXISTS exam_score INTEGER"))
+        await connection.execute(text("ALTER TABLE learn_attempts ADD COLUMN IF NOT EXISTS second_image TEXT"))
 
     await extend_recipe_type_enum()
     await backfill_thumbnails()

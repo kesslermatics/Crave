@@ -1,6 +1,6 @@
 # Reise – Kochen lernen als Spiel
 
-Stand: 10.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1 und 2 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`), aber bisher nur mit einer Fake-KI getestet.
+Stand: 10.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1–3 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`). Phase 1 und 2 wurden mit den echten Modellen durchgespielt; die Prüfungen (Phase 3) im Browser mit einer Fake-KI und ihre Prompts einmal mit den echten Modellen.
 
 ## Idee
 
@@ -38,7 +38,7 @@ Der höchste Rang liegt bei grob **500 Gerichten**.
 
 Die XP laufen weiter, aber Titel mit Hürde gibt es erst nach bestandener Prüfung. Die Werte stehen in `frontend/src/lib/reise.ts` (`RANKS`).
 
-**XP pro Station:** `(100 + 10 × (Region − 1)) × Score/100`, der Regionsbonus endet bei 150 (ab Region 6). Zwischenfotos geben +10 % (höchstens +20 %), eine bestandene Regionsprüfung ×3. Beim Nachkochen zählt nur die Verbesserung gegenüber dem besten Versuch.
+**XP pro Station:** `(100 + 10 × (Region − 1)) × Score/100`, der Regionsbonus endet bei 150 (ab Region 6). Zwischenfotos geben +10 % (höchstens +20 %), eine bestandene Prüfung ×3 (nicht bestanden: ×1). Beim Nachkochen zählt nur die Verbesserung gegenüber dem besten Versuch.
 
 Die Gerichte-Spalte rechnet mit einem Schnitt von 75 Punkten und +10 % für Fotos: Eine Region (5 Stationen + Prüfung) bringt ab Region 6 rund 990 XP, also ~165 XP pro Gericht. Durch die Obergrenze beim Regionsbonus hängt der Rang an der Zahl der Gerichte und nicht daran, wie tief man in einer Welt ist.
 
@@ -81,6 +81,8 @@ Die Jury (ein Vision-Aufruf pro Abgabe) läuft im Hintergrund, die App fragt den
 
 Der Score (0–100) ergibt die Sterne: ab 50 ★, ab 70 ★★, ab 88 ★★★.
 
+Wer bewertet: Bis zur Gesellenprüfung „Dein Ausbilder“, danach „Dein Küchenchef“ (strenger). Prüfungen bewertet „Der Prüfungsausschuss“ mit eigenen Kriterien und Bestehen statt Sternen (siehe „Prüfungen“).
+
 ## Fähigkeiten
 
 Ein fester Katalog mit 16 Fähigkeiten (`SKILLS` in `lib/reise.ts`). Jede Station trainiert ein bis zwei davon, und die Jury bewertet jede trainierte Fähigkeit mit 0–10. Pro Fähigkeit gibt es zwei Werte:
@@ -103,18 +105,31 @@ Wer besteht, öffnet das Tor zur nächsten Region, bekommt XP ×3 und ein Siegel
 
 Wer durchfällt, kocht zuerst eine Nachhilfe-Station für das schwächste Kriterium. Danach folgt die Nachprüfung mit einem neuen Gericht.
 
+So ist es gebaut (Phase 3):
+
+- **Ablauf in der App:** Intro (gedrückt halten) → Teil 1 Theorie → Teil 2 Aufgabe (öffnet erst nach der Theorie) → bei großen Prüfungen der Plan → Kochen mit Uhr → Abgabe. Die Uhr läuft auf dem Gerät weiter (`localStorage`) und ist nur eine Hilfe: Die Zeit gibt man bei der Abgabe an, sie ist Pflicht und wird aus der Uhr vorausgefüllt.
+- **Theorie:** 4 Fragen mit 3–4 Antworten aus Lernzielen, Lernkarten und Lexikon der Region, eine nach der anderen. Jede Antwort wird sofort aufgelöst und lässt sich nicht mehr ändern; die Optionen mischt der Server (die Modelle setzen die richtige gern nach vorn). Eine Nachprüfung stellt andere Fragen. Die Theorie ist ein eigenes Kriterium: 0–4 richtige ergeben 0/3/5/8/10 Punkte. Mit höchstens einer richtigen Antwort ist die Prüfung also verloren; die App sagt das gleich, kochen lohnt sich trotzdem (XP).
+- **Kriterien der Prüfung:** Theorie ×1, Technik der Region ×2, Geschmack & Würzung ×1,5, Garpunkt & Textur ×1, Optik & Anrichten ×1, Zeit & Sorgfalt ×1. Große Prüfungen: „Technik & Können“ statt „Technik der Region“ und zusätzlich „Planung“ bzw. „Menü & Zeitplan“ ×1,5.
+- **Strenge Jury:** „Der Prüfungsausschuss“. Über der Zeitvorgabe höchstens 5 Punkte bei Zeit & Sorgfalt, mehr als 25 % darüber höchstens 3; zeigt ein Pflicht-Zwischenfoto nicht, was verlangt war, höchstens 4. Im Test mit gezeichneten Testbildern hat sie alles als „kein echtes Essen“ erkannt und die überzogene Zeit bemerkt.
+- **Zeitvorgabe der Regionsprüfung:** Rezeptzeit +20 %, auf 5 Minuten aufgerundet, mindestens 15. Große Prüfungen: Die KI legt sie mit dem Warenkorb fest.
+- **Musterlösung:** Die Regionsprüfung kocht ein KI-Rezept ohne Anleitung (Aufgabe, Ziel, Zutaten, drei Hinweise, zwei Pflichtfotos, Zielbild). Das Rezept selbst sieht man erst nach dem Bestehen, erst dann lässt es sich speichern.
+- **Durchgefallen:** Die Prüfung ist abgeschlossen (kein zweiter Versuch). Neu angelegt werden eine Nachhilfe-Station (`role = "nachhilfe"`) zum schwächsten Kriterium – bei der Theorie mit Lernkarten genau zu diesem Stoff – und dahinter die Nachprüfung (`retake`), die wie eine neue Prüfung vorbereitet wird. Die Karte zeigt die alte Prüfung mit ✕, der Koch hüpft zur Nachhilfe.
+- **Bestanden:** Die Prüfung wird auf der Karte zum Wachssiegel mit dem Emoji der Region (golden ab 90). Über der letzten Prüfung jeder Region steht ein Tor; es ist zu, bis die Prüfung bestanden ist, und schwingt auf, wenn man danach zur Karte zurückkommt. Danach wird die nächste Region geplant. Nochmal kochen geht, um das Siegel zu vergolden; wie bei Stationen zählt nur die Verbesserung.
+- **Große Prüfungen ersetzen eine Regionsprüfung:** Reichen die XP für Jungkoch (3.000) und die Gesellenprüfung fehlt, wird die nächste Regionsprüfung – egal in welcher Welt – zur Gesellenprüfung; bei 35.000 XP ebenso zur Meisterprüfung. Sie zählen zugleich als Regionsprüfung (Siegel, Tor). Statt eines Rezepts gibt es einen Warenkorb (mit Zielbild des Korbs und erlaubtem Vorrat); den Plan gibt man vor dem Kochen ab, danach ist er fest. Die Meisterprüfung braucht ein Foto von jedem der zwei Gänge. Bestanden gibt es den Rang frei (`cleared_ranks`), die Urkunde (Gesellen- bzw. Meisterbrief) erscheint im Ergebnis.
+- **Jury-Wechsel:** Nach der Gesellenprüfung bewertet „Dein Küchenchef“ die Stationen statt „Dein Ausbilder“, mit denselben Kriterien, aber strenger.
+
 **Große Prüfungen** (Hürden für bestimmte Ränge):
 
 - **Gesellenprüfung (Warenkorb):** Du bekommst Zutaten, planst das Gericht selbst und kochst es. Bewertet werden Plan und Ergebnis. Danach wird die Jury zum Küchenchef.
 - **Meisterprüfung:** ein Zwei-Gänge-Menü aus dem Warenkorb, mit Zeitplan.
 - **Inspektor (★/★★/★★★):** Unangekündigt wird eine der nächsten 5 Stationen streng bewertet. Welche es war, erfährst du erst danach. ★★ braucht 2 Besuche, ★★★ braucht 3, jeweils mit mindestens 85 Punkten.
-- Belohnungen: Urkunde (Gesellen- oder Meisterbrief mit dem Prüfungsfoto), Avatar-Ausrüstung und Freischaltungen (z. B. Wunsch-Stationen).
+- Belohnungen: Urkunde (Gesellen- oder Meisterbrief mit dem Prüfungsfoto), Avatar-Ausrüstung und Freischaltungen (z. B. Wunsch-Stationen). Seit Phase 3 steht die Urkunde im Ergebnis der Prüfung; die Sammlung im Profil kommt mit Phase 4.
 
 ## Phasen
 
-0. **Look & Feel** ✅: Karte, Eintauchen, Lektion, Verkostungs-Show (scrollt mit), Prüfungs-Intro, Stempel, Rang-Aufstieg, Haptik und schwebende Zutaten als Mockup mit Testdaten (`lib/reise-mock.ts`).
+0. **Look & Feel** ✅: Karte, Eintauchen, Lektion, Verkostungs-Show (scrollt mit), Prüfungs-Intro, Stempel, Rang-Aufstieg, Haptik und schwebende Zutaten als Mockup mit Testdaten. Die Testdaten sind inzwischen durch echte ersetzt; die letzte Vorschau (✨-Menü für die Prüfung) ist mit Phase 3 entfallen.
 1. **Fundament & Generierung** (gebaut, am 10.12.2026 mit den echten Modellen durchgespielt): Tabellen (`learn_worlds`, `learn_regions`, `learn_stages`, `learn_attempts`, `learn_profiles`), Küchenprofil, Welt erschaffen (Eingabe → KI-Prüfung → Rückfragen → Steckbrief mit Welt-Icon), Regionsplanung, Station generieren (erst Koch, dann Ausbilder und Bild parallel, im Hintergrund mit Fortschritt), Prüfung der Weltregeln, Schutz vor Wiederholungen, Karte und Lektion an echte Daten anschließen, Rezept speichern. `WORLD_ACCENTS` steht auch in `backend/app/reise.py` und muss mit `lib/reise.ts` gleich bleiben.
-2. **Verkostung, Sterne & XP** (gebaut, am 10.12.2026 mit den echten Modellen durchgespielt): Abgabe, Jury, Sterne, XP, Fähigkeiten (Stufe und Form), Versuche pro Station, beim Nachkochen Hinweise aus dem letzten Versuch, neues Porträt bei jedem Rang-Aufstieg (feste Bilder, siehe „Bilder und Deko“). Bis Phase 3 wird die Regionsprüfung wie eine Station bewertet (kein Bestehen, kein ×3), und da es die großen Prüfungen noch nicht gibt, bleibt der Rang vor Jungkoch stehen, während die XP weiterlaufen.
-3. **Prüfungen:** Regionsprüfung mit Theorie, Nachhilfe und Nachprüfung, Tor-Animation, Siegel, Gesellen- und Meisterprüfung, Jury-Wechsel.
+2. **Verkostung, Sterne & XP** (gebaut, am 10.12.2026 mit den echten Modellen durchgespielt): Abgabe, Jury, Sterne, XP, Fähigkeiten (Stufe und Form), Versuche pro Station, beim Nachkochen Hinweise aus dem letzten Versuch, neues Porträt bei jedem Rang-Aufstieg (feste Bilder, siehe „Bilder und Deko“). Bis Phase 3 wurde die Regionsprüfung wie eine Station bewertet; solche alten, noch offenen Prüfungen bereitet der Server beim Start neu als echte Prüfung vor.
+3. **Prüfungen** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Regionsprüfung mit Theorie, Nachhilfe und Nachprüfung, Tor-Animation, Siegel, Gesellen- und Meisterprüfung, Jury-Wechsel. Details unter „Prüfungen“.
 4. **Immersion & Sammeln:** Wahrzeichen-Bilder pro Region, Avatar-Ausrüstung, Profil mit Fähigkeiten-Netz, Lexikon und Urkunden, perfekte Regionen in Gold.
 5. **Sterne-Ära & Feinschliff:** Inspektor, nächste Station vorgenerieren, „Anderes Gericht“, Zutaten auf die Einkaufsliste, Welten archivieren.

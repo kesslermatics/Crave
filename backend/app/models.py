@@ -335,6 +335,8 @@ class LearnRegion(Base):
     next_emoji: Mapped[str] = mapped_column(String(16), nullable=False, default="❓")
     exam_quote: Mapped[str] = mapped_column(Text, nullable=False, default="")
     exam_passed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Best score of a passed exam: the seal of the region, golden from 90 ("mit Auszeichnung").
+    exam_score: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -349,6 +351,13 @@ class LearnStage(Base):
     region_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("learn_regions.id", ondelete="CASCADE"), nullable=False, index=True)
     number: Mapped[int] = mapped_column(Integer, nullable=False)
     kind: Mapped[str] = mapped_column(String(8), nullable=False, default="station")
+    # Stations: None or "nachhilfe" (after a failed exam). Exams: "region", "geselle" or "meister" – decided when the
+    # exam is generated (a big exam takes the place of the next region exam once the XP reach its rank).
+    role: Mapped[str | None] = mapped_column(String(12))
+    # An exam after a failed one (Nachprüfung).
+    retake: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # Exams only: task, hints, required photos, time limit, basket, theory questions with the answers given, the plan.
+    exam: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     teaser: Mapped[str] = mapped_column(String(60), nullable=False)
     emoji: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -394,4 +403,6 @@ class LearnAttempt(Base):
     thumbnail_data: Mapped[str | None] = mapped_column(Text)
     # Up to two step photos (each +10 % XP).
     extra_images: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # Meisterprüfung: the photo of the second course.
+    second_image: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

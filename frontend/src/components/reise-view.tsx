@@ -3,33 +3,29 @@
 
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { Check, ChevronDown, LoaderCircle, Plus, RotateCcw, ScrollText, Sparkles, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, Plus, RotateCcw, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
 
 import { dive, success, tick, warn } from "@/lib/haptics";
-import { Chef, KitchenProfile, Region, SkillInfo, StageDetail, Station, TastingResult, World, WorldSummary, rankLabel, worldStars, xpProgress } from "@/lib/reise";
+import { Chef, EXAM_JURY, KitchenProfile, Region, SkillInfo, StageDetail, Station, World, WorldSummary, examType, juryName, rankLabel, worldStars, xpProgress } from "@/lib/reise";
 import { SubmissionInput, reiseApi } from "@/lib/reise-api";
-import { MOCK_EXAM_RESULT } from "@/lib/reise-mock";
 import { KitchenProfileForm, WorldCreator } from "@/components/reise-create";
 import { ExamIntro } from "@/components/reise-exam";
 import { Point, ReiseMap } from "@/components/reise-map";
 import { StationContext, StationView } from "@/components/reise-station";
-import { Tasting, TastingLoader } from "@/components/reise-tasting";
+import { TastingLoader } from "@/components/reise-tasting";
 import { ChefPortrait, XpBar, cssVars, ease } from "@/components/reise-ui";
 import { Toast, useToast } from "@/components/toast";
 
 const WORLD_KEY = "crave_reise_world";
 const NO_EXAMS: number[] = [];
-const EXAM_NOTE = "Noch ohne Theorie, Zeitvorgabe und Bestehensgrenze – das kommt mit Phase 3. Bis dahin kochst du das Prüfungsgericht wie eine Station, und dein Ausbilder bewertet es.";
 
 type Layer =
     | { kind: "station"; stationId: string; origin: Point; radius: number }
     | { kind: "exam"; stationId: string; origin: Point; radius: number }
-    // Nach der Abgabe: Die Jury probiert, dann die Verkostungs-Show. first: Die Station war vorher die aktuelle.
-    | { kind: "tasting"; attemptId: string; stationId: string; first: boolean; photo: string; tone: string }
-    | { kind: "create" }
-    // Vorschau kommender Phasen (✨-Menü)
-    | { kind: "preview-exam"; origin: Point; radius: number }
-    | { kind: "preview-tasting"; exam: boolean; result: TastingResult };
+    // Nach der Abgabe: Die Jury probiert, dann die Verkostungs-Show. first: Die Station war vorher die aktuelle,
+    // danach hüpft der Koch weiter (bei einer Prüfung zur nächsten Station oder zur Nachhilfe).
+    | { kind: "tasting"; attemptId: string; stationId: string; first: boolean; photo: string; tone: string; exam: boolean }
+    | { kind: "create" };
 
 const coverRadius = (origin: Point) => Math.hypot(Math.max(origin.x, window.innerWidth - origin.x), Math.max(origin.y, window.innerHeight - origin.y)) + 20;
 const screenCenter = (): Point => ({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
@@ -57,7 +53,7 @@ export function ReiseView() {
     const [arrivedFrom, setArrivedFrom] = useState<string | null>(null);
     const [shaking, setShaking] = useState<string | null>(null);
     const [layer, setLayer] = useState<Layer | null>(null);
-    const [sheet, setSheet] = useState<"worlds" | "demo" | "profile" | null>(null);
+    const [sheet, setSheet] = useState<"worlds" | "profile" | null>(null);
     const [deleting, setDeleting] = useState<string | null>(null);
     const { toast, show, hide } = useToast(4000);
     const pushed = useRef(false);
@@ -98,8 +94,11 @@ export function ReiseView() {
         refreshWorld(worldId);
     }, [worldId, refreshWorld]);
 
-    // Solange die KI im Hintergrund arbeitet (Region planen, Icon malen, Station kochen), die Karte nachladen.
-    const busy = Boolean(shownWorld && (shownWorld.planning || shownWorld.icon_pending || allStations.some(({ station }) => station.phase === "generating")));
+    // Solange die KI im Hintergrund arbeitet (Region planen, Icon malen, Station kochen, Prüfung bewerten), die Karte nachladen.
+    // Eine Prüfung schaltet erst mit dem Urteil weiter – das soll auch ankommen, wenn man die Verkostung vorher schließt.
+    // Solange eine Ebene offen ist, wartet das, damit Tor und Koch sichtbar weiterziehen.
+    const busy = Boolean(shownWorld && (shownWorld.planning || shownWorld.icon_pending || allStations.some(({ station }) =>
+        station.phase === "generating" || (!layer && station.kind === "exam" && station.attempts.some((attempt) => attempt.phase === "judging")))));
     useEffect(() => {
         if (!busy || !worldId) return;
         const timer = window.setInterval(() => refreshWorld(worldId), 2500);
@@ -151,7 +150,8 @@ export function ReiseView() {
             warn();
             setShaking(station.id);
             window.setTimeout(() => setShaking(null), 450);
-            show(station.kind === "exam" ? "Die Prüfung öffnet, wenn alle Stationen der Region gekocht sind."
+            show(station.retake ? "Die Nachprüfung öffnet nach der Nachhilfe-Station."
+                : station.kind === "exam" ? "Die Prüfung öffnet, wenn alle Stationen der Region gekocht sind."
                 : currentStation ? `Erst ${currentStation.kind === "exam" ? "die Prüfung" : `Station ${currentStation.number}`} kochen.` : "Noch gesperrt.");
             return;
         }
@@ -166,7 +166,10 @@ export function ReiseView() {
         const result = await reiseApi.submit(stage.id, input);
         success();
         const region = allStations.find((item) => item.station.id === stage.id)?.region;
-        setLayer({ kind: "tasting", attemptId: result.attempt_id, stationId: stage.id, first: result.first_time, photo: input.photo, tone: region?.tone ?? "var(--r-accent)" });
+        setLayer({
+            kind: "tasting", attemptId: result.attempt_id, stationId: stage.id, photo: input.photo, exam: result.exam,
+            first: result.first_time || (result.exam && stage.state === "current"), tone: result.exam ? "var(--r-exam)" : region?.tone ?? "var(--r-accent)",
+        });
     }
 
     /** Die Jury ist fertig: XP und Fähigkeiten stehen im Profil. */
@@ -231,12 +234,6 @@ export function ReiseView() {
         closeLayer();
     }
 
-    function preview(next: Layer) {
-        tick();
-        setSheet(null);
-        openLayer(next);
-    }
-
     const open = layer && (layer.kind === "station" || layer.kind === "exam") ? allStations.find((item) => item.station.id === layer.stationId) ?? null : null;
     const chef = profile?.chef ?? "m";
     const stationContext: StationContext = { recipeType: shownWorld?.recipe_type ?? "meal", cleared, chef, onSubmit: submit, onJudged: judged };
@@ -258,9 +255,6 @@ export function ReiseView() {
                         {stars && stars.earned > 0 && <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-r-surface px-2.5 py-1.5 text-xs font-bold tabular-nums" aria-label={`${stars.earned} von ${stars.total} Sternen in dieser Welt`}>
                             <Star size={13} className="fill-r-gold text-r-gold" aria-hidden="true" />{stars.earned}/{stars.total}
                         </span>}
-                        <button type="button" onClick={() => { tick(); setSheet("demo"); }} className={`grid h-9 w-9 shrink-0 place-items-center rounded-full bg-r-surface text-r-muted transition active:scale-90 ${stars && stars.earned > 0 ? "" : "ml-auto"}`} aria-label="Vorschau kommender Phasen">
-                            <Sparkles size={16} aria-hidden="true" />
-                        </button>
                     </div>
                     <button type="button" onClick={() => { if (profile) { tick(); setSheet("profile"); } }} className="mt-2 flex w-full items-center gap-3 rounded-2xl text-left transition active:scale-[0.99]" aria-label="Deine Figur und dein Küchenprofil">
                         <Avatar profile={profile} size={40} />
@@ -307,16 +301,13 @@ export function ReiseView() {
             <AnimatePresence>
                 {layer?.kind === "station" && open && <StationView key={`station-${layer.stationId}`} station={open.station} region={open.region} origin={layer.origin} radius={layer.radius}
                     context={stationContext} onClose={() => { closeLayer(); if (worldId) refreshWorld(worldId); }} onSave={save} />}
-                {layer?.kind === "exam" && open && <ExamIntro key="exam" origin={layer.origin} radius={layer.radius} regionNumber={open.region.number} regionName={open.region.name} quote={open.region.exam_quote} note={EXAM_NOTE}
+                {layer?.kind === "exam" && open && <ExamIntro key="exam" origin={layer.origin} radius={layer.radius} type={examType(open.station.role)} retake={open.station.retake}
+                    regionNumber={open.region.number} regionName={open.region.name} quote={open.region.exam_quote}
                     onClose={closeLayer} onStart={() => setLayer({ kind: "station", stationId: layer.stationId, origin: screenCenter(), radius: coverRadius(screenCenter()) })} />}
-                {layer?.kind === "tasting" && <TastingLoader key={`tasting-${layer.attemptId}`} attemptId={layer.attemptId} photo={layer.photo} tone={layer.tone} cleared={cleared} chef={chef}
+                {layer?.kind === "tasting" && <TastingLoader key={`tasting-${layer.attemptId}`} attemptId={layer.attemptId} photo={layer.photo} tone={layer.tone}
+                    jury={layer.exam ? EXAM_JURY : juryName(cleared)} exam={layer.exam} cleared={cleared} chef={chef}
                     onJudged={judged} onDone={() => tastingDone(layer.stationId, layer.first)} />}
                 {layer?.kind === "create" && profile && <WorldCreator key="create" profile={profile} onProfileSaved={setProfile} onClose={closeLayer} onCreated={created} />}
-                {layer?.kind === "preview-exam" && <ExamIntro key="preview-exam" origin={layer.origin} radius={layer.radius} regionNumber={2} regionName="Die Röststraße"
-                    quote="Zeig mir, dass du Hitze lesen kannst – ohne dass ich dir sage, wann." note="Vorschau auf Phase 3. Gedrückt halten springt zum Ergebnis."
-                    onClose={closeLayer} onStart={() => setLayer({ kind: "preview-tasting", exam: true, result: MOCK_EXAM_RESULT(true) })} />}
-                {layer?.kind === "preview-tasting" && <Tasting key={`tasting-${layer.exam}-${layer.result.xp}`} result={layer.result} kind={layer.exam ? "exam" : "station"} tone={layer.exam ? "var(--r-exam)" : "var(--r-accent)"}
-                    xpBefore={profile?.xp ?? 0} cleared={cleared} chef={chef} onDone={closeLayer} />}
             </AnimatePresence>
 
             <AnimatePresence>
@@ -362,7 +353,7 @@ export function ReiseView() {
                         </div>
                     </div>
                     {progress.blocked && progress.next && <p className="mt-4 rounded-2xl border border-r-gold/40 bg-r-gold/10 px-4 py-3 text-sm leading-6 text-r-ink">
-                        Die XP für {rankLabel(progress.next)} hast du. Es fehlt nur noch die {progress.next.exam} – sie kommt mit Phase 3.
+                        Die XP für {rankLabel(progress.next)} hast du. Es fehlt nur noch die {progress.next.exam}: Deine nächste Regionsprüfung – egal in welcher Welt – wird dazu.
                     </p>}
                     <Skills skills={profile.skills} />
                     <h3 className="mt-7 font-display text-xl font-semibold">Küchenprofil</h3>
@@ -373,14 +364,6 @@ export function ReiseView() {
                         setSheet(null);
                         show("Küchenprofil gespeichert.");
                     }} />
-                </Sheet>}
-                {sheet === "demo" && <Sheet key="demo" title="Vorschau" onClose={() => setSheet(null)}>
-                    <p className="text-sm leading-6 text-r-muted">So sieht es aus, wenn die Prüfungen (Phase 3) dazukommen.</p>
-                    <div className="mt-4 grid gap-2">
-                        <DemoButton icon={<ScrollText size={16} aria-hidden="true" />} label="Prüfungs-Intro" onClick={() => preview({ kind: "preview-exam", origin: screenCenter(), radius: coverRadius(screenCenter()) })} />
-                        <DemoButton icon={<Check size={16} aria-hidden="true" />} label="Prüfung bestanden" onClick={() => preview({ kind: "preview-tasting", exam: true, result: MOCK_EXAM_RESULT(true) })} />
-                        <DemoButton icon={<X size={16} aria-hidden="true" />} label="Prüfung nicht bestanden" onClick={() => preview({ kind: "preview-tasting", exam: true, result: MOCK_EXAM_RESULT(false) })} />
-                    </div>
                 </Sheet>}
             </AnimatePresence>
 
@@ -443,12 +426,6 @@ function Welcome({ chef, onCreate }: { chef: Chef; onCreate: () => void }) {
             </button>
         </motion.div>
     </Centered>;
-}
-
-function DemoButton({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
-    return <button type="button" onClick={onClick} className="flex min-h-12 items-center gap-3 rounded-2xl border border-r-line bg-r-surface px-4 text-left text-sm font-semibold transition active:scale-[0.98]">
-        <span className="text-r-accent">{icon}</span>{label}
-    </button>;
 }
 
 /** Unteres Blatt, lässt sich nach unten wegwischen. */

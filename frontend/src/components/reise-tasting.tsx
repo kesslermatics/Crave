@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, ChefHat, Gavel, LoaderCircle, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp, Trophy } from "lucide-react";
+import { ArrowUp, Award, ChefHat, Gavel, LoaderCircle, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp, Trophy } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
-import { AttemptDetail, Chef, Rank, TastingResult, avatarSrc, rankLabel, starsFor, weightedScore, xpProgress } from "@/lib/reise";
+import { AttemptDetail, Chef, ExamResult, GOLD_SEAL, Rank, TastingResult, avatarSrc, rankLabel, starsFor, weightedScore, xpProgress } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
-import { Burst, ChefPortrait, CountUp, CyclingLine, XpBar, ease, tint } from "@/components/reise-ui";
+import { Burst, ChefPortrait, CountUp, CyclingLine, Seal, XpBar, ease, tint } from "@/components/reise-ui";
 
 /** Header der Verkostung: die Jury und – solange sie probiert – drei hüpfende Punkte. */
 function JuryRow({ name, exam, decided, failed = false }: { name: string; exam: boolean; decided: boolean; failed?: boolean }) {
@@ -32,7 +32,7 @@ function JuryRow({ name, exam, decided, failed = false }: { name: string; exam: 
     </div>;
 }
 
-/** Was der Ausbilder gerade tut, während die Jury läuft (10–30 Sekunden). */
+/** Was der Ausbilder (später der Küchenchef) gerade tut, während die Jury läuft (10–30 Sekunden). */
 const JURY_LINES = [
     "Er sieht sich dein Gericht genau an …",
     "Er prüft Farbe, Textur und Anrichten …",
@@ -40,6 +40,16 @@ const JURY_LINES = [
     "Er liest deine Selbsteinschätzung …",
     "Er achtet auf das Lernziel der Station …",
     "Er schreibt seine Notizen …",
+];
+
+/** Dasselbe in der Prüfung: Der Ausschuss berät. */
+const EXAM_JURY_LINES = [
+    "Der Ausschuss sieht sich dein Gericht an …",
+    "Er prüft deine Zwischenfotos …",
+    "Er vergleicht mit der Zeitvorgabe …",
+    "Er wertet die Theorie aus …",
+    "Er berät sich …",
+    "Gleich fällt die Entscheidung …",
 ];
 
 /** Das Foto der Abgabe. Solange die Jury probiert, zoomt es langsam und ein Lichtstreifen fährt darüber. */
@@ -59,8 +69,11 @@ function Photo({ src, scanning = false }: { src: string; scanning?: boolean }) {
  * Lädt einen Versuch und zeigt die Verkostung, sobald die Jury fertig ist. Bis dahin probiert sie sichtbar;
  * fällt sie aus, gibt es „Erneut bewerten“. Wird auch zum Wiederansehen alter Versuche genutzt (replay).
  */
-export function TastingLoader({ attemptId, photo, tone, cleared, chef, replay = false, onJudged, onDone }: {
-    attemptId: string; photo?: string | null; tone: string; cleared: number[]; chef: Chef; replay?: boolean;
+export function TastingLoader({ attemptId, photo, tone, jury, exam = false, cleared, chef, replay = false, onJudged, onDone }: {
+    attemptId: string; photo?: string | null; tone: string;
+    /** Wer bewertet, solange das Ergebnis noch nicht da ist (danach steht es im Ergebnis). exam: Prüfung. */
+    jury: string; exam?: boolean;
+    cleared: number[]; chef: Chef; replay?: boolean;
     onJudged?: (result: TastingResult) => void; onDone: () => void;
 }) {
     const [detail, setDetail] = useState<AttemptDetail | null>(null);
@@ -110,7 +123,7 @@ export function TastingLoader({ attemptId, photo, tone, cleared, chef, replay = 
     const shownPhoto = detail?.photo ?? photo ?? null;
     const failed = detail?.phase === "failed";
     if (detail?.phase === "judged" && detail.result) {
-        return <Tasting result={detail.result} kind="station" tone={tone} xpBefore={detail.result.xp_before ?? 0} cleared={cleared} chef={chef}
+        return <Tasting result={detail.result} tone={tone} xpBefore={detail.result.xp_before ?? 0} cleared={cleared} chef={chef}
             photo={shownPhoto} warm={!replay} replay={replay} onDone={onDone} />;
     }
     return <motion.div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label="Verkostung"
@@ -120,7 +133,7 @@ export function TastingLoader({ attemptId, photo, tone, cleared, chef, replay = 
             <button type="button" onClick={onDone} className="-mr-3 flex h-11 items-center rounded-full px-3 text-sm font-semibold text-r-muted transition active:scale-95">{failed ? "Schließen" : "Später ansehen"}</button>
         </div>
         <div className="mx-auto w-full max-w-xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-            <JuryRow name="Dein Ausbilder" exam={false} decided={false} failed={failed} />
+            <JuryRow name={jury} exam={exam} decided={false} failed={failed} />
             {shownPhoto && <Photo src={shownPhoto} scanning={!failed} />}
             {failed
                 ? <div className="mt-6 rounded-[1.5rem] border border-r-exam/40 bg-r-exam/10 p-5" role="alert">
@@ -132,9 +145,9 @@ export function TastingLoader({ attemptId, photo, tone, cleared, chef, replay = 
                 </div>
                 : <div className="mt-6 text-center" aria-live="polite">
                     <div className="flex min-h-[3.75rem] items-center justify-center">
-                        <CyclingLine lines={JURY_LINES} every={2600} className="font-display text-xl leading-snug text-r-ink" />
+                        <CyclingLine lines={exam ? EXAM_JURY_LINES : JURY_LINES} every={2600} className="font-display text-xl leading-snug text-r-ink" />
                     </div>
-                    <p className="mt-1 text-sm leading-6 text-r-muted">{loadError ?? "Das dauert meist 10 bis 30 Sekunden. Du kannst auch später in der Station nachsehen."}</p>
+                    <p className="mt-1 text-sm leading-6 text-r-muted">{loadError ?? `Das dauert meist 10 bis 30 Sekunden. Du kannst auch später in der ${exam ? "Prüfung" : "Station"} nachsehen.`}</p>
                 </div>}
         </div>
     </motion.div>;
@@ -144,17 +157,22 @@ export function TastingLoader({ attemptId, photo, tone, cleared, chef, replay = 
  * Die Verkostung als Show: Kriterium für Kriterium, dann der Score, dann Sterne (Station) oder der Stempel
  * (Prüfung), Feedback, XP – und vielleicht ein Rang-Aufstieg. Überspringen zeigt alles sofort.
  */
-export function Tasting({ result, kind, tone, xpBefore, cleared = [], chef = "m", photo, warm = false, replay = false, onDone }: {
-    result: TastingResult; kind: "station" | "exam"; tone: string; xpBefore: number; cleared?: number[]; chef?: Chef;
+export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", photo, warm = false, replay = false, onDone }: {
+    result: TastingResult; tone: string; xpBefore: number; cleared?: number[]; chef?: Chef;
     photo?: string | null; warm?: boolean; replay?: boolean; onDone: () => void;
 }) {
     const reduceMotion = useReducedMotion();
     const score = result.score ?? weightedScore(result.criteria);
     const stars = starsFor(score);
-    const exam = kind === "exam";
-    const passed = !exam || (score >= 60 && result.criteria.every((criterion) => criterion.score >= 4));
-    const before = xpProgress(xpBefore, cleared);
-    const after = xpProgress(xpBefore + result.xp, cleared);
+    const examResult = result.exam ?? null;
+    const exam = examResult !== null;
+    const passed = examResult?.passed ?? true;
+    const gold = Boolean(examResult?.gold);
+    // Eine bestandene große Prüfung gibt ihren Rang frei: vorher ohne, nachher mit – unabhängig davon, ob das Profil schon nachgeladen ist.
+    const freed = examResult?.cleared_rank ?? null;
+    const clearedBefore = freed === null ? cleared : cleared.filter((rank) => rank !== freed);
+    const before = xpProgress(xpBefore, clearedBefore);
+    const after = xpProgress(xpBefore + result.xp, freed === null ? cleared : [...clearedBefore, freed]);
     const rankUp = !replay && after.index > before.index;
     // Das neue Porträt schon laden, damit es beim Aufstieg ohne Verzögerung erscheint.
     useEffect(() => { if (rankUp) new window.Image().src = avatarSrc(after.index, chef); }, [rankUp, after.index, chef]);
@@ -254,7 +272,7 @@ export function Tasting({ result, kind, tone, xpBefore, cleared = [], chef = "m"
             {shown(idx.score) && <motion.div data-follow {...animateIn} className="relative mt-5 overflow-hidden rounded-[1.75rem] border border-r-line bg-r-raised p-6 text-center shadow-xl">
                 <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">Gesamt</p>
                 <p className="mt-1 font-display text-7xl leading-none font-semibold text-r-ink"><CountUp to={score} duration={1.2} /><span className="text-2xl text-r-muted">/100</span></p>
-                <div className={`mt-5 flex items-center justify-center gap-3 ${!exam ? "h-16" : passed ? "h-14" : "h-20"}`}>
+                <div className={`mt-5 flex items-center justify-center gap-3 ${!exam ? "h-16" : passed && !gold ? "h-14" : "h-20"}`}>
                     {!exam && verdictShown && [0, 1, 2].map((index) => <motion.span key={index}
                         initial={reduceMotion ? false : { scale: 0, rotate: -60, opacity: 0 }} animate={{ scale: index < stars ? 1 : 0.8, rotate: 0, opacity: 1 }}
                         transition={{ delay: 0.25 + index * 0.43, type: "spring", stiffness: 420, damping: 13 }} className="relative">
@@ -272,23 +290,16 @@ export function Tasting({ result, kind, tone, xpBefore, cleared = [], chef = "m"
                 {exam && verdictShown && <motion.div className="pointer-events-none absolute inset-x-0 bottom-5 grid place-items-center"
                     initial={reduceMotion ? false : { scale: 2.8, opacity: 0, rotate: -22 }} animate={{ scale: 1, opacity: 1, rotate: -9 }}
                     transition={{ delay: 0.15, type: "spring", stiffness: 520, damping: 22 }}>
-                    <span className={`flex flex-col items-center rounded-xl border-[5px] border-double px-4 py-1 font-display font-bold uppercase ${passed ? "border-emerald-500 text-emerald-500" : "border-r-exam text-r-exam"}`}>
+                    <span className={`flex flex-col items-center rounded-xl border-[5px] border-double px-4 py-1 font-display font-bold uppercase ${gold ? "border-r-gold text-r-gold" : passed ? "border-emerald-500 text-emerald-500" : "border-r-exam text-r-exam"}`}>
                         {!passed && <span className="pl-[0.42em] text-[0.95rem] leading-tight tracking-[0.42em]">Nicht</span>}
                         <span className="text-[1.7rem] leading-tight tracking-[0.08em]">Bestanden</span>
+                        {gold && <span className="pl-[0.3em] text-[0.8rem] leading-tight tracking-[0.3em]">Mit Auszeichnung</span>}
                     </span>
                 </motion.div>}
             </motion.div>}
 
             {shown(idx.feedback) && <motion.div data-follow {...animateIn} className="mt-5 space-y-2.5">
-                {exam && passed && <div className="flex items-center gap-4 rounded-[1.5rem] border border-r-gold/50 bg-r-gold/10 p-4">
-                    <motion.span initial={reduceMotion ? false : { scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 300, damping: 14 }}
-                        className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#e0525a,#8e1a22)] text-3xl shadow-[0_8px_20px_-6px_rgba(142,26,34,0.8)] ring-4 ring-[#8e1a22]/30">🔥</motion.span>
-                    <div><p className="font-semibold text-r-ink">Siegel „Röststraße“ erhalten</p><p className="text-sm leading-6 text-r-muted">Das Tor öffnet sich – Region 3 kommt aus dem Nebel.</p></div>
-                </div>}
-                {exam && !passed && <div className="rounded-[1.5rem] border border-r-exam/40 bg-r-exam/10 p-4">
-                    <p className="flex items-center gap-2 font-semibold text-r-ink"><RotateCcw size={16} className="text-r-exam" aria-hidden="true" />Nachprüfung</p>
-                    <p className="mt-1 text-sm leading-6 text-r-muted">Kein Kriterium darf unter 4 liegen. Erst kommt eine Nachhilfe-Station zum Garpunkt, dann die Nachprüfung mit einem neuen Gericht.</p>
-                </div>}
+                {examResult && <ExamOutcome result={examResult} />}
                 <div className="rounded-[1.5rem] border border-r-line bg-r-surface p-4">
                     <p className="flex items-center gap-2 text-xs font-bold text-r-accent"><ThumbsUp size={14} aria-hidden="true" />Das war stark</p>
                     <p className="mt-1.5 text-sm leading-6 text-r-ink">{result.strong}</p>
@@ -307,8 +318,10 @@ export function Tasting({ result, kind, tone, xpBefore, cleared = [], chef = "m"
                 </div>
                 <XpBar ratio={rankUp && !rankClosed ? 1 : after.ratio} className="mt-3 h-2.5" />
                 <p className="mt-2 text-xs leading-5 text-r-muted">{!after.next ? "Höchster Rang erreicht."
-                    : after.blocked ? <>Die XP für {rankLabel(after.next)} hast du. Es fehlt nur noch die <span className="font-semibold text-r-ink">{after.next.exam}</span> – sie kommt mit Phase 3.</>
+                    : after.blocked ? <>Die XP für {rankLabel(after.next)} hast du. Es fehlt nur noch die <span className="font-semibold text-r-ink">{after.next.exam}</span> – deine nächste Regionsprüfung wird dazu.</>
                         : <>Noch <span className="font-semibold text-r-ink tabular-nums">{(after.next.xp - (xpBefore + result.xp)).toLocaleString("de-DE")} XP</span> bis {rankLabel(after.next)}</>}</p>
+                {examResult && passed && examResult.factor > 1 && result.xp > 0 && <p className="mt-1 text-xs leading-5 text-r-muted">Bestandene Prüfung: XP ×{examResult.factor}.</p>}
+                {examResult && !passed && <p className="mt-1 text-xs leading-5 text-r-muted">Nicht bestanden: die normalen XP, ohne Prüfungsbonus.</p>}
                 {(result.xp === 0 && best !== null) && <p className="mt-1 text-xs leading-5 text-r-muted">Beim Nachkochen zählt nur die Verbesserung gegenüber deinem Bestwert.</p>}
                 {(result.step_photos ?? 0) > 0 && result.xp > 0 && <p className="mt-1 text-xs leading-5 text-r-muted">Inklusive +{(result.step_photos ?? 0) * 10} % für {result.step_photos === 1 ? "dein Zwischenfoto" : "deine Zwischenfotos"}.</p>}
                 {result.skills.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">
@@ -322,7 +335,7 @@ export function Tasting({ result, kind, tone, xpBefore, cleared = [], chef = "m"
 
             {step >= total && <motion.button data-follow {...animateIn} type="button" whileTap={{ scale: 0.97 }} onClick={onDone}
                 className={`mt-6 min-h-14 w-full rounded-full text-[15px] font-bold shadow-lg ${exam && !passed ? "bg-r-exam text-white" : "bg-r-accent text-r-on-accent"}`}>
-                {exam && !passed ? "Zur Nachhilfe-Station" : replay ? "Schließen" : "Zurück zur Karte"}
+                {examResult?.nachhilfe && !replay ? "Zur Nachhilfe-Station" : replay ? "Schließen" : "Zurück zur Karte"}
             </motion.button>}
         </motion.div>
 
@@ -331,6 +344,43 @@ export function Tasting({ result, kind, tone, xpBefore, cleared = [], chef = "m"
                 next={after.next ? `${rankLabel(after.next)}${after.next.exam ? ` – mit ${after.next.exam}` : ""}` : null} onClose={() => setRankClosed(true)} />}
         </AnimatePresence>
     </motion.div>;
+}
+
+const CERTIFICATES: Record<number, { title: string; text: string }> = {
+    4: { title: "Gesellenbrief", text: "Du bist jetzt Jungkoch. Ab sofort bewertet dich dein Küchenchef – und der ist strenger als dein Ausbilder." },
+    9: { title: "Meisterbrief", text: "Du bist Küchenmeister. Als Nächstes warten die Sterne." },
+};
+
+/** Was die Prüfung bedeutet: Siegel und Tor, Gesellen- oder Meisterbrief – oder warum es nicht gereicht hat und was jetzt kommt. */
+function ExamOutcome({ result }: { result: ExamResult }) {
+    const reduceMotion = useReducedMotion();
+    const certificate = result.cleared_rank !== null ? CERTIFICATES[result.cleared_rank] : undefined;
+    const pop = { initial: reduceMotion ? false : { scale: 0, rotate: -90 }, animate: { scale: 1, rotate: 0 }, transition: { type: "spring" as const, stiffness: 300, damping: 14 } };
+    if (!result.passed) return <div className="rounded-[1.5rem] border border-r-exam/40 bg-r-exam/10 p-4">
+        <p className="flex items-center gap-2 font-semibold text-r-ink"><RotateCcw size={16} className="text-r-exam" aria-hidden="true" />{result.already_passed ? "Diesmal nicht bestanden" : "Nicht bestanden"}</p>
+        {result.weakest && <p className="mt-1 text-sm leading-6 text-r-ink"><span className="font-semibold">Am schwächsten: {result.weakest.name}.</span> {result.weakest.comment}</p>}
+        <p className="mt-1 text-sm leading-6 text-r-muted">
+            {result.already_passed ? "Dein Siegel bleibt – du hast die Prüfung ja schon bestanden."
+                : `Bestanden ist ab 60 Punkten, und kein Kriterium darf unter 4 liegen. ${result.nachhilfe ? `Als Nächstes kommt eine Nachhilfe-Station${result.weakest ? ` zu „${result.weakest.name}“` : ""}, danach die Nachprüfung mit einem neuen Gericht.` : ""}`}
+        </p>
+    </div>;
+    return <>
+        {certificate && <div className="relative overflow-hidden rounded-[1.5rem] border-4 border-double border-r-gold/70 bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklab,var(--r-gold)_22%,transparent),transparent_70%)] p-5 text-center">
+            <motion.span {...pop} className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-r-gold text-[#3a2a00] shadow-[0_10px_26px_-8px_var(--r-gold)]"><Award size={32} aria-hidden="true" /></motion.span>
+            <p className="mt-3 text-[11px] font-semibold tracking-[0.24em] text-r-gold uppercase">Urkunde</p>
+            <p className="font-display text-3xl font-semibold text-r-ink">{certificate.title}</p>
+            <p className="mt-1 text-sm leading-6 text-r-muted">{certificate.text}</p>
+        </div>}
+        <div className={`flex items-center gap-4 rounded-[1.5rem] border p-4 ${result.gold ? "border-r-gold/60 bg-r-gold/15" : "border-r-gold/40 bg-r-gold/10"}`}>
+            <motion.span {...pop}><Seal emoji={result.emoji} gold={result.gold} size={64} /></motion.span>
+            <div>
+                <p className="font-semibold text-r-ink">{result.gold ? `Gold-Siegel „${result.region}“` : result.already_passed ? `Dein Siegel „${result.region}“ bleibt` : `Siegel „${result.region}“ erhalten`}</p>
+                <p className="text-sm leading-6 text-r-muted">{result.already_passed
+                    ? result.gold ? "Mit Auszeichnung – besser geht es nicht." : `Für das Gold-Siegel brauchst du ${GOLD_SEAL} Punkte.`
+                    : `Das Tor öffnet sich – Region ${result.next_region} kommt aus dem Nebel.${result.gold ? " Und das gleich mit Auszeichnung." : ""}`}</p>
+            </div>
+        </div>
+    </>;
 }
 
 /** Rang-Aufstieg: Der alte Koch macht dem neuen Platz. */

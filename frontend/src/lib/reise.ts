@@ -87,10 +87,21 @@ export type Attempt = {
     note: string; tip: string | null; error: string | null;
     /** Das eigene Foto (nur in der Station, nicht auf der Karte). */
     photo?: string | null;
+    /** Nur bei Prüfungen: bestanden oder nicht (null bei Stationen). */
+    passed?: boolean | null;
 };
 export type StationState = "done" | "current" | "locked";
 /** planned → generating → ready (oder failed): Die KI erzeugt eine Station erst, wenn man sie öffnet. */
 export type StationPhase = "planned" | "generating" | "ready" | "failed";
+/** Regionsprüfung oder eine der großen Prüfungen, die eine Regionsprüfung ersetzen, sobald die XP für den Rang reichen. */
+export type ExamType = "region" | "geselle" | "meister";
+export const EXAM_TITLES: Record<ExamType, string> = { region: "Regionsprüfung", geselle: "Gesellenprüfung", meister: "Meisterprüfung" };
+/** Ab diesem Score ist das Siegel einer Region golden („mit Auszeichnung“). */
+export const GOLD_SEAL = 90;
+export const examType = (role: string | null | undefined): ExamType => role === "geselle" || role === "meister" ? role : "region";
+/** Wer Stationen bewertet: nach der Gesellenprüfung (Rang 4) der strengere Küchenchef. Prüfungen bewertet der Prüfungsausschuss. */
+export const juryName = (cleared: number[]) => cleared.includes(4) ? "Dein Küchenchef" : "Dein Ausbilder";
+export const EXAM_JURY = "Der Prüfungsausschuss";
 export type Station = {
     id: string; kind: "station" | "exam"; number: number; title: string; teaser: string; emoji: string;
     state: StationState; phase: StationPhase; skills: SkillKey[]; attempts: Attempt[];
@@ -98,8 +109,16 @@ export type Station = {
     float: string[];
     /** Vorschaubild des generierten Gerichts (Teller auf der Karte). */
     image: string | null;
+    /** Prüfung: region, geselle oder meister (bei noch nicht vorbereiteten Prüfungen die erwartete). Station: null oder „nachhilfe“. */
+    role: ExamType | "nachhilfe" | null;
+    /** Nachprüfung nach einer nicht bestandenen Prüfung. */
+    retake: boolean;
 };
-export type Region = { id: string; number: number; name: string; theme: string; emoji: string; tone: string; decor: string[]; exam_quote: string; stations: Station[] };
+export type Region = {
+    id: string; number: number; name: string; theme: string; emoji: string; tone: string; decor: string[]; exam_quote: string; stations: Station[];
+    /** Prüfung bestanden: Siegel der Region, das Tor zur nächsten ist offen. exam_score ist der Bestwert (Gold ab GOLD_SEAL). */
+    exam_passed: boolean; exam_score: number | null;
+};
 export type WorldSummary = {
     id: string; name: string; emoji: string; icon: string | null; icon_pending: boolean;
     /** Was jede Station liefert, z. B. „Mittagessen“: immer eine ganze Mahlzeit, nie nur eine Sauce. */
@@ -145,7 +164,27 @@ export const stationStars = (station: Station) => scores(station).length ? stars
 /** Der Tipp der Jury aus dem letzten bewerteten Versuch – erscheint beim Nachkochen als Lernkarte. */
 export const lastTip = (station: Station) => [...station.attempts].reverse().find((attempt) => attempt.phase === "judged" && attempt.tip)?.tip ?? null;
 
-export type StageDetail = Station & { progress: string; error: string | null; focus: string; photo: string | null; lesson: Lesson | null; saved: boolean };
+/** Eine Theorie-Frage. Die Auflösung (answer, explanation) kommt erst mit der eigenen Antwort. */
+export type ExamQuestion = { text: string; options: string[]; source: string; given: number | null; answer?: number; explanation?: string };
+/** Die Prüfung, wie die App sie zeigt. Die Musterlösung (nur Regionsprüfung) gibt es erst nach dem Bestehen. */
+export type ExamInfo = {
+    type: ExamType; retake: boolean; task: string; goal: string; hints: string[];
+    /** Was die zwei Pflicht-Zwischenfotos zeigen sollen. */
+    photos: string[];
+    /** Zeitvorgabe in Minuten. */
+    minutes: number | null;
+    /** Regionsprüfung: die Zutaten des Gerichts. Große Prüfungen: der Warenkorb. */
+    ingredients: { name: string; amount: string }[];
+    /** Große Prüfungen: was zusätzlich aus dem Vorrat erlaubt ist; Meisterprüfung: die zwei Gänge. */
+    pantry: string[]; courses: string[];
+    questions: ExamQuestion[];
+    /** Der abgegebene Plan (große Prüfungen) – danach nicht mehr änderbar. */
+    plan: string | null;
+    passed: boolean;
+    solution: { title: string; description: string; steps: string[]; minutes: number; kcal: number; protein: number; servings: number } | null;
+};
+
+export type StageDetail = Station & { progress: string; error: string | null; focus: string; photo: string | null; lesson: Lesson | null; exam: ExamInfo | null; saved: boolean };
 
 /** Eine trainierte Fähigkeit: Stufe (steigt nur), XP zur nächsten Stufe und Form (Schnitt der letzten 3 Bewertungen). */
 export type SkillInfo = { key: SkillKey; name: string; level: number; xp: number; floor: number; next: number | null; form: number | null; weak: boolean };
@@ -157,11 +196,28 @@ export type KitchenProfile = {
 
 /** Kriterium der Jury mit Gewicht; der Score (0–100) ist der gewichtete Schnitt × 10. */
 export type Criterion = { key?: string; name: string; weight: number; score: number; comment: string };
+/** Was eine Prüfung entschieden hat. */
+export type ExamResult = {
+    type: ExamType; passed: boolean;
+    /** Bestanden mit mindestens GOLD_SEAL Punkten. */
+    gold: boolean; retake: boolean;
+    /** Schon vorher bestanden: Nachkochen für ein besseres Siegel. */
+    already_passed: boolean;
+    /** XP-Faktor (×3 bei bestandener Prüfung). */
+    factor: number;
+    region: string; emoji: string; next_region: number;
+    /** Nicht bestanden: das schwächste Kriterium – dazu gibt es eine Nachhilfe-Station, wenn nachhilfe true ist. */
+    weakest: { name: string; comment: string } | null; nachhilfe: boolean;
+    /** Große Prüfung bestanden: dieser Rang ist jetzt frei. */
+    cleared_rank: number | null;
+};
 export type TastingResult = {
     jury: string; criteria: Criterion[]; strong: string; next: string; xp: number;
     skills: { skill: string; from: number; to: number; rating?: number }[];
     /** Vom Backend: Score, XP vor diesem Versuch, Bestwert vorher (beim Nachkochen) und Zahl der Zwischenfotos. */
     score?: number; xp_before?: number; best_before?: number | null; step_photos?: number;
+    /** Nur bei Prüfungen. */
+    exam?: ExamResult | null;
 };
 export type AttemptDetail = { id: string; stage_id: string; phase: Attempt["phase"]; error: string | null; photo: string | null; result: TastingResult | null };
 
@@ -193,6 +249,9 @@ export type WorldQuestion = { id: string; text: string; kind: "single" | "multi"
 export type WorldCheck = { ok: boolean; problems: string[]; hints: string[]; world: WorldDraft; questions: WorldQuestion[] };
 
 export const shortDate = (iso: string) => new Date(iso).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+
+/** Ein Versuch der Prüfung wurde bestanden. */
+export const examPassed = (station: Station) => station.attempts.some((attempt) => attempt.passed);
 
 export function worldStars(world: World) {
     const stations = world.regions.flatMap((region) => region.stations.filter((station) => station.kind === "station"));

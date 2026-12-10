@@ -3,10 +3,13 @@
 
 import { CSSProperties, KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
-import { Star } from "lucide-react";
+import { Check, ChevronLeft, LoaderCircle, RotateCcw, Star } from "lucide-react";
 
 import { tick } from "@/lib/haptics";
-import { Chef, avatarSrc } from "@/lib/reise";
+import { Attempt, Chef, avatarSrc, shortDate, starsFor } from "@/lib/reise";
+
+/** Punkt auf dem Bildschirm, von dem aus sich eine Ebene öffnet (z. B. die angetippte Station). */
+export type Point = { x: number; y: number };
 
 export const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -136,5 +139,77 @@ export function Plate({ emoji, image, size, dim = false }: { emoji: string; imag
     if (image) return <img src={image} alt="" className={`h-full w-full rounded-full object-cover ${dim ? "grayscale" : ""}`} />;
     return <span className={`grid h-full w-full place-items-center rounded-full bg-[radial-gradient(circle_at_50%_42%,#ffffff_0%,#f3efe6_58%,#ddd5c4_100%)] ${dim ? "grayscale" : ""}`}>
         <span style={{ fontSize: size * 0.46 }} className="leading-none drop-shadow-[0_3px_3px_rgba(0,0,0,0.18)]">{emoji}</span>
+    </span>;
+}
+
+/** Kreis, der sich von der angetippten Station aus über den Bildschirm legt – und beim Schließen dorthin zurückzieht. */
+export function DiveLayer({ origin, radius, background }: { origin: Point; radius: number; background: string }) {
+    const at = `at ${origin.x}px ${origin.y}px`;
+    return <motion.div aria-hidden="true" className="absolute inset-0" style={{ background }}
+        initial={{ clipPath: `circle(0px ${at})` }} animate={{ clipPath: `circle(${radius}px ${at})` }}
+        exit={{ clipPath: `circle(0px ${at})`, transition: { duration: 0.42, ease: [0.4, 0, 0.7, 0.2] } }}
+        transition={{ duration: 0.62, ease }} />;
+}
+
+export function BackButton({ onClose }: { onClose: () => void }) {
+    return <button type="button" onClick={onClose} aria-label="Zurück zur Karte"
+        className="grid h-11 w-11 place-items-center rounded-full border border-r-line bg-r-raised/80 text-r-ink shadow-md backdrop-blur transition active:scale-90">
+        <ChevronLeft size={22} aria-hidden="true" />
+    </button>;
+}
+
+/** Jede Abgabe einer Station – für Vervollständiger: Wie bin ich besser geworden? Antippen zeigt die Verkostung nochmal. */
+export function Attempts({ attempts, tone, emoji, image, exam = false, onWatch }: { attempts: Attempt[]; tone: string; emoji: string; image: string | null; exam?: boolean; onWatch: (attempt: Attempt) => void }) {
+    const scored = attempts.flatMap((attempt, index) => attempt.score === null ? [] : [{ index, score: attempt.score }]);
+    const best = scored.reduce((top, attempt) => Math.max(top, attempt.score), 0);
+    const points = scored.map((attempt, position) => ({ x: scored.length === 1 ? 50 : 8 + (position / (scored.length - 1)) * 84, y: 44 - (attempt.score / 100) * 38 }));
+    return <section className="mt-6">
+        <div className="flex items-end justify-between gap-3">
+            <h2 className="font-display text-2xl font-semibold text-r-ink">Deine Versuche</h2>
+            {scored.length > 0 && <span className="flex items-center gap-2 text-xs font-semibold text-r-muted">Bestwert <span className="text-base text-r-ink tabular-nums">{best}</span>{!exam && <Stars count={starsFor(best)} size={12} />}</span>}
+        </div>
+        {scored.length > 1 && <div className="relative mt-3 h-12" aria-hidden="true">
+            <svg viewBox="0 0 100 48" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+                {[50, 70, 88].map((threshold) => <line key={threshold} x1="0" x2="100" y1={44 - (threshold / 100) * 38} y2={44 - (threshold / 100) * 38} stroke="var(--r-line)" strokeWidth="1" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />)}
+                <motion.polyline points={points.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="var(--r-accent)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round"
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.3 }} />
+            </svg>
+            {points.map((point, index) => <motion.span key={index} className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-r-accent bg-r-bg"
+                style={{ left: `${point.x}%`, top: `${(point.y / 48) * 100}%` }} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.4 + index * 0.15, type: "spring", stiffness: 500, damping: 18 }} />)}
+        </div>}
+        <div className="-mx-5 mt-3 flex snap-x gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+            {attempts.map((attempt, index) => {
+                const isBest = attempt.score !== null && attempt.score === best;
+                const picture = attempt.photo ?? image;
+                return <button key={attempt.id} type="button" onClick={() => onWatch(attempt)} aria-label={`Versuch ${index + 1} ansehen`}
+                    className={`w-44 shrink-0 snap-start rounded-[1.4rem] border p-2.5 text-left transition active:scale-[0.97] ${isBest ? "border-r-gold/60 bg-r-gold/10" : attempt.phase === "failed" ? "border-r-exam/40 bg-r-surface" : "border-r-line bg-r-surface"}`}>
+                    <span className="relative grid aspect-square place-items-center overflow-hidden rounded-2xl" style={{ background: tint(tone, 30) }}>
+                        {picture ? <img src={picture} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <span className="text-5xl">{emoji}</span>}
+                        {isBest && <span className="absolute top-2 left-2 rounded-full bg-r-gold px-2 py-0.5 text-[10px] font-bold text-[#3a2a00]">BESTWERT</span>}
+                        {attempt.phase === "judging" && <span className="absolute inset-0 grid place-items-center bg-black/45"><LoaderCircle size={26} className="animate-spin text-white" aria-hidden="true" /></span>}
+                    </span>
+                    <span className="mt-2 block text-[11px] font-semibold text-r-muted">Versuch {index + 1} · {shortDate(attempt.date)}</span>
+                    {attempt.phase === "judging"
+                        ? <span className="block text-sm font-semibold text-r-ink">Die Jury probiert …</span>
+                        : attempt.phase === "failed"
+                            ? <span className="flex items-center gap-1.5 text-sm font-semibold text-r-exam"><RotateCcw size={14} aria-hidden="true" />Erneut bewerten</span>
+                            : attempt.score === null
+                                ? <span className="flex items-center gap-1.5 text-sm font-semibold text-r-ink"><Check size={14} className="text-r-accent" aria-hidden="true" />Gekocht</span>
+                                : <span className="flex items-center justify-between"><span className="text-xl font-bold text-r-ink tabular-nums">{attempt.score}</span>
+                                    {exam ? <span className={`text-[11px] font-bold ${attempt.passed ? "text-emerald-500" : "text-r-exam"}`}>{attempt.passed ? "Bestanden" : "Nicht bestanden"}</span> : <Stars count={starsFor(attempt.score)} size={12} />}
+                                </span>}
+                    {(attempt.tip ?? attempt.note) && <span className="mt-1 line-clamp-3 block text-xs leading-5 text-r-muted">{attempt.tip ?? attempt.note}</span>}
+                </button>;
+            })}
+        </div>
+    </section>;
+}
+
+/** Wachssiegel einer Region: rot, ab GOLD_SEAL Punkten golden. */
+export function Seal({ emoji, gold, size }: { emoji: string; gold: boolean; size: number }) {
+    return <span className={`relative grid shrink-0 place-items-center rounded-full ring-4 ${gold ? "bg-[radial-gradient(circle_at_35%_30%,#ffe08a,#c98a12_70%)] ring-[#c98a12]/35 shadow-[0_8px_22px_-6px_rgba(201,138,18,0.9)]" : "bg-[radial-gradient(circle_at_35%_30%,#e0525a,#8e1a22_72%)] ring-[#8e1a22]/30 shadow-[0_8px_20px_-6px_rgba(142,26,34,0.8)]"}`}
+        style={{ width: size, height: size, fontSize: size * 0.46 }}>
+        <span aria-hidden="true" className={`absolute inset-[12%] rounded-full border-2 border-dashed ${gold ? "border-[#fff3c4]/60" : "border-white/25"}`} />
+        <span className="relative leading-none drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)]">{emoji}</span>
     </span>;
 }
