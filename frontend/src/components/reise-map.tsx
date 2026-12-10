@@ -1,13 +1,12 @@
 "use client";
-/* eslint-disable @next/next/no-img-element -- Bilder sind generierte Data-URLs */
 
 import { MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Check, Flag, Lock, RotateCcw, ScrollText, Sparkles } from "lucide-react";
 
 import { pop } from "@/lib/haptics";
-import { Rank, Region, Station, World, avatarProps, shortDate, stationStars } from "@/lib/reise";
-import { ChefAvatar, Plate, Stars, ease, tint } from "@/components/reise-ui";
+import { Chef, Region, Station, World, shortDate, stationStars } from "@/lib/reise";
+import { ChefPortrait, Plate, Stars, ease, tint } from "@/components/reise-ui";
 
 export type Point = { x: number; y: number };
 type MapNode = { station: Station; region: Region; x: number; y: number; size: number; order: number };
@@ -75,10 +74,10 @@ function smoothPath(points: Point[]) {
 /** Feste Pseudo-Zufallszahl 0–1 – Deko soll bei jedem Render gleich liegen. */
 const seeded = (seed: number) => { const value = Math.sin(seed * 12.9898) * 43758.5453; return value - Math.floor(value); };
 
-export function ReiseMap({ world, rank, avatarImage, arrivedFrom, shaking, onOpen, onRetryPlan }: {
-    world: World; rank: Rank;
-    /** Der generierte Koch der Person; bis er fertig ist, zeichnet die Karte den gezeichneten. */
-    avatarImage: string | null;
+export function ReiseMap({ world, rankIndex, chef, arrivedFrom, shaking, onOpen, onRetryPlan }: {
+    world: World;
+    /** Rang der Person: bestimmt das Porträt des Kochs auf der Karte. */
+    rankIndex: number; chef: Chef;
     /** Station, von der der Avatar gerade herüberhüpft (nach einer Abgabe). */
     arrivedFrom: string | null;
     shaking: string | null;
@@ -200,9 +199,7 @@ export function ReiseMap({ world, rank, avatarImage, arrivedFrom, shaking, onOpe
             transition={{ duration: arrivedFrom ? 1.1 : 0.9, delay: arrivedFrom ? 0.5 : 0.7, ease: "easeInOut", times: [0, 0.5, 1] }}
             onAnimationComplete={() => { if (arrivedFrom) pop(); }}>
             <motion.div animate={reduceMotion ? undefined : { y: [0, -5, 0] }} transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}>
-                {avatarImage
-                    ? <img src={avatarImage} alt="" className="mt-6 h-[52px] w-[52px] rounded-full border-[3px] border-r-accent object-cover shadow-[0_10px_24px_-8px_rgba(0,0,0,0.7)]" />
-                    : <ChefAvatar {...avatarProps(rank)} size={52} />}
+                <ChefPortrait rank={rankIndex} chef={chef} size={52} className="mt-6 border-[3px] border-r-accent shadow-[0_10px_24px_-8px_rgba(0,0,0,0.7)]" />
             </motion.div>
         </motion.div>}
 

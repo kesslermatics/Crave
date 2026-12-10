@@ -4,48 +4,56 @@
  * brauchen zusätzlich eine bestandene große Prüfung.
  */
 
-export type Rank = {
-    title: string; sub?: string; xp: number; exam?: string;
-    /** Mützenstufe des Avatars (0–4); Lehrjahre zeigen Streifen am Band, Sterne-Ränge Sterne. */
-    hat: number; stripes?: number; stars?: number;
-};
+export type Rank = { title: string; sub?: string; xp: number; exam?: string };
 
 /** Schwellen für grob 500 Gerichte bis drei Sterne (im Schnitt ~165 XP pro Gericht, siehe docs/reise.md). */
 export const RANKS: Rank[] = [
-    { title: "Küchenhilfe", xp: 0, hat: 0 },
-    { title: "Lehrling", sub: "1. Lehrjahr", xp: 150, hat: 1, stripes: 1 },
-    { title: "Lehrling", sub: "2. Lehrjahr", xp: 500, hat: 1, stripes: 2 },
-    { title: "Lehrling", sub: "3. Lehrjahr", xp: 1_000, hat: 1, stripes: 3 },
-    { title: "Jungkoch", sub: "Commis", xp: 3_000, exam: "Gesellenprüfung", hat: 2 },
-    { title: "Demi-Chef de Partie", xp: 7_000, hat: 2 },
-    { title: "Chef de Partie", xp: 12_000, hat: 2 },
-    { title: "Sous-Chef", xp: 18_000, hat: 3 },
-    { title: "Küchenchef", xp: 25_000, hat: 3 },
-    { title: "Küchenmeister", xp: 35_000, exam: "Meisterprüfung", hat: 3 },
-    { title: "Ein Stern", xp: 50_000, exam: "Inspektor", hat: 4, stars: 1 },
-    { title: "Zwei Sterne", xp: 65_000, exam: "Inspektor", hat: 4, stars: 2 },
-    { title: "Drei Sterne", xp: 80_000, exam: "Inspektor", hat: 4, stars: 3 },
+    { title: "Küchenhilfe", xp: 0 },
+    { title: "Lehrling", sub: "1. Lehrjahr", xp: 150 },
+    { title: "Lehrling", sub: "2. Lehrjahr", xp: 500 },
+    { title: "Lehrling", sub: "3. Lehrjahr", xp: 1_000 },
+    { title: "Jungkoch", sub: "Commis", xp: 3_000, exam: "Gesellenprüfung" },
+    { title: "Demi-Chef de Partie", xp: 7_000 },
+    { title: "Chef de Partie", xp: 12_000 },
+    { title: "Sous-Chef", xp: 18_000 },
+    { title: "Küchenchef", xp: 25_000 },
+    { title: "Küchenmeister", xp: 35_000, exam: "Meisterprüfung" },
+    { title: "Ein Stern", xp: 50_000, exam: "Inspektor" },
+    { title: "Zwei Sterne", xp: 65_000, exam: "Inspektor" },
+    { title: "Drei Sterne", xp: 80_000, exam: "Inspektor" },
 ];
 
-export function rankIndex(xp: number) {
+/** Höchster Rang, den die XP erreichen. Ein Rang mit Prüfung (und alles darüber) wartet auf die bestandene Prüfung;
+ *  `cleared` sind die Rang-Indizes, deren Prüfung bestanden ist (gleiche Regel wie rank_index im Backend). */
+export function rankIndex(xp: number, cleared: number[] = []) {
     let index = 0;
-    RANKS.forEach((rank, position) => { if (xp >= rank.xp) index = position; });
+    for (let position = 0; position < RANKS.length; position++) {
+        const rank = RANKS[position];
+        if (xp < rank.xp || (rank.exam && !cleared.includes(position))) break;
+        index = position;
+    }
     return index;
 }
 
-/** Fortschritt zum nächsten Rang; nach drei Sternen gibt es keinen nächsten mehr (später: Legende I, II …). */
-export function xpProgress(xp: number) {
-    const index = rankIndex(xp);
+/** Fortschritt zum nächsten Rang; nach drei Sternen gibt es keinen nächsten mehr (später: Legende I, II …).
+ *  `blocked`: Die XP reichen schon, es fehlt nur noch die Prüfung des nächsten Rangs. */
+export function xpProgress(xp: number, cleared: number[] = []) {
+    const index = rankIndex(xp, cleared);
     const rank = RANKS[index];
     const next = RANKS[index + 1] ?? null;
     const ratio = next ? (xp - rank.xp) / (next.xp - rank.xp) : 1;
-    return { index, rank, next, ratio: Math.min(1, Math.max(0, ratio)) };
+    const blocked = Boolean(next?.exam && xp >= next.xp);
+    return { index, rank, next, blocked, ratio: Math.min(1, Math.max(0, ratio)) };
 }
 
 export const rankLabel = (rank: Rank) => rank.sub ? `${rank.title} · ${rank.sub}` : rank.title;
 
-/** Wie der Avatar bei diesem Rang aussieht. */
-export const avatarProps = (rank: Rank) => ({ hat: rank.hat, stripes: rank.stripes ?? 0, stars: rank.stars ?? 0 });
+/** Die Koch-Figur, die die Person gewählt hat: männlich oder weiblich. */
+export type Chef = "m" | "f";
+
+/** Das Bild des Kochs pro Rang: feste Bilder, einmal erzeugt mit backend/scripts/reise_avatars.py (gleiche Reihenfolge wie RANKS). */
+export const avatarSrc = (rankIndex: number, chef: Chef = "m") =>
+    `/reise/avatars/${chef === "f" ? "f" : "m"}/rank-${Math.min(RANKS.length - 1, Math.max(0, rankIndex))}.webp`;
 
 /** Fester, weltübergreifender Fähigkeiten-Katalog. Jede Station trainiert ein bis zwei davon. */
 export const SKILLS = {
@@ -72,7 +80,14 @@ export type SkillKey = keyof typeof SKILLS;
 export const STAR_THRESHOLDS = [50, 70, 88] as const;
 export const starsFor = (score: number) => STAR_THRESHOLDS.filter((threshold) => score >= threshold).length;
 
-export type Attempt = { id: string; date: string; score: number | null; note: string };
+/** Ein Versuch: Abgabe → die Jury bewertet im Hintergrund (judging) → judged mit Score, oder failed. */
+export type Attempt = {
+    id: string; date: string; phase: "judging" | "judged" | "failed"; score: number | null; xp: number;
+    /** Was laut der Person schieflief, und der Tipp der Jury fürs nächste Mal. */
+    note: string; tip: string | null; error: string | null;
+    /** Das eigene Foto (nur in der Station, nicht auf der Karte). */
+    photo?: string | null;
+};
 export type StationState = "done" | "current" | "locked";
 /** planned → generating → ready (oder failed): Die KI erzeugt eine Station erst, wenn man sie öffnet. */
 export type StationPhase = "planned" | "generating" | "ready" | "failed";
@@ -89,6 +104,8 @@ export type WorldSummary = {
     id: string; name: string; emoji: string; icon: string | null; icon_pending: boolean;
     /** Was jede Station liefert, z. B. „Mittagessen“: immer eine ganze Mahlzeit, nie nur eine Sauce. */
     meal: string; tagline: string; rules: string[];
+    /** meal, bowl, baking, cafe, drink oder cocktail – bestimmt die Skalen der Selbsteinschätzung. */
+    recipe_type: string;
     /** Akzentfarbe aus der warmen Crave-Palette (WORLD_ACCENTS). */
     accent: string;
     started: string; planning: boolean; plan_error: string | null;
@@ -121,17 +138,52 @@ export const WORLD_ACCENTS = {
     salbei: "#a9b86a",
 } as const;
 
-/** Bewertete Versuche (die Jury kommt mit Phase 2; vorher hat ein Versuch noch keinen Score). */
+/** Nur bewertete Versuche zählen für Bestwert und Sterne. */
 const scores = (station: Station) => station.attempts.flatMap((attempt) => attempt.score === null ? [] : [attempt.score]);
 export const bestScore = (station: Station) => Math.max(0, ...scores(station));
 export const stationStars = (station: Station) => scores(station).length ? starsFor(bestScore(station)) : 0;
+/** Der Tipp der Jury aus dem letzten bewerteten Versuch – erscheint beim Nachkochen als Lernkarte. */
+export const lastTip = (station: Station) => [...station.attempts].reverse().find((attempt) => attempt.phase === "judged" && attempt.tip)?.tip ?? null;
 
 export type StageDetail = Station & { progress: string; error: string | null; focus: string; photo: string | null; lesson: Lesson | null; saved: boolean };
 
+/** Eine trainierte Fähigkeit: Stufe (steigt nur), XP zur nächsten Stufe und Form (Schnitt der letzten 3 Bewertungen). */
+export type SkillInfo = { key: SkillKey; name: string; level: number; xp: number; floor: number; next: number | null; form: number | null; weak: boolean };
+
 export type KitchenProfile = {
-    xp: number; configured: boolean; allergies: string[]; dislikes: string[]; equipment: string[]; missing_equipment: string[];
-    avatar: string | null; avatar_pending: boolean;
+    xp: number; cleared: number[]; configured: boolean; allergies: string[]; dislikes: string[]; equipment: string[]; missing_equipment: string[];
+    chef: Chef; skills: SkillInfo[];
 };
+
+/** Kriterium der Jury mit Gewicht; der Score (0–100) ist der gewichtete Schnitt × 10. */
+export type Criterion = { key?: string; name: string; weight: number; score: number; comment: string };
+export type TastingResult = {
+    jury: string; criteria: Criterion[]; strong: string; next: string; xp: number;
+    skills: { skill: string; from: number; to: number; rating?: number }[];
+    /** Vom Backend: Score, XP vor diesem Versuch, Bestwert vorher (beim Nachkochen) und Zahl der Zwischenfotos. */
+    score?: number; xp_before?: number; best_before?: number | null; step_photos?: number;
+};
+export type AttemptDetail = { id: string; stage_id: string; phase: Attempt["phase"]; error: string | null; photo: string | null; result: TastingResult | null };
+
+export const weightedScore = (criteria: Criterion[]) =>
+    Math.round(criteria.reduce((sum, c) => sum + c.score * c.weight, 0) / criteria.reduce((sum, c) => sum + c.weight, 0) * 10);
+
+/** Skalen der Selbsteinschätzung je nach Format der Welt (fünf Stufen, die Mitte ist „genau richtig“). */
+export type CheckScale = { label: string; values: [string, string, string, string, string] };
+export function checkScales(recipeType: string): CheckScale[] {
+    if (recipeType === "baking") return [
+        { label: "Süße & Aroma", values: ["zu wenig", "etwas wenig", "genau richtig", "etwas zu süß", "zu süß"] },
+        { label: "Backgrad", values: ["roh", "etwas zu hell", "genau richtig", "etwas zu dunkel", "verbrannt"] },
+    ];
+    if (recipeType === "cafe" || recipeType === "drink" || recipeType === "cocktail") return [
+        { label: "Balance", values: ["zu mild", "etwas mild", "genau richtig", "etwas kräftig", "zu kräftig"] },
+        { label: "Textur", values: ["zu dünn", "etwas dünn", "genau richtig", "etwas dick", "zu dick"] },
+    ];
+    return [
+        { label: "Würzung", values: ["fad", "etwas fad", "genau richtig", "etwas salzig", "versalzen"] },
+        { label: "Garpunkt", values: ["roh", "etwas zu wenig", "auf den Punkt", "etwas zu weit", "übergart"] },
+    ];
+}
 
 export type WorldDraft = {
     name: string; emoji: string; meal: string; recipe_type: string; tagline: string; rules: string[];

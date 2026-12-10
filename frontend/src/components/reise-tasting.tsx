@@ -3,33 +3,147 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, Check, ChefHat, Gavel, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp } from "lucide-react";
+import { ArrowUp, ChefHat, Gavel, LoaderCircle, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp, Trophy } from "lucide-react";
 
-import { celebrate, pop, success, thud, tick } from "@/lib/haptics";
-import { TastingResult, weightedScore } from "@/lib/reise-mock";
-import { Rank, Station, avatarProps, rankLabel, starsFor, xpProgress } from "@/lib/reise";
-import { Burst, ChefAvatar, CountUp, XpBar, ease, tint } from "@/components/reise-ui";
+import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
+import { AttemptDetail, Chef, Rank, TastingResult, avatarSrc, rankLabel, starsFor, weightedScore, xpProgress } from "@/lib/reise";
+import { reiseApi } from "@/lib/reise-api";
+import { Burst, ChefPortrait, CountUp, XpBar, ease, tint } from "@/components/reise-ui";
+
+/** Das generierte Porträt und der Rang, für den es gemalt wurde. */
+
+/** Header der Verkostung: die Jury und – solange sie probiert – drei hüpfende Punkte. */
+function JuryRow({ name, exam, decided, failed = false }: { name: string; exam: boolean; decided: boolean; failed?: boolean }) {
+    const reduceMotion = useReducedMotion();
+    return <div className="mt-3 flex items-center gap-3">
+        <span className={`grid h-14 w-14 place-items-center rounded-full ${exam ? "bg-r-exam text-white" : "bg-r-accent text-r-on-accent"} shadow-lg`}>
+            {exam ? <Gavel size={24} aria-hidden="true" /> : <ChefHat size={26} aria-hidden="true" />}
+        </span>
+        <div>
+            <p className="font-display text-2xl leading-tight font-semibold text-r-ink">{name}</p>
+            <AnimatePresence mode="wait" initial={false}>
+                {failed
+                    ? <motion.p key="failed" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm text-r-muted">kommt gleich wieder.</motion.p>
+                    : decided
+                    ? <motion.p key="done" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm text-r-muted">hat entschieden.</motion.p>
+                    : <motion.p key="tasting" exit={{ opacity: 0 }} className="flex items-center gap-1 text-sm text-r-muted">
+                        {exam ? "prüft dein Gericht" : "probiert"}
+                        {[0, 1, 2].map((dot) => <motion.span key={dot} className="inline-block h-1 w-1 rounded-full bg-current" animate={reduceMotion ? undefined : { y: [0, -3, 0] }} transition={{ duration: 0.7, repeat: Infinity, delay: dot * 0.15 }} />)}
+                    </motion.p>}
+            </AnimatePresence>
+        </div>
+    </div>;
+}
+
+const Photo = ({ src }: { src: string }) => <img src={src} alt="Dein Gericht" className="mt-5 aspect-[16/10] w-full rounded-[1.75rem] border border-r-line object-cover shadow-[0_24px_48px_-28px_rgba(0,0,0,0.9)]" />;
+
+/**
+ * Lädt einen Versuch und zeigt die Verkostung, sobald die Jury fertig ist. Bis dahin probiert sie sichtbar;
+ * fällt sie aus, gibt es „Erneut bewerten“. Wird auch zum Wiederansehen alter Versuche genutzt (replay).
+ */
+export function TastingLoader({ attemptId, photo, tone, cleared, chef, replay = false, onJudged, onDone }: {
+    attemptId: string; photo?: string | null; tone: string; cleared: number[]; chef: Chef; replay?: boolean;
+    onJudged?: (result: TastingResult) => void; onDone: () => void;
+}) {
+    const [detail, setDetail] = useState<AttemptDetail | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [round, setRound] = useState(0);
+    const [retrying, setRetrying] = useState(false);
+    const judgedRef = useRef(onJudged);
+    useEffect(() => { judgedRef.current = onJudged; }, [onJudged]);
+
+    useEffect(() => {
+        let cancelled = false;
+        let timer = 0;
+        let announced = false;
+        function load() {
+            reiseApi.attempt(attemptId)
+                .then((next) => {
+                    if (cancelled) return;
+                    setDetail(next);
+                    setLoadError(null);
+                    if (next.phase === "judging") timer = window.setTimeout(load, 1500);
+                    else if (next.phase === "failed") warn();
+                    else if (next.result && !announced) { announced = true; judgedRef.current?.(next.result); }
+                })
+                .catch((error) => {
+                    if (cancelled) return;
+                    setLoadError(error instanceof Error ? error.message : "Die Verkostung konnte nicht geladen werden.");
+                    timer = window.setTimeout(load, 4000);
+                });
+        }
+        load();
+        return () => { cancelled = true; window.clearTimeout(timer); };
+    }, [attemptId, round]);
+
+    async function retry() {
+        tick();
+        setRetrying(true);
+        try {
+            setDetail(await reiseApi.rejudge(attemptId));
+            setRound((value) => value + 1);
+        } catch (error) {
+            setLoadError(error instanceof Error ? error.message : "Das hat nicht geklappt.");
+        } finally {
+            setRetrying(false);
+        }
+    }
+
+    const shownPhoto = detail?.photo ?? photo ?? null;
+    const failed = detail?.phase === "failed";
+    if (detail?.phase === "judged" && detail.result) {
+        return <Tasting result={detail.result} kind="station" tone={tone} xpBefore={detail.result.xp_before ?? 0} cleared={cleared} chef={chef}
+            photo={shownPhoto} warm={!replay} replay={replay} onDone={onDone} />;
+    }
+    return <motion.div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label="Verkostung"
+        style={{ background: `linear-gradient(to bottom, ${tint(tone, 36)}, var(--r-bg) 58%)` }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <div className="mx-auto box-content flex h-12 max-w-xl items-center justify-between px-5 pt-[env(safe-area-inset-top)]">
+            <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">Verkostung</p>
+            <button type="button" onClick={onDone} className="-mr-3 flex h-11 items-center rounded-full px-3 text-sm font-semibold text-r-muted transition active:scale-95">{failed ? "Schließen" : "Später ansehen"}</button>
+        </div>
+        <div className="mx-auto w-full max-w-xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+            <JuryRow name="Dein Ausbilder" exam={false} decided={false} failed={failed} />
+            {shownPhoto && <Photo src={shownPhoto} />}
+            {failed
+                ? <div className="mt-6 rounded-[1.5rem] border border-r-exam/40 bg-r-exam/10 p-5" role="alert">
+                    <p className="font-semibold text-r-ink">Die Jury hat den Löffel fallen lassen.</p>
+                    <p className="mt-1 text-sm leading-6 text-r-muted">{detail?.error ?? "Bitte erneut bewerten lassen."} Deine Fotos sind gespeichert.</p>
+                    <button type="button" onClick={retry} disabled={retrying} className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-full bg-r-accent px-6 text-sm font-bold text-r-on-accent transition active:scale-95">
+                        {retrying ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : <RotateCcw size={16} aria-hidden="true" />}Erneut bewerten
+                    </button>
+                </div>
+                : <div className="mt-6 text-center" aria-live="polite">
+                    <p className="font-display text-xl text-r-ink">Dein Ausbilder sieht sich dein Gericht an …</p>
+                    <p className="mt-2 text-sm leading-6 text-r-muted">{loadError ?? "Das dauert meist 10 bis 30 Sekunden. Du kannst auch später in der Station nachsehen."}</p>
+                </div>}
+        </div>
+    </motion.div>;
+}
 
 /**
  * Die Verkostung als Show: Kriterium für Kriterium, dann der Score, dann Sterne (Station) oder der Stempel
  * (Prüfung), Feedback, XP – und vielleicht ein Rang-Aufstieg. Überspringen zeigt alles sofort.
  */
-export function Tasting({ result, kind, tone, xpBefore, onDone }: {
-    result: TastingResult; kind: "station" | "exam"; tone: string; xpBefore: number; onDone: () => void;
+export function Tasting({ result, kind, tone, xpBefore, cleared = [], chef = "m", photo, warm = false, replay = false, onDone }: {
+    result: TastingResult; kind: "station" | "exam"; tone: string; xpBefore: number; cleared?: number[]; chef?: Chef;
+    photo?: string | null; warm?: boolean; replay?: boolean; onDone: () => void;
 }) {
     const reduceMotion = useReducedMotion();
-    const score = weightedScore(result.criteria);
+    const score = result.score ?? weightedScore(result.criteria);
     const stars = starsFor(score);
     const exam = kind === "exam";
     const passed = !exam || (score >= 60 && result.criteria.every((criterion) => criterion.score >= 4));
-    const before = xpProgress(xpBefore);
-    const after = xpProgress(xpBefore + result.xp);
-    const rankUp = after.index > before.index;
+    const before = xpProgress(xpBefore, cleared);
+    const after = xpProgress(xpBefore + result.xp, cleared);
+    const rankUp = !replay && after.index > before.index;
+    // Das neue Porträt schon laden, damit es beim Aufstieg ohne Verzögerung erscheint.
+    useEffect(() => { if (rankUp) new window.Image().src = avatarSrc(after.index, chef); }, [rankUp, after.index, chef]);
+    const best = result.best_before ?? null;
     const n = result.criteria.length;
     const idx = { score: n + 1, verdict: n + 2, feedback: n + 3, xp: n + 4, rank: n + 5 };
 
-    // Wartezeit nach jeder Phase, bis die nächste erscheint.
-    const waits = useMemo(() => [1600, ...result.criteria.map(() => 720), 1500, exam ? 1700 : 650 + 3 * 430, 1100, 1700], [result.criteria, exam]);
+    // Wartezeit nach jeder Phase, bis die nächste erscheint. Kommt das Ergebnis nach dem Warten (warm), hat die Jury schon „probiert“.
+    const waits = useMemo(() => [warm ? 500 : 1600, ...result.criteria.map(() => 720), 1500, exam ? 1700 : 650 + 3 * 430, 1100, 1700], [result.criteria, exam, warm]);
     const total = rankUp ? idx.rank + 1 : idx.xp + 1;
     const [step, setStep] = useState(reduceMotion ? total : 0);
     const [rankClosed, setRankClosed] = useState(false);
@@ -89,7 +203,7 @@ export function Tasting({ result, kind, tone, xpBefore, onDone }: {
     const animateIn = { initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.45, ease } };
 
     return <motion.div ref={scroller} className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain" style={{ background }} role="dialog" aria-modal="true" aria-label="Verkostung"
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        initial={warm ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         onScroll={onScroll} onWheel={() => { manual.current = true; }} onTouchMove={() => { manual.current = true; }}>
         <div className={`sticky top-0 z-10 border-b transition-colors duration-300 ${scrolled ? "border-r-line bg-r-bg/80 backdrop-blur-md" : "border-transparent"}`}>
             <div className="mx-auto box-content flex h-12 max-w-xl items-center justify-between px-5 pt-[env(safe-area-inset-top)]">
@@ -101,22 +215,8 @@ export function Tasting({ result, kind, tone, xpBefore, onDone }: {
         </div>
         <motion.div className="mx-auto w-full max-w-xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]"
             animate={exam && verdictShown && !reduceMotion ? { x: [0, -12, 10, -7, 4, 0] } : { x: 0 }} transition={{ duration: 0.45, delay: 0.38 }}>
-            <div className="mt-3 flex items-center gap-3">
-                <span className={`grid h-14 w-14 place-items-center rounded-full ${exam ? "bg-r-exam text-white" : "bg-r-accent text-r-on-accent"} shadow-lg`}>
-                    {exam ? <Gavel size={24} aria-hidden="true" /> : <ChefHat size={26} aria-hidden="true" />}
-                </span>
-                <div>
-                    <p className="font-display text-2xl leading-tight font-semibold text-r-ink">{result.jury}</p>
-                    <AnimatePresence mode="wait" initial={false}>
-                        {shown(n)
-                            ? <motion.p key="done" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm text-r-muted">hat entschieden.</motion.p>
-                            : <motion.p key="tasting" exit={{ opacity: 0 }} className="flex items-center gap-1 text-sm text-r-muted">
-                                {exam ? "prüft dein Gericht" : "probiert"}
-                                {[0, 1, 2].map((dot) => <motion.span key={dot} className="inline-block h-1 w-1 rounded-full bg-current" animate={reduceMotion ? undefined : { y: [0, -3, 0] }} transition={{ duration: 0.7, repeat: Infinity, delay: dot * 0.15 }} />)}
-                            </motion.p>}
-                    </AnimatePresence>
-                </div>
-            </div>
+            <JuryRow name={result.jury} exam={exam} decided={shown(n)} />
+            {photo && <Photo src={photo} />}
 
             <ul className="mt-6 space-y-2.5">
                 {result.criteria.map((criterion, index) => shown(index + 1) && <motion.li key={criterion.name} data-follow {...animateIn} className="rounded-[1.25rem] border border-r-line bg-r-surface p-4">
@@ -144,6 +244,10 @@ export function Tasting({ result, kind, tone, xpBefore, onDone }: {
                 </div>
                 {!exam && verdictShown && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 + stars * 0.43 }} className="text-sm font-semibold text-r-ink">
                     {stars === 3 ? "Drei Sterne. Perfekt." : stars === 2 ? "Zwei Sterne – stark." : stars === 1 ? "Ein Stern – geschafft." : "Noch kein Stern – aber weiter geht's trotzdem."}
+                </motion.p>}
+                {!exam && verdictShown && best !== null && <motion.p initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7 + stars * 0.43 }}
+                    className={`mx-auto mt-3 flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${score > best ? "bg-r-gold/20 text-r-gold" : "bg-r-line text-r-muted"}`}>
+                    {score > best ? <><Trophy size={13} aria-hidden="true" />Neuer Bestwert – vorher {best}</> : `Dein Bestwert bleibt ${best}`}
                 </motion.p>}
                 {exam && verdictShown && <motion.div className="pointer-events-none absolute inset-x-0 bottom-5 grid place-items-center"
                     initial={reduceMotion ? false : { scale: 2.8, opacity: 0, rotate: -22 }} animate={{ scale: 1, opacity: 1, rotate: -9 }}
@@ -182,29 +286,37 @@ export function Tasting({ result, kind, tone, xpBefore, onDone }: {
                         className={`rounded-full px-3 py-1 text-sm font-bold tabular-nums ${result.xp > 0 ? "bg-r-accent text-r-on-accent" : "bg-r-line text-r-muted"}`}>+{result.xp} XP</motion.span>
                 </div>
                 <XpBar ratio={rankUp && !rankClosed ? 1 : after.ratio} className="mt-3 h-2.5" />
-                <p className="mt-2 text-xs text-r-muted">{after.next ? <>Noch <span className="font-semibold text-r-ink tabular-nums">{(after.next.xp - (xpBefore + result.xp)).toLocaleString("de-DE")} XP</span> bis {rankLabel(after.next)}</> : "Höchster Rang erreicht."}</p>
+                <p className="mt-2 text-xs leading-5 text-r-muted">{!after.next ? "Höchster Rang erreicht."
+                    : after.blocked ? <>Die XP für {rankLabel(after.next)} hast du. Es fehlt nur noch die <span className="font-semibold text-r-ink">{after.next.exam}</span> – sie kommt mit Phase 3.</>
+                        : <>Noch <span className="font-semibold text-r-ink tabular-nums">{(after.next.xp - (xpBefore + result.xp)).toLocaleString("de-DE")} XP</span> bis {rankLabel(after.next)}</>}</p>
+                {(result.xp === 0 && best !== null) && <p className="mt-1 text-xs leading-5 text-r-muted">Beim Nachkochen zählt nur die Verbesserung gegenüber deinem Bestwert.</p>}
+                {(result.step_photos ?? 0) > 0 && result.xp > 0 && <p className="mt-1 text-xs leading-5 text-r-muted">Inklusive +{(result.step_photos ?? 0) * 10} % für {result.step_photos === 1 ? "dein Zwischenfoto" : "deine Zwischenfotos"}.</p>}
                 {result.skills.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">
                     {result.skills.map((skill, index) => <motion.li key={skill.skill} initial={reduceMotion ? false : { opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.3 + index * 0.15 }}
                         className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${skill.to > skill.from ? "bg-r-accent/15 text-r-ink" : "bg-r-line text-r-muted"}`}>
-                        {skill.to > skill.from && <ArrowUp size={12} className="text-r-accent" aria-hidden="true" />}{skill.skill} · Stufe {skill.to}
+                        {skill.to > skill.from && <ArrowUp size={12} className="text-r-accent" aria-hidden="true" />}{skill.from === 0 ? "Neu: " : ""}{skill.skill} · Stufe {skill.to}
+                        {skill.rating !== undefined && <span className="text-r-muted">· {skill.rating}/10</span>}
                     </motion.li>)}
                 </ul>}
             </motion.div>}
 
             {step >= total && <motion.button data-follow {...animateIn} type="button" whileTap={{ scale: 0.97 }} onClick={onDone}
                 className={`mt-6 min-h-14 w-full rounded-full text-[15px] font-bold shadow-lg ${exam && !passed ? "bg-r-exam text-white" : "bg-r-accent text-r-on-accent"}`}>
-                {exam && !passed ? "Zur Nachhilfe-Station" : "Zurück zur Karte"}
+                {exam && !passed ? "Zur Nachhilfe-Station" : replay ? "Schließen" : "Zurück zur Karte"}
             </motion.button>}
         </motion.div>
 
         <AnimatePresence>
-            {rankUp && shown(idx.rank) && !rankClosed && <RankUp key="rank" before={before.rank} after={after.rank}
+            {rankUp && shown(idx.rank) && !rankClosed && <RankUp key="rank" after={after.rank} beforeIndex={before.index} afterIndex={after.index} chef={chef}
                 next={after.next ? `${rankLabel(after.next)}${after.next.exam ? ` – mit ${after.next.exam}` : ""}` : null} onClose={() => setRankClosed(true)} />}
         </AnimatePresence>
     </motion.div>;
 }
 
-function RankUp({ before, after, next, onClose }: { before: Rank; after: Rank; next: string | null; onClose: () => void }) {
+/** Rang-Aufstieg: Der alte Koch macht dem neuen Platz. */
+function RankUp({ after, beforeIndex, afterIndex, chef, next, onClose }: {
+    after: Rank; beforeIndex: number; afterIndex: number; chef: Chef; next: string | null; onClose: () => void;
+}) {
     const reduceMotion = useReducedMotion();
     const [swapped, setSwapped] = useState(Boolean(reduceMotion));
     useEffect(() => {
@@ -216,12 +328,12 @@ function RankUp({ before, after, next, onClose }: { before: Rank; after: Rank; n
         <motion.div className="relative w-full max-w-sm rounded-[2rem] border border-r-line bg-r-raised p-7 text-center shadow-2xl"
             initial={{ scale: 0.8, y: 40 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, opacity: 0 }} transition={{ type: "spring", stiffness: 300, damping: 22 }}>
             <p className="text-[11px] font-semibold tracking-[0.24em] text-r-accent uppercase">Rang-Aufstieg</p>
-            <div className="relative mx-auto mt-4 grid h-32 place-items-center">
-                <span aria-hidden="true" className="absolute h-32 w-32 rounded-full bg-r-accent/25 blur-2xl" />
+            <div className="relative mx-auto mt-4 grid h-40 place-items-center">
+                <span aria-hidden="true" className="absolute h-36 w-36 rounded-full bg-r-accent/25 blur-2xl" />
                 <AnimatePresence mode="popLayout">
                     <motion.span key={swapped ? "new" : "old"} initial={swapped ? { scale: 0.3, opacity: 0 } : false} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 1.4, opacity: 0, filter: "blur(6px)" }}
                         transition={{ type: "spring", stiffness: 380, damping: 14 }}>
-                        <ChefAvatar {...avatarProps(swapped ? after : before)} size={84} />
+                        <ChefPortrait rank={swapped ? afterIndex : beforeIndex} chef={chef} size={144} className="border-4 border-r-accent shadow-xl" />
                     </motion.span>
                 </AnimatePresence>
                 {swapped && !reduceMotion && <Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={28} distance={180} />}
@@ -233,46 +345,5 @@ function RankUp({ before, after, next, onClose }: { before: Rank; after: Rank; n
             {next && <p className="mt-2 text-sm leading-6 text-r-muted">Nächster Rang: {next}</p>}
             <button type="button" onClick={() => { tick(); onClose(); }} className="mt-6 min-h-12 w-full rounded-full bg-r-accent text-sm font-bold text-r-on-accent transition active:scale-95">Weiter</button>
         </motion.div>
-    </motion.div>;
-}
-
-/**
- * Phase 1: Abgeschlossen ohne Jury. Ein kurzer Moment zum Feiern, dann zurück zur Karte – dort hüpft der Koch
- * zur nächsten Station. Ab Phase 2 kommt hier die Verkostung mit Sternen und XP.
- */
-export function Cooked({ station, again, planning, onDone }: { station: Station; again: boolean; planning: boolean; onDone: () => void }) {
-    const reduceMotion = useReducedMotion();
-    const exam = station.kind === "exam";
-    useEffect(() => {
-        if (reduceMotion) return;
-        const timer = window.setTimeout(celebrate, 420);
-        return () => window.clearTimeout(timer);
-    }, [reduceMotion]);
-    return <motion.div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto px-6 py-10" role="dialog" aria-modal="true" aria-label="Gekocht"
-        style={{ background: `radial-gradient(circle at 50% 35%, ${tint(exam ? "var(--r-gold)" : "var(--r-accent)", 30)}, var(--r-bg) 70%)` }}
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-        <div className="w-full max-w-sm text-center">
-            <div className="relative mx-auto grid h-48 w-48 place-items-center">
-                <motion.span initial={reduceMotion ? false : { scale: 0.3, rotate: -20, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 14, delay: 0.1 }}
-                    className="block h-44 w-44 overflow-hidden rounded-full border-4 border-r-accent shadow-[0_30px_60px_-20px_rgba(0,0,0,0.8)]">
-                    {station.image ? <img src={station.image} alt="" className="h-full w-full object-cover" />
-                        : <span className="grid h-full w-full place-items-center bg-[radial-gradient(circle_at_50%_42%,#ffffff_0%,#f3efe6_58%,#ddd5c4_100%)] text-7xl">{station.emoji}</span>}
-                </motion.span>
-                <motion.span initial={reduceMotion ? false : { scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 15, delay: 0.42 }}
-                    className="absolute right-3 bottom-3 grid h-14 w-14 place-items-center rounded-full border-4 border-r-bg bg-r-accent text-r-on-accent shadow-lg">
-                    <Check size={28} strokeWidth={3} aria-hidden="true" />
-                </motion.span>
-                {!reduceMotion && <span className="absolute inset-0 grid place-items-center"><Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={26} distance={170} /></span>}
-            </div>
-            <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5, duration: 0.5, ease }}>
-                <p className="mt-6 text-[11px] font-semibold tracking-[0.22em] text-r-accent uppercase">{exam ? "Prüfung geschafft" : again ? "Nochmal gekocht" : `Station ${station.number} geschafft`}</p>
-                <p className="mt-1 font-display text-[2.4rem] leading-tight font-semibold text-r-ink">Gekocht!</p>
-                <p className="mt-1 text-[15px] leading-6 text-r-muted">{station.title}</p>
-                {planning && <p className="mt-4 rounded-2xl border border-r-line bg-r-surface px-4 py-3 text-sm leading-6 text-r-ink">Das Tor öffnet sich: Die nächste Region kommt gerade aus dem Nebel.</p>}
-                <p className="mt-4 text-xs leading-5 text-r-muted">Bald bewertet hier die Jury dein Foto und vergibt Sterne und XP.</p>
-                <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={() => { tick(); onDone(); }}
-                    className="mt-7 min-h-14 w-full rounded-full bg-r-accent text-[15px] font-bold text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)]">Zurück zur Karte</motion.button>
-            </motion.div>
-        </div>
     </motion.div>;
 }

@@ -1,8 +1,14 @@
 import { eventApi as api } from "@/lib/events";
-import { KitchenProfile, StageDetail, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
+import { AttemptDetail, KitchenProfile, StageDetail, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
 
 export type WorldAnswer = { id: string; question: string; answer: string | string[]; profile: "equipment" | null; options: string[] };
-export type ProfileInput = Pick<KitchenProfile, "allergies" | "dislikes" | "equipment" | "missing_equipment">;
+export type ProfileInput = Pick<KitchenProfile, "allergies" | "dislikes" | "equipment" | "missing_equipment" | "chef">;
+/** Abgabe: Foto vom fertigen Gericht, bis zu zwei Zwischenfotos und die Selbsteinschätzung. */
+export type SubmissionInput = {
+    photo: string; step_photos: string[];
+    check: { taste: number; scales: { label: string; value: string }[]; minutes: number | null; issue: string };
+};
+export type SubmitResult = { attempt_id: string; first_time: boolean; planning: boolean };
 
 /** Alle Aufrufe der Reise ans Backend (siehe backend/app/reise.py). */
 export const reiseApi = {
@@ -16,6 +22,8 @@ export const reiseApi = {
     retryPlanning: (id: string) => api<WorldSummary>(`/reise/worlds/${id}/plan`, { method: "POST" }),
     stage: (id: string) => api<StageDetail>(`/reise/stages/${id}`),
     generate: (id: string) => api<{ phase: string }>(`/reise/stages/${id}/generate`, { method: "POST" }),
-    complete: (id: string) => api<{ first_time: boolean; planning: boolean }>(`/reise/stages/${id}/complete`, { method: "POST" }),
+    submit: (id: string, body: SubmissionInput) => api<SubmitResult>(`/reise/stages/${id}/submit`, { method: "POST", body }),
+    attempt: (id: string) => api<AttemptDetail>(`/reise/attempts/${id}`),
+    rejudge: (id: string) => api<AttemptDetail>(`/reise/attempts/${id}/judge`, { method: "POST" }),
     save: (id: string) => api<{ id: string; already_saved: boolean }>(`/reise/stages/${id}/save`, { method: "POST" }),
 };

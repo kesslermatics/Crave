@@ -1,29 +1,31 @@
 "use client";
-/* eslint-disable @next/next/no-img-element -- Welt-Icons und Avatar sind generierte Data-URLs */
+/* eslint-disable @next/next/no-img-element -- Welt-Icons sind generierte Data-URLs */
 
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { Check, ChefHat, ChevronDown, LoaderCircle, Plus, RotateCcw, ScrollText, Sparkles, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, Plus, RotateCcw, ScrollText, Sparkles, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
 
 import { dive, success, tick, warn } from "@/lib/haptics";
-import { KitchenProfile, Region, StageDetail, Station, World, WorldSummary, avatarProps, rankLabel, worldStars, xpProgress } from "@/lib/reise";
-import { reiseApi } from "@/lib/reise-api";
-import { MOCK_EXAM_RESULT, MOCK_TASTING, TastingResult } from "@/lib/reise-mock";
+import { Chef, KitchenProfile, Region, SkillInfo, StageDetail, Station, TastingResult, World, WorldSummary, rankLabel, worldStars, xpProgress } from "@/lib/reise";
+import { SubmissionInput, reiseApi } from "@/lib/reise-api";
+import { MOCK_EXAM_RESULT } from "@/lib/reise-mock";
 import { KitchenProfileForm, WorldCreator } from "@/components/reise-create";
 import { ExamIntro } from "@/components/reise-exam";
 import { Point, ReiseMap } from "@/components/reise-map";
-import { StationView } from "@/components/reise-station";
-import { Cooked, Tasting } from "@/components/reise-tasting";
-import { ChefAvatar, XpBar, cssVars, ease } from "@/components/reise-ui";
+import { StationContext, StationView } from "@/components/reise-station";
+import { Tasting, TastingLoader } from "@/components/reise-tasting";
+import { ChefPortrait, XpBar, cssVars, ease } from "@/components/reise-ui";
 import { Toast, useToast } from "@/components/toast";
 
 const WORLD_KEY = "crave_reise_world";
-const EXAM_NOTE = "Noch ohne Theorie, Zeitvorgabe und strenge Jury – das kommt mit Phase 3. Bis dahin kochst du das Prüfungsgericht wie eine Station.";
+const NO_EXAMS: number[] = [];
+const EXAM_NOTE = "Noch ohne Theorie, Zeitvorgabe und Bestehensgrenze – das kommt mit Phase 3. Bis dahin kochst du das Prüfungsgericht wie eine Station, und dein Ausbilder bewertet es.";
 
 type Layer =
     | { kind: "station"; stationId: string; origin: Point; radius: number }
     | { kind: "exam"; stationId: string; origin: Point; radius: number }
-    | { kind: "cooked"; station: Station; again: boolean; planning: boolean }
+    // Nach der Abgabe: Die Jury probiert, dann die Verkostungs-Show. first: Die Station war vorher die aktuelle.
+    | { kind: "tasting"; attemptId: string; stationId: string; first: boolean; photo: string; tone: string }
     | { kind: "create" }
     // Vorschau kommender Phasen (✨-Menü)
     | { kind: "preview-exam"; origin: Point; radius: number }
@@ -40,7 +42,7 @@ function summarize(world: World): WorldSummary {
     const done = regions.flatMap((item) => item.stations).filter((station) => station.kind === "station" && station.state === "done").length;
     return {
         id: world.id, name: world.name, emoji: world.emoji, icon: world.icon, icon_pending: world.icon_pending,
-        meal: world.meal, tagline: world.tagline, rules: world.rules, accent: world.accent,
+        meal: world.meal, recipe_type: world.recipe_type, tagline: world.tagline, rules: world.rules, accent: world.accent,
         started: world.started, planning: world.planning, plan_error: world.plan_error,
         region: region ? { number: region.number, name: region.name } : null, done,
     };
@@ -57,12 +59,12 @@ export function ReiseView() {
     const [layer, setLayer] = useState<Layer | null>(null);
     const [sheet, setSheet] = useState<"worlds" | "demo" | "profile" | null>(null);
     const [deleting, setDeleting] = useState<string | null>(null);
-    const [awaitAvatar, setAwaitAvatar] = useState(0);
     const { toast, show, hide } = useToast(4000);
     const pushed = useRef(false);
 
     const shownWorld = world && world.id === worldId ? world : null;
-    const progress = xpProgress(profile?.xp ?? 0);
+    const cleared = profile?.cleared ?? NO_EXAMS;
+    const progress = xpProgress(profile?.xp ?? 0, cleared);
     const stars = shownWorld ? worldStars(shownWorld) : null;
     const allStations = shownWorld ? shownWorld.regions.flatMap((region) => region.stations.map((station) => ({ station, region }))) : [];
     const currentStation = allStations.find(({ station }) => station.state === "current")?.station ?? null;
@@ -103,20 +105,6 @@ export function ReiseView() {
         const timer = window.setInterval(() => refreshWorld(worldId), 2500);
         return () => window.clearInterval(timer);
     }, [busy, worldId, refreshWorld]);
-
-    // Der eigene Koch wird nach der ersten Welt gemalt: kurz nachfragen, bis er da ist.
-    const waitingForAvatar = Boolean(profile && !profile.avatar && (profile.avatar_pending || awaitAvatar > 0));
-    useEffect(() => {
-        if (!waitingForAvatar) return;
-        const timer = window.setTimeout(async () => {
-            try {
-                const next = await reiseApi.profile();
-                setProfile(next);
-                setAwaitAvatar((count) => next.avatar ? 0 : Math.max(0, count - 1));
-            } catch { setAwaitAvatar(0); }
-        }, 3500);
-        return () => window.clearTimeout(timer);
-    }, [waitingForAvatar, profile, awaitAvatar]);
 
     // Statusleiste und Overscroll-Hintergrund im dunklen Reise-Look (PWA).
     useEffect(() => {
@@ -173,17 +161,22 @@ export function ReiseView() {
         openLayer({ kind, stationId: station.id, origin, radius: coverRadius(origin) });
     }
 
-    async function cook(stage: StageDetail) {
-        try {
-            const result = await reiseApi.complete(stage.id);
-            success();
-            setLayer({ kind: "cooked", station: stage, again: !result.first_time, planning: result.planning });
-            if (result.first_time) setArrivedFrom(stage.id);
-            if (worldId) refreshWorld(worldId);
-        } catch (error) {
-            warn();
-            show(message(error));
-        }
+    /** Abgabe hochladen, dann übernimmt die Verkostung. Die Karte lädt erst danach neu, damit der Koch sichtbar weiterhüpft. */
+    async function submit(stage: StageDetail, input: SubmissionInput) {
+        const result = await reiseApi.submit(stage.id, input);
+        success();
+        const region = allStations.find((item) => item.station.id === stage.id)?.region;
+        setLayer({ kind: "tasting", attemptId: result.attempt_id, stationId: stage.id, first: result.first_time, photo: input.photo, tone: region?.tone ?? "var(--r-accent)" });
+    }
+
+    /** Die Jury ist fertig: XP und Fähigkeiten stehen im Profil. */
+    const judged = useCallback(() => { reiseApi.profile().then(setProfile).catch(() => {}); }, []);
+
+    function tastingDone(stationId: string, first: boolean) {
+        closeLayer();
+        if (first) setArrivedFrom(stationId);
+        if (worldId) refreshWorld(worldId);
+        reiseApi.profile().then(setProfile).catch(() => {});
     }
 
     async function save(stage: StageDetail) {
@@ -235,7 +228,6 @@ export function ReiseView() {
         setWorld(null);
         setArrivedFrom(null);
         setWorldId(summary.id);
-        if (profile && !profile.avatar) setAwaitAvatar(30);
         closeLayer();
     }
 
@@ -246,6 +238,8 @@ export function ReiseView() {
     }
 
     const open = layer && (layer.kind === "station" || layer.kind === "exam") ? allStations.find((item) => item.station.id === layer.stationId) ?? null : null;
+    const chef = profile?.chef ?? "m";
+    const stationContext: StationContext = { recipeType: shownWorld?.recipe_type ?? "meal", cleared, chef, onSubmit: submit, onJudged: judged };
     const accent = shownWorld?.accent ?? worlds?.find((item) => item.id === worldId)?.accent ?? "#f0b429";
 
     return <MotionConfig reducedMotion="user">
@@ -268,7 +262,7 @@ export function ReiseView() {
                             <Sparkles size={16} aria-hidden="true" />
                         </button>
                     </div>
-                    <button type="button" onClick={() => { if (profile) { tick(); setSheet("profile"); } }} className="mt-2 flex w-full items-center gap-3 rounded-2xl text-left transition active:scale-[0.99]" aria-label="Dein Koch und dein Küchenprofil">
+                    <button type="button" onClick={() => { if (profile) { tick(); setSheet("profile"); } }} className="mt-2 flex w-full items-center gap-3 rounded-2xl text-left transition active:scale-[0.99]" aria-label="Deine Figur und dein Küchenprofil">
                         <Avatar profile={profile} size={40} />
                         <div className="min-w-0 flex-1">
                             <div className="flex items-baseline justify-between gap-2">
@@ -292,7 +286,7 @@ export function ReiseView() {
                 : worlds === null || profile === null
                     ? <Centered><LoaderCircle size={28} className="animate-spin text-r-accent" aria-label="Lädt" /></Centered>
                     : worlds.length === 0
-                        ? <Welcome onCreate={openCreator} />
+                        ? <Welcome chef={chef} onCreate={openCreator} />
                         : !shownWorld
                             ? <Centered><LoaderCircle size={28} className="animate-spin text-r-accent" aria-label="Lädt" /></Centered>
                             : <>
@@ -305,23 +299,24 @@ export function ReiseView() {
                                 </div>
                                 <div className="mx-auto max-w-2xl pb-[calc(5rem+env(safe-area-inset-bottom))]">
                                     <motion.div key={shownWorld.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, ease }}>
-                                        <ReiseMap world={shownWorld} rank={progress.rank} avatarImage={profile.avatar} arrivedFrom={arrivedFrom} shaking={shaking} onOpen={onOpen} onRetryPlan={retryPlan} />
+                                        <ReiseMap world={shownWorld} rankIndex={progress.index} chef={chef} arrivedFrom={arrivedFrom} shaking={shaking} onOpen={onOpen} onRetryPlan={retryPlan} />
                                     </motion.div>
                                 </div>
                             </>}
 
             <AnimatePresence>
                 {layer?.kind === "station" && open && <StationView key={`station-${layer.stationId}`} station={open.station} region={open.region} origin={layer.origin} radius={layer.radius}
-                    onClose={() => { closeLayer(); if (worldId) refreshWorld(worldId); }} onCook={cook} onSave={save} />}
+                    context={stationContext} onClose={() => { closeLayer(); if (worldId) refreshWorld(worldId); }} onSave={save} />}
                 {layer?.kind === "exam" && open && <ExamIntro key="exam" origin={layer.origin} radius={layer.radius} regionNumber={open.region.number} regionName={open.region.name} quote={open.region.exam_quote} note={EXAM_NOTE}
                     onClose={closeLayer} onStart={() => setLayer({ kind: "station", stationId: layer.stationId, origin: screenCenter(), radius: coverRadius(screenCenter()) })} />}
-                {layer?.kind === "cooked" && <Cooked key="cooked" station={layer.station} again={layer.again} planning={layer.planning} onDone={closeLayer} />}
+                {layer?.kind === "tasting" && <TastingLoader key={`tasting-${layer.attemptId}`} attemptId={layer.attemptId} photo={layer.photo} tone={layer.tone} cleared={cleared} chef={chef}
+                    onJudged={judged} onDone={() => tastingDone(layer.stationId, layer.first)} />}
                 {layer?.kind === "create" && profile && <WorldCreator key="create" profile={profile} onProfileSaved={setProfile} onClose={closeLayer} onCreated={created} />}
                 {layer?.kind === "preview-exam" && <ExamIntro key="preview-exam" origin={layer.origin} radius={layer.radius} regionNumber={2} regionName="Die Röststraße"
                     quote="Zeig mir, dass du Hitze lesen kannst – ohne dass ich dir sage, wann." note="Vorschau auf Phase 3. Gedrückt halten springt zum Ergebnis."
                     onClose={closeLayer} onStart={() => setLayer({ kind: "preview-tasting", exam: true, result: MOCK_EXAM_RESULT(true) })} />}
                 {layer?.kind === "preview-tasting" && <Tasting key={`tasting-${layer.exam}-${layer.result.xp}`} result={layer.result} kind={layer.exam ? "exam" : "station"} tone={layer.exam ? "var(--r-exam)" : "var(--r-accent)"}
-                    xpBefore={profile?.xp ?? 0} onDone={closeLayer} />}
+                    xpBefore={profile?.xp ?? 0} cleared={cleared} chef={chef} onDone={closeLayer} />}
             </AnimatePresence>
 
             <AnimatePresence>
@@ -357,7 +352,7 @@ export function ReiseView() {
                         <Plus size={16} aria-hidden="true" />Neue Welt erschaffen
                     </button>
                 </Sheet>}
-                {sheet === "profile" && profile && <Sheet key="profile" title="Dein Koch" onClose={() => setSheet(null)}>
+                {sheet === "profile" && profile && <Sheet key="profile" title={chef === "f" ? "Deine Köchin" : "Dein Koch"} onClose={() => setSheet(null)}>
                     <div className="flex items-center gap-4">
                         <Avatar profile={profile} size={72} />
                         <div>
@@ -366,6 +361,10 @@ export function ReiseView() {
                             <p className="mt-1 text-xs text-r-muted">{profile.xp.toLocaleString("de-DE")} XP{progress.next ? ` · nächster Rang: ${rankLabel(progress.next)}` : ""}</p>
                         </div>
                     </div>
+                    {progress.blocked && progress.next && <p className="mt-4 rounded-2xl border border-r-gold/40 bg-r-gold/10 px-4 py-3 text-sm leading-6 text-r-ink">
+                        Die XP für {rankLabel(progress.next)} hast du. Es fehlt nur noch die {progress.next.exam} – sie kommt mit Phase 3.
+                    </p>}
+                    <Skills skills={profile.skills} />
                     <h3 className="mt-7 font-display text-xl font-semibold">Küchenprofil</h3>
                     <p className="text-xs leading-5 text-r-muted">Gilt für alle Welten. Die KI hält sich bei jedem Gericht daran.</p>
                     <KitchenProfileForm initial={profile} submitLabel="Speichern" onSubmit={async (input) => {
@@ -376,9 +375,8 @@ export function ReiseView() {
                     }} />
                 </Sheet>}
                 {sheet === "demo" && <Sheet key="demo" title="Vorschau" onClose={() => setSheet(null)}>
-                    <p className="text-sm leading-6 text-r-muted">So sieht es aus, wenn die Jury (Phase 2) und die Prüfungen (Phase 3) dazukommen.</p>
+                    <p className="text-sm leading-6 text-r-muted">So sieht es aus, wenn die Prüfungen (Phase 3) dazukommen.</p>
                     <div className="mt-4 grid gap-2">
-                        <DemoButton icon={<ChefHat size={16} aria-hidden="true" />} label="Verkostung einer Station" onClick={() => preview({ kind: "preview-tasting", exam: false, result: MOCK_TASTING })} />
                         <DemoButton icon={<ScrollText size={16} aria-hidden="true" />} label="Prüfungs-Intro" onClick={() => preview({ kind: "preview-exam", origin: screenCenter(), radius: coverRadius(screenCenter()) })} />
                         <DemoButton icon={<Check size={16} aria-hidden="true" />} label="Prüfung bestanden" onClick={() => preview({ kind: "preview-tasting", exam: true, result: MOCK_EXAM_RESULT(true) })} />
                         <DemoButton icon={<X size={16} aria-hidden="true" />} label="Prüfung nicht bestanden" onClick={() => preview({ kind: "preview-tasting", exam: true, result: MOCK_EXAM_RESULT(false) })} />
@@ -397,13 +395,36 @@ function WorldIcon({ world, size, text }: { world: WorldSummary | null; size: st
     return <span className={`grid ${size} shrink-0 place-items-center rounded-xl bg-r-accent/20 ${text} ${world?.icon_pending ? "animate-shimmer" : ""}`}>{world?.emoji ?? "🗺️"}</span>;
 }
 
-/** Der eigene, generierte Koch – bis er gemalt ist, der gezeichnete mit der Mütze des Rangs. */
+/** Der Koch im Porträt des erreichten Rangs. */
 function Avatar({ profile, size }: { profile: KitchenProfile | null; size: number }) {
-    const rank = xpProgress(profile?.xp ?? 0).rank;
-    if (profile?.avatar) return <img src={profile.avatar} alt="" style={{ width: size, height: size }} className="shrink-0 rounded-full border-2 border-r-accent/60 object-cover" />;
-    return <span style={{ width: size, height: size }} className={`grid shrink-0 place-items-end overflow-hidden rounded-full bg-r-accent/15 pt-1 ${profile?.avatar_pending ? "animate-shimmer" : ""}`}>
-        <ChefAvatar {...avatarProps(rank)} size={size * 0.75} />
-    </span>;
+    return <ChefPortrait rank={xpProgress(profile?.xp ?? 0, profile?.cleared).index} chef={profile?.chef} size={size} className="border-2 border-r-accent/60" />;
+}
+
+/** Fähigkeiten mit Stufe (steigt nur) und Form (Schnitt der letzten drei Bewertungen). Schwache Form plant die KI erneut ein. */
+function Skills({ skills }: { skills: SkillInfo[] }) {
+    return <section className="mt-7">
+        <h3 className="font-display text-xl font-semibold">Fähigkeiten</h3>
+        {skills.length === 0
+            ? <p className="mt-1 text-xs leading-5 text-r-muted">Noch keine. Jede Verkostung bewertet die Fähigkeiten der Station – so wachsen die Stufen.</p>
+            : <>
+                <p className="text-xs leading-5 text-r-muted">Stufe 1–10 steigt mit jeder Station. Die Form ist dein Schnitt der letzten drei Bewertungen.</p>
+                <ul className="mt-3 space-y-2">
+                    {skills.map((skill) => {
+                        const ratio = skill.next ? (skill.xp - skill.floor) / (skill.next - skill.floor) : 1;
+                        return <li key={skill.key} className="rounded-2xl border border-r-line bg-r-surface px-4 py-3">
+                            <div className="flex items-baseline justify-between gap-3">
+                                <span className="text-sm font-semibold text-r-ink">{skill.name}</span>
+                                <span className="shrink-0 text-xs font-bold text-r-accent">Stufe {skill.level}</span>
+                            </div>
+                            <XpBar ratio={Math.min(1, Math.max(0, ratio))} className="mt-2 h-1.5" />
+                            <p className={`mt-1.5 text-[11px] ${skill.weak ? "text-r-exam" : "text-r-muted"}`}>
+                                Form {skill.form?.toLocaleString("de-DE") ?? "–"}/10{skill.weak ? " · kommt in der nächsten Region nochmal dran" : ""}
+                            </p>
+                        </li>;
+                    })}
+                </ul>
+            </>}
+    </section>;
 }
 
 function Centered({ children }: { children: ReactNode }) {
@@ -411,10 +432,10 @@ function Centered({ children }: { children: ReactNode }) {
 }
 
 /** Noch keine Welt: Einladung zur ersten. */
-function Welcome({ onCreate }: { onCreate: () => void }) {
+function Welcome({ chef, onCreate }: { chef: Chef; onCreate: () => void }) {
     return <Centered>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease }} className="flex flex-col items-center">
-            <motion.span animate={{ y: [0, -6, 0] }} transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}><ChefAvatar hat={0} size={84} /></motion.span>
+            <motion.span animate={{ y: [0, -6, 0] }} transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}><ChefPortrait rank={0} chef={chef} size={112} className="border-4 border-r-accent/70 shadow-[0_18px_40px_-14px_var(--r-accent)]" /></motion.span>
             <h1 className="mt-6 font-display text-[2.4rem] leading-[1.05] font-semibold text-r-ink">Deine Reise beginnt</h1>
             <p className="mt-3 text-[15px] leading-7 text-r-muted">Wähle ein Thema, und die KI baut dir eine Welt: Station für Station lernst du kochen – vom ersten Handgriff bis zu drei Sternen.</p>
             <button type="button" onClick={onCreate} className="mt-8 flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-r-accent px-8 text-[15px] font-bold text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)] transition active:scale-[0.98]">

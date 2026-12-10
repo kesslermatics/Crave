@@ -5,9 +5,9 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Check, ChevronLeft, Info, LoaderCircle, Plus, Sparkles, TriangleAlert, UtensilsCrossed, Wand2, X } from "lucide-react";
 
 import { success, tick, warn } from "@/lib/haptics";
-import { KitchenProfile, WORLD_ACCENTS, WorldCheck, WorldSummary } from "@/lib/reise";
+import { Chef, KitchenProfile, WORLD_ACCENTS, WorldCheck, WorldSummary } from "@/lib/reise";
 import { ProfileInput, WorldAnswer, reiseApi } from "@/lib/reise-api";
-import { cssVars, ease } from "@/components/reise-ui";
+import { ChefPortrait, cssVars, ease } from "@/components/reise-ui";
 
 const ALLERGY_SUGGESTIONS = ["Erdnüsse", "Nüsse", "Gluten", "Laktose", "Eier", "Fisch", "Schalentiere", "Soja", "Sesam", "Sellerie", "Senf"];
 const DISLIKE_SUGGESTIONS = ["Koriander", "Pilze", "Oliven", "Rosinen", "Fenchel", "Innereien", "Kapern", "Rote Bete"];
@@ -15,8 +15,29 @@ const DISLIKE_SUGGESTIONS = ["Koriander", "Pilze", "Oliven", "Rosinen", "Fenchel
 const EQUIPMENT = ["Küchenthermometer", "Gusseisenpfanne", "Wok", "Bräter", "Airfryer", "Stabmixer", "Standmixer", "Küchenmaschine", "Springform", "Kastenform", "Siebträger", "Milchaufschäumer", "Mörser", "Reiskocher", "Mikrowelle"];
 const EXAMPLES = ["Mittagessen im Cut: wenig Kalorien, viel Protein", "Kaffee wie im Lieblingscafé", "Brot backen von Grund auf", "Schnelles asiatisches Abendessen", "Kuchen für Anfänger"];
 
+const CHEFS: { id: Chef; label: string }[] = [{ id: "m", label: "Koch" }, { id: "f", label: "Köchin" }];
+
 const includes = (list: string[], value: string) => list.some((item) => item.toLowerCase() === value.toLowerCase());
 const toggle = (list: string[], value: string) => includes(list, value) ? list.filter((item) => item.toLowerCase() !== value.toLowerCase()) : [...list, value];
+
+/** Koch oder Köchin: begleitet die Person über die Karte und bekommt mit jedem Rang ein neues Outfit. */
+function ChefChoice({ value, onChange }: { value: Chef; onChange: (chef: Chef) => void }) {
+    return <section className="mt-7">
+        <h3 id="chef-choice" className="text-sm font-semibold text-r-ink">Deine Figur</h3>
+        <p className="mt-0.5 text-xs leading-5 text-r-muted">Sie läuft mit dir über die Karte und bekommt mit jedem Rang ein neues Outfit.</p>
+        <div role="radiogroup" aria-labelledby="chef-choice" className="mt-3 grid grid-cols-2 gap-3">
+            {CHEFS.map(({ id, label }) => {
+                const on = value === id;
+                return <button key={id} type="button" role="radio" aria-checked={on} onClick={() => { if (!on) { tick(); onChange(id); } }}
+                    className={`relative flex flex-col items-center gap-2 rounded-[1.5rem] border px-3 pt-4 pb-3 transition active:scale-[0.97] ${on ? "border-r-accent bg-r-accent/12" : "border-r-line bg-r-surface"}`}>
+                    <ChefPortrait rank={0} chef={id} size={80} className={`border-2 ${on ? "border-r-accent" : "border-transparent opacity-75"}`} />
+                    <span className={`text-sm font-semibold ${on ? "text-r-ink" : "text-r-muted"}`}>{label}</span>
+                    {on && <span className="absolute top-3 right-3 grid h-6 w-6 place-items-center rounded-full bg-r-accent text-r-on-accent"><Check size={14} strokeWidth={3} aria-hidden="true" /></span>}
+                </button>;
+            })}
+        </div>
+    </section>;
+}
 
 /** Chips zum Antippen plus ein Feld für eigene Einträge. */
 function ChipField({ label, hint, suggestions, values, onChange, placeholder }: {
@@ -55,6 +76,7 @@ export function KitchenProfileForm({ initial, submitLabel, onSubmit }: { initial
     const [allergies, setAllergies] = useState(initial.allergies);
     const [dislikes, setDislikes] = useState(initial.dislikes);
     const [equipment, setEquipment] = useState(initial.equipment);
+    const [chef, setChef] = useState<Chef>(initial.chef ?? "m");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -64,7 +86,7 @@ export function KitchenProfileForm({ initial, submitLabel, onSubmit }: { initial
         // Angezeigte, aber nicht angetippte Geräte gelten als „nicht vorhanden“; Antworten aus Welten bleiben erhalten.
         const missing = [...EQUIPMENT, ...initial.missing_equipment].filter((item) => !includes(equipment, item));
         try {
-            await onSubmit({ allergies, dislikes, equipment, missing_equipment: missing });
+            await onSubmit({ allergies, dislikes, equipment, missing_equipment: missing, chef });
         } catch (caught) {
             setError(caught instanceof Error ? caught.message : "Das hat nicht geklappt.");
         } finally {
@@ -73,6 +95,7 @@ export function KitchenProfileForm({ initial, submitLabel, onSubmit }: { initial
     }
 
     return <div>
+        <ChefChoice value={chef} onChange={setChef} />
         <ChipField label="Allergien & Unverträglichkeiten" hint="Strikt verboten – auch als Spur." suggestions={ALLERGY_SUGGESTIONS} values={allergies} onChange={setAllergies} placeholder="Weitere eintragen" />
         <ChipField label="Mag ich nicht" hint="Die KI lässt es weg, wo es geht." suggestions={DISLIKE_SUGGESTIONS} values={dislikes} onChange={setDislikes} placeholder="Zutat eintragen" />
         <ChipField label="Meine Geräte" hint="Herd, Ofen, Pfanne, Topf und Messer setzt die Reise voraus. Tippe an, was du zusätzlich hast." suggestions={EQUIPMENT} values={equipment} onChange={setEquipment} placeholder="Weiteres Gerät" />
@@ -163,8 +186,8 @@ export function WorldCreator({ profile, onProfileSaved, onClose, onCreated }: {
 
                 <AnimatePresence mode="wait">
                     {step === "kitchen" && <Panel key="kitchen">
-                        <h1 className="mt-6 font-display text-[2.4rem] leading-[1.05] font-semibold text-r-ink">Erst deine Küche</h1>
-                        <p className="mt-3 text-[15px] leading-7 text-r-muted">Einmal ausfüllen, dann gilt es für jede Welt. Du kannst es jederzeit über deinen Koch oben ändern.</p>
+                        <h1 className="mt-6 font-display text-[2.4rem] leading-[1.05] font-semibold text-r-ink">Erst du und deine Küche</h1>
+                        <p className="mt-3 text-[15px] leading-7 text-r-muted">Einmal ausfüllen, dann gilt es für jede Welt. Du kannst es jederzeit über deine Figur oben ändern.</p>
                         <KitchenProfileForm initial={profile} submitLabel="Weiter" onSubmit={saveKitchen} />
                     </Panel>}
 

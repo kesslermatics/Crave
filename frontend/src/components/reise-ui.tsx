@@ -1,11 +1,12 @@
 "use client";
-/* eslint-disable @next/next/no-img-element -- Bilder sind generierte Data-URLs */
+/* eslint-disable @next/next/no-img-element -- generierte Data-URLs und die kleinen, festen Koch-Porträts */
 
 import { CSSProperties, KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import { Star } from "lucide-react";
 
 import { tick } from "@/lib/haptics";
+import { Chef, avatarSrc } from "@/lib/reise";
 
 export const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -22,45 +23,10 @@ export function Stars({ count, size = 14, gap = "gap-0.5", className = "" }: { c
     </span>;
 }
 
-/**
- * Der Koch auf der Karte. Die Mütze wächst mit dem Rang: 0 Kappe (Küchenhilfe), 1 kleine Kochmütze (Lehrling),
- * 2 mittlere, 3 hohe Mütze, 4 hohe Mütze mit Sternen.
- */
-export function ChefAvatar({ hat, stars = 0, stripes = 0, size = 56 }: { hat: number; stars?: number; stripes?: number; size?: number }) {
-    const height = [0, 12, 18, 25, 25][Math.min(4, Math.max(0, hat))];
-    const bandTop = 30;
-    const top = bandTop - height;
-    return <svg viewBox="0 0 64 84" width={size} height={(size * 84) / 64} aria-hidden="true" className="overflow-visible">
-        <ellipse cx="32" cy="81" rx="15" ry="3" fill="black" opacity="0.22" />
-        <path d="M13 80 C13 66 21 59 32 59 C43 59 51 66 51 80 Z" fill="#fffdf7" stroke="#e4dccb" strokeWidth="1" />
-        <path d="M26 59.5 L32 66 L38 59.5 Z" fill="var(--r-accent)" />
-        {[0, 1, 2].map((row) => <g key={row}><circle cx="28.5" cy={69 + row * 4} r="1.3" fill="#c6b99f" /><circle cx="35.5" cy={69 + row * 4} r="1.3" fill="#c6b99f" /></g>)}
-        <circle cx="32" cy="46" r="13" fill="#f2cfae" />
-        <circle cx="27.5" cy="46" r="1.6" fill="#3b2a1a" />
-        <circle cx="36.5" cy="46" r="1.6" fill="#3b2a1a" />
-        <circle cx="24.5" cy="50.5" r="2.2" fill="#ef9f86" opacity="0.55" />
-        <circle cx="39.5" cy="50.5" r="2.2" fill="#ef9f86" opacity="0.55" />
-        <path d="M28.5 51 Q32 54.5 35.5 51" stroke="#3b2a1a" strokeWidth="1.5" fill="none" strokeLinecap="round" />
-        {hat === 0
-            ? <g>
-                <path d="M19.5 40 C19.5 30 26 27.5 32 27.5 C38 27.5 44.5 30 44.5 40 Z" fill="var(--r-accent)" />
-                <path d="M30 39.5 C36 38.5 44 39 50 41 C44 42.5 36 42.5 30 41.5 Z" fill="var(--r-accent)" opacity="0.85" />
-            </g>
-            : <g>
-                <rect x="22" y={top + 7} width="20" height={height - 2} fill="#fffdf7" />
-                <circle cx="23.5" cy={top + 8} r="7" fill="#fffdf7" />
-                <circle cx="32" cy={top + 5} r="8.5" fill="#fffdf7" />
-                <circle cx="40.5" cy={top + 8} r="7" fill="#fffdf7" />
-                {height > 14 && [27, 32, 37].map((x) => <line key={x} x1={x} y1={top + 9} x2={x} y2={bandTop} stroke="#e4dccb" strokeWidth="1" />)}
-                <rect x="21" y={bandTop} width="22" height="8" rx="2" fill="#fffdf7" stroke="#e4dccb" strokeWidth="1" />
-                {Array.from({ length: stripes }, (_, index) => <rect key={index} x={32 - (stripes * 4 - 1.5) / 2 + index * 4} y={bandTop + 1.5} width="2.5" height="5" rx="1" fill="var(--r-accent)" />)}
-                {Array.from({ length: stars }, (_, index) => {
-                    const cx = 32 + (index - (stars - 1) / 2) * 6;
-                    return <path key={index} transform={`translate(${cx} ${bandTop + 4}) scale(0.16)`} fill="#f6c544"
-                        d="M0 -14 L4 -4 L14 -4 L6 2 L9 12 L0 6 L-9 12 L-6 2 L-14 -4 L-4 -4 Z" />;
-                })}
-            </g>}
-    </svg>;
+/** Der Koch: ein festes Porträt pro Rang, immer dieselbe Figur, nur das Outfit wächst mit. */
+export function ChefPortrait({ rank, chef, size = 56, className = "" }: { rank: number; chef?: Chef; size?: number; className?: string }) {
+    return <img src={avatarSrc(rank, chef)} alt="" width={size} height={size} draggable={false} style={{ width: size, height: size }}
+        className={`shrink-0 rounded-full bg-r-raised object-cover ${className}`} />;
 }
 
 /** Zahl, die hochzählt (Score, XP). */

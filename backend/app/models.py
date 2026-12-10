@@ -282,18 +282,13 @@ class LearnProfile(Base):
     dislikes: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     equipment: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     missing_equipment: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
-    avatar_pending: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # The chef figure the person picked: "m" or "f" (fixed pictures per rank in frontend/public/reise/avatars/<chef>/).
+    chef: Mapped[str] = mapped_column(String(1), nullable=False, default="m", server_default="m")
+    # Per skill key: {"xp": int, "ratings": [the last three jury ratings 0–10]} → level (only rises) and form (can fall).
+    skills: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Rank indices whose big exam was passed (Gesellen-, Meisterprüfung, Inspektor); those titles need it on top of the XP.
+    cleared_ranks: Mapped[list[int]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
-
-
-class LearnAvatar(Base):
-    """The person's generated chef, one picture per rank (generated once when the rank is reached)."""
-
-    __tablename__ = "learn_avatars"
-
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
-    rank_index: Mapped[int] = mapped_column(Integer, primary_key=True)
-    image_data: Mapped[str] = mapped_column(Text, nullable=False)
 
 
 class LearnWorld(Base):
@@ -378,15 +373,25 @@ class LearnStage(Base):
 
 
 class LearnAttempt(Base):
-    """One time the person cooked a station. Score and verdict come with the jury (Phase 2)."""
+    """One time the person cooked a station: photos and self-check go in, the jury's verdict, score and XP come back."""
 
     __tablename__ = "learn_attempts"
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     stage_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("learn_stages.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    # judging -> judged, or failed (the jury runs in the background)
+    phase: Mapped[str] = mapped_column(String(10), nullable=False, default="judging", server_default="judged")
     score: Mapped[int | None] = mapped_column(Integer)
+    # XP this attempt added: only the improvement over the station's best attempt so far.
+    xp: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     verdict: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+    # Self-assessment: taste 1–10, the scales (Würzung, Garpunkt …) as label/value, minutes, what went wrong.
+    self_check: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     note: Mapped[str] = mapped_column(Text, nullable=False, default="")
     image_data: Mapped[str | None] = mapped_column(Text)
+    thumbnail_data: Mapped[str | None] = mapped_column(Text)
+    # Up to two step photos (each +10 % XP).
+    extra_images: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

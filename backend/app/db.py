@@ -77,6 +77,18 @@ async def initialize_database() -> None:
             " SELECT event_id, string_agg(user_id, ',' ORDER BY user_id) AS key FROM event_participants GROUP BY event_id"
             ") t WHERE e.id = t.event_id AND e.team_key IS NULL"
         ))
+        # Reise phase 2: jury, XP and skills (the learn_* tables came with phase 1).
+        for column in ("skills JSONB NOT NULL DEFAULT '{}'::jsonb", "cleared_ranks JSONB NOT NULL DEFAULT '[]'::jsonb", "chef VARCHAR(1) NOT NULL DEFAULT 'm'"):
+            await connection.execute(text(f"ALTER TABLE learn_profiles ADD COLUMN IF NOT EXISTS {column}"))
+        for column in (
+            "phase VARCHAR(10) NOT NULL DEFAULT 'judged'",
+            "xp INTEGER NOT NULL DEFAULT 0",
+            "self_check JSONB",
+            "extra_images JSONB NOT NULL DEFAULT '[]'::jsonb",
+            "thumbnail_data TEXT",
+            "error TEXT",
+        ):
+            await connection.execute(text(f"ALTER TABLE learn_attempts ADD COLUMN IF NOT EXISTS {column}"))
 
     await extend_recipe_type_enum()
     await backfill_thumbnails()

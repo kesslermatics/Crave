@@ -1,6 +1,6 @@
 # Reise – Kochen lernen als Spiel
 
-Stand: 10.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1 ist gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`), aber bisher nur mit einer Fake-KI getestet.
+Stand: 10.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1 und 2 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`), aber bisher nur mit einer Fake-KI getestet.
 
 ## Idee
 
@@ -53,6 +53,7 @@ Die Gerichte-Spalte rechnet mit einem Schnitt von 75 Punkten und +10 % für Foto
 
 Gilt für alle Welten und wird nie doppelt gefragt:
 
+- **Figur:** Koch oder Köchin. Wird beim ersten Erschaffen einer Welt gewählt und lässt sich im Profil ändern.
 - **Allergien und Unverträglichkeiten:** harte Ausschlüsse, auch als Spur.
 - **Abneigungen:** Zutaten, die du nicht magst.
 - **Geräte:** Pfanne, Bräter, Ofen, Siebträger … Beantwortet man in einer Welt eine Geräte-Frage, landet die Antwort hier.
@@ -60,13 +61,15 @@ Gilt für alle Welten und wird nie doppelt gefragt:
 ## Bilder und Deko
 
 - **Welt-Icons** generiert die KI beim Erschaffen, im einheitlichen Stil statt generischer Emojis.
-- **Koch-Avatar:** Beim Start wird einmal ein eigener Koch generiert. Bei jedem neuen Rang entsteht einmalig eine neue Version, mit dem Start-Bild als Vorlage, damit es dieselbe Figur bleibt (größere Mütze, Streifen, Sterne). Jede Version wird gespeichert.
+- **Koch-Avatar:** zwei feste Serien mit je einem Bild pro Rang, Koch und Köchin (`frontend/public/reise/avatars/m|f/rank-0…12.webp`), einmal erzeugt mit `backend/scripts/reise_avatars.py`. Die Figur ist bewusst kein Porträt, sondern ein einfaches, allgemeines Koch-Icon wie eine Spielfigur (Punktaugen, im Ton-Look der Welt-Icons). Pro Figur entsteht zuerst die Küchenhilfe; sie liegt ungeschnitten in `backend/scripts/reise_avatar_templates/` und ist die Vorlage für jeden weiteren Rang, damit es dieselbe Figur bleibt: Streifen für die Lehrjahre, wachsende Mütze, Halstuch, Medaille, goldene Sterne. Die Köchin wurde mit dem Koch als Stil-Vorlage gezeichnet. Zur Laufzeit wird kein Avatar generiert. Neue Fassungen einzelner Ränge: `python backend/scripts/reise_avatars.py --chef f --ranks 3 7`.
 - **Gerichte** zeigen ihr generiertes Bild als Teller auf der Karte.
 - **Schwebende Zutaten:** Jede Station hat 1–2 Schlüsselzutaten als Emoji, die versetzt neben ihr schweben (Ingwer-Gericht → 🫚). Die Hintergrund-Deko einer Region ist kleiner und leicht unscharf, damit die Zutaten davor stehen.
 
 ## Jury
 
-Selbsteinschätzung: Geschmack 1–10, Würzung (fad ↔ versalzen), Garpunkt (roh ↔ übergart), Zeit und optional „Was lief schief?“.
+Abgabe: ein Foto vom fertigen Gericht, bis zu zwei Zwischenfotos und die Selbsteinschätzung: Geschmack 1–10, zwei Skalen mit 5 Stufen, Zeit und optional „Was lief schief?“. Die Skalen hängen vom Format ab (`checkScales` in `lib/reise.ts`): Essen Würzung (fad ↔ versalzen) und Garpunkt (roh ↔ übergart), Backen Süße & Aroma und Backgrad, Getränke Balance und Textur.
+
+Die Jury (ein Vision-Aufruf pro Abgabe) läuft im Hintergrund, die App fragt den Stand ab. Jede Abgabe schaltet die nächste Station sofort frei, egal wie sie bewertet wird. Fällt die Jury aus, bleibt der Versuch mit den Fotos gespeichert und kann neu bewertet werden.
 
 | Kriterium | Gewicht |
 |---|---|
@@ -82,7 +85,7 @@ Der Score (0–100) ergibt die Sterne: ab 50 ★, ab 70 ★★, ab 88 ★★★.
 
 Ein fester Katalog mit 16 Fähigkeiten (`SKILLS` in `lib/reise.ts`). Jede Station trainiert ein bis zwei davon, und die Jury bewertet jede trainierte Fähigkeit mit 0–10. Pro Fähigkeit gibt es zwei Werte:
 
-- **Stufe (1–10):** kommt aus den Fähigkeits-XP (Stations-XP × Bewertung/10). Sie steigt nur, das hält die Motivation.
+- **Stufe (1–10):** kommt aus den Fähigkeits-XP (Stations-XP × Bewertung/10). Stufe 1 gibt es beim ersten Training, Stufe 2–10 ab 100, 250, 500, 850, 1.300, 1.900, 2.700, 3.700 und 5.000 Fähigkeits-XP (`SKILL_LEVEL_XP` in `backend/app/reise.py`). Sie steigt nur, das hält die Motivation.
 - **Form:** der Schnitt der letzten 3 Bewertungen, kann also fallen. Liegt sie unter 6, plant die KI in der nächsten Region eine Wiederholung ein.
 
 Fähigkeiten zählen über alle Welten hinweg. Eine neue Welt fängt deshalb nicht bei den Grundlagen an, die man schon kann.
@@ -110,8 +113,8 @@ Wer durchfällt, kocht zuerst eine Nachhilfe-Station für das schwächste Kriter
 ## Phasen
 
 0. **Look & Feel** ✅: Karte, Eintauchen, Lektion, Verkostungs-Show (scrollt mit), Prüfungs-Intro, Stempel, Rang-Aufstieg, Haptik und schwebende Zutaten als Mockup mit Testdaten (`lib/reise-mock.ts`).
-1. **Fundament & Generierung** (gebaut, mit echter KI noch ungetestet): Tabellen (`learn_worlds`, `learn_regions`, `learn_stages`, `learn_attempts`, `learn_profiles`), Küchenprofil, Welt erschaffen (Eingabe → KI-Prüfung → Rückfragen → Steckbrief mit Welt-Icon), Start-Avatar, Regionsplanung, Station generieren (erst Koch, dann Ausbilder und Bild parallel, im Hintergrund mit Fortschritt), Prüfung der Weltregeln, Schutz vor Wiederholungen, Karte und Lektion an echte Daten anschließen, Rezept speichern. „Fertig gekocht“ legt bis Phase 2 einen Versuch ohne Punkte an, und die Prüfung wird bis Phase 3 wie eine Station gekocht. `WORLD_ACCENTS` steht auch in `backend/app/reise.py` und muss mit `lib/reise.ts` gleich bleiben.
-2. **Verkostung, Sterne & XP:** Abgabe, Jury, Sterne, XP, Fähigkeiten (Stufe und Form), Versuche pro Station, beim Nachkochen Hinweise aus dem letzten Versuch, neuer Avatar bei jedem Rang-Aufstieg.
+1. **Fundament & Generierung** (gebaut, mit echter KI noch ungetestet): Tabellen (`learn_worlds`, `learn_regions`, `learn_stages`, `learn_attempts`, `learn_profiles`), Küchenprofil, Welt erschaffen (Eingabe → KI-Prüfung → Rückfragen → Steckbrief mit Welt-Icon), Regionsplanung, Station generieren (erst Koch, dann Ausbilder und Bild parallel, im Hintergrund mit Fortschritt), Prüfung der Weltregeln, Schutz vor Wiederholungen, Karte und Lektion an echte Daten anschließen, Rezept speichern. `WORLD_ACCENTS` steht auch in `backend/app/reise.py` und muss mit `lib/reise.ts` gleich bleiben.
+2. **Verkostung, Sterne & XP** (gebaut, mit echter KI noch ungetestet): Abgabe, Jury, Sterne, XP, Fähigkeiten (Stufe und Form), Versuche pro Station, beim Nachkochen Hinweise aus dem letzten Versuch, neues Porträt bei jedem Rang-Aufstieg (feste Bilder, siehe „Bilder und Deko“). Bis Phase 3 wird die Regionsprüfung wie eine Station bewertet (kein Bestehen, kein ×3), und da es die großen Prüfungen noch nicht gibt, bleibt der Rang vor Jungkoch stehen, während die XP weiterlaufen.
 3. **Prüfungen:** Regionsprüfung mit Theorie, Nachhilfe und Nachprüfung, Tor-Animation, Siegel, Gesellen- und Meisterprüfung, Jury-Wechsel.
 4. **Immersion & Sammeln:** Wahrzeichen-Bilder pro Region, Avatar-Ausrüstung, Profil mit Fähigkeiten-Netz, Lexikon und Urkunden, perfekte Regionen in Gold.
 5. **Sterne-Ära & Feinschliff:** Inspektor, nächste Station vorgenerieren, „Anderes Gericht“, Zutaten auf die Einkaufsliste, Welten archivieren.

@@ -9,10 +9,20 @@ import {
 } from "lucide-react";
 
 import { success, tick, warn } from "@/lib/haptics";
-import { Attempt, Lesson as LessonData, LessonCard, LessonCardKind, Region, SKILLS, Station, StageDetail, shortDate, starsFor, stationStars } from "@/lib/reise";
-import { reiseApi } from "@/lib/reise-api";
+import { Attempt, Chef, Lesson as LessonData, LessonCard, LessonCardKind, Region, SKILLS, Station, StageDetail, TastingResult, lastTip, shortDate, starsFor, stationStars } from "@/lib/reise";
+import { SubmissionInput, reiseApi } from "@/lib/reise-api";
 import { Point } from "@/components/reise-map";
+import { Submit } from "@/components/reise-submit";
+import { TastingLoader } from "@/components/reise-tasting";
 import { Stars, ease, tint } from "@/components/reise-ui";
+
+/** Was die Station von der Reise-Ansicht braucht, um Abgabe und Verkostung zu zeigen. */
+export type StationContext = {
+    recipeType: string; cleared: number[]; chef: Chef;
+    /** Abgabe hochladen; danach übernimmt die Reise-Ansicht mit der Verkostung. Wirft bei Fehlern. */
+    onSubmit: (stage: StageDetail, input: SubmissionInput) => Promise<void>;
+    onJudged: (result: TastingResult) => void;
+};
 
 const CARDS: Record<LessonCardKind, { label: string; icon: LucideIcon; color: string }> = {
     warum: { label: "Warum?", icon: Lightbulb, color: "#f0b429" },
@@ -47,14 +57,15 @@ export function DiveLayer({ origin, radius, background }: { origin: Point; radiu
  * Eine Station: Beim ersten Öffnen erzeugt die KI das Gericht (Fortschritt kommt vom Backend), danach zeigt sie
  * die Lektion. Beim Zurückkehren ist alles sofort da.
  */
-export function StationView({ station, region, origin, radius, onClose, onCook, onSave }: {
-    station: Station; region: Region; origin: Point; radius: number;
-    onClose: () => void; onCook: (stage: StageDetail) => Promise<void>; onSave: (stage: StageDetail) => Promise<boolean>;
+export function StationView({ station, region, origin, radius, context, onClose, onSave }: {
+    station: Station; region: Region; origin: Point; radius: number; context: StationContext;
+    onClose: () => void; onSave: (stage: StageDetail) => Promise<boolean>;
 }) {
     const [scrolled, setScrolled] = useState(false);
     const [detail, setDetail] = useState<StageDetail | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [round, setRound] = useState(0);
+    const [watching, setWatching] = useState<{ attempt: Attempt; replay: boolean } | null>(null);
     const lastPhase = useRef<string | null>(null);
 
     useEffect(() => {
@@ -99,10 +110,17 @@ export function StationView({ station, region, origin, radius, onClose, onCook, 
         <motion.div className="absolute inset-0 overflow-y-auto overscroll-contain" onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 12)} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.28, duration: 0.3 } }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
             <AnimatePresence mode="wait">
                 {ready && ready.lesson
-                    ? <Lesson key="lesson" stage={ready} lesson={ready.lesson} region={region} scrolled={scrolled} onClose={onClose} onCook={onCook} onSave={onSave} />
+                    ? <Lesson key="lesson" stage={ready} lesson={ready.lesson} region={region} scrolled={scrolled} context={context} onClose={onClose} onSave={onSave}
+                        onWatch={(attempt) => { tick(); setWatching({ attempt, replay: attempt.phase === "judged" }); }} />
                     : <Kitchen key="kitchen" station={station} detail={detail} error={error ?? (detail?.phase === "failed" ? detail.error : null)} onRetry={retry} onClose={onClose} />}
             </AnimatePresence>
         </motion.div>
+        {/* Alte Verkostungen nochmal ansehen – oder einer laufenden Jury zusehen. */}
+        <AnimatePresence>
+            {watching && <TastingLoader key={watching.attempt.id} attemptId={watching.attempt.id} photo={watching.attempt.photo} tone={region.tone} cleared={context.cleared} chef={context.chef}
+                replay={watching.replay} onJudged={watching.replay ? undefined : context.onJudged}
+                onDone={() => { setWatching(null); reiseApi.stage(station.id).then(setDetail).catch(() => {}); }} />}
+        </AnimatePresence>
     </motion.div>;
 }
 
@@ -163,27 +181,31 @@ function Kitchen({ station, detail, error, onRetry, onClose }: { station: Statio
     </motion.div>;
 }
 
-function Lesson({ stage, lesson, region, scrolled, onClose, onCook, onSave }: {
-    stage: StageDetail; lesson: LessonData; region: Region; scrolled: boolean;
-    onClose: () => void; onCook: (stage: StageDetail) => Promise<void>; onSave: (stage: StageDetail) => Promise<boolean>;
+function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onWatch }: {
+    stage: StageDetail; lesson: LessonData; region: Region; scrolled: boolean; context: StationContext;
+    onClose: () => void; onSave: (stage: StageDetail) => Promise<boolean>; onWatch: (attempt: Attempt) => void;
 }) {
     const station = stage;
     const [cardsOn, setCardsOn] = useState(true);
     const [busy, setBusy] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
     const [saved, setSaved] = useState(stage.saved);
     const [doneSteps, setDoneSteps] = useState<Set<number>>(new Set());
     const [term, setTerm] = useState<string | null>(null);
     const stars = stationStars(station);
     const isDone = station.state === "done";
+    const tip = lastTip(station);
+    const judging = station.attempts.find((attempt) => attempt.phase === "judging") ?? null;
 
     function toggleStep(index: number) {
         tick();
         setDoneSteps((current) => { const next = new Set(current); if (next.has(index)) next.delete(index); else next.add(index); return next; });
     }
 
-    async function cook() {
-        setBusy(true);
-        try { await onCook(stage); } finally { setBusy(false); }
+    function cook() {
+        tick();
+        if (judging) onWatch(judging);
+        else setSubmitting(true);
     }
 
     async function save() {
@@ -227,7 +249,7 @@ function Lesson({ stage, lesson, region, scrolled, onClose, onCook, onSave }: {
                 </div>
             </motion.div>
 
-            {station.attempts.length > 0 && <motion.div {...reveal(0.18)}><Attempts attempts={station.attempts} tone={region.tone} emoji={station.emoji} image={station.image} /></motion.div>}
+            {station.attempts.length > 0 && <motion.div {...reveal(0.18)}><Attempts attempts={station.attempts} tone={region.tone} emoji={station.emoji} image={station.image} onWatch={onWatch} /></motion.div>}
 
             <motion.section {...reveal(0.22)} className="mt-6 rounded-[1.75rem] border border-r-line bg-r-surface p-5">
                 <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">{isDone ? "Hier hast du gelernt" : "Heute lernst du"}</p>
@@ -256,6 +278,8 @@ function Lesson({ stage, lesson, region, scrolled, onClose, onCook, onSave }: {
                         </li>)}
                     </ul>
                 </section>
+
+                {tip && <section className="mt-8"><LessonCardView card={{ kind: "letztes", text: tip }} /></section>}
 
                 <section className="mt-8">
                     <h2 className="font-display text-2xl font-semibold text-r-ink">Zubereitung</h2>
@@ -301,24 +325,23 @@ function Lesson({ stage, lesson, region, scrolled, onClose, onCook, onSave }: {
 
         <div className="fixed inset-x-0 bottom-0 z-20 bg-[linear-gradient(to_top,var(--r-bg)_60%,transparent)] px-5 pt-8 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <div className="mx-auto flex max-w-2xl gap-2">
-                {isDone
-                    ? <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={save} disabled={busy || saved}
-                        className={`flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-bold transition ${saved ? "border border-r-line bg-r-raised text-r-muted" : "bg-r-accent text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)]"}`}>
-                        {busy ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : saved ? <Check size={18} aria-hidden="true" /> : <BookmarkPlus size={18} aria-hidden="true" />}
-                        {saved ? "Im Kochbuch gespeichert" : "Rezept ins Kochbuch"}
-                    </motion.button>
-                    : <>
-                        <button type="button" onClick={save} disabled={busy || saved} aria-label={saved ? "Im Kochbuch gespeichert" : "Rezept ins Kochbuch"}
-                            className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-r-line bg-r-raised text-r-ink transition active:scale-90 disabled:text-r-muted">
-                            {saved ? <Check size={20} aria-hidden="true" /> : <BookmarkPlus size={20} aria-hidden="true" />}
-                        </button>
-                        <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={cook} disabled={busy}
-                            className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full bg-r-accent px-6 text-[15px] font-bold text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)]">
-                            {busy ? <LoaderCircle size={19} className="animate-spin" aria-hidden="true" /> : <ChefHat size={19} aria-hidden="true" />}Fertig gekocht
-                        </motion.button>
-                    </>}
+                <button type="button" onClick={save} disabled={busy || saved} aria-label={saved ? "Im Kochbuch gespeichert" : "Rezept ins Kochbuch"}
+                    className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-r-line bg-r-raised text-r-ink transition active:scale-90 disabled:text-r-muted">
+                    {busy ? <LoaderCircle size={20} className="animate-spin" aria-hidden="true" /> : saved ? <Check size={20} aria-hidden="true" /> : <BookmarkPlus size={20} aria-hidden="true" />}
+                </button>
+                <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={cook}
+                    className={`flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-bold transition ${isDone && !judging ? "border border-r-accent/60 bg-r-raised text-r-ink" : "bg-r-accent text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)]"}`}>
+                    {judging ? <><LoaderCircle size={19} className="animate-spin" aria-hidden="true" />Die Jury probiert …</>
+                        : isDone ? <><RotateCcw size={18} aria-hidden="true" />Nochmal kochen</>
+                            : <><ChefHat size={19} aria-hidden="true" />Fertig gekocht</>}
+                </motion.button>
             </div>
         </div>
+
+        <AnimatePresence>
+            {submitting && <Submit key="submit" lesson={lesson} recipeType={context.recipeType} onClose={() => setSubmitting(false)}
+                onSubmit={async (input) => { await context.onSubmit(stage, input); setSubmitting(false); }} />}
+        </AnimatePresence>
     </motion.div>;
 }
 
@@ -336,8 +359,8 @@ function LessonCardView({ card }: { card: LessonCard }) {
     </motion.div>;
 }
 
-/** Jede Abgabe einer Station – für Vervollständiger: Wie bin ich besser geworden? (Scores gibt es ab Phase 2.) */
-function Attempts({ attempts, tone, emoji, image }: { attempts: Attempt[]; tone: string; emoji: string; image: string | null }) {
+/** Jede Abgabe einer Station – für Vervollständiger: Wie bin ich besser geworden? Antippen zeigt die Verkostung nochmal. */
+function Attempts({ attempts, tone, emoji, image, onWatch }: { attempts: Attempt[]; tone: string; emoji: string; image: string | null; onWatch: (attempt: Attempt) => void }) {
     const scored = attempts.flatMap((attempt, index) => attempt.score === null ? [] : [{ index, score: attempt.score }]);
     const best = scored.reduce((top, attempt) => Math.max(top, attempt.score), 0);
     const points = scored.map((attempt, position) => ({ x: scored.length === 1 ? 50 : 8 + (position / (scored.length - 1)) * 84, y: 44 - (attempt.score / 100) * 38 }));
@@ -358,17 +381,24 @@ function Attempts({ attempts, tone, emoji, image }: { attempts: Attempt[]; tone:
         <div className="-mx-5 mt-3 flex snap-x gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
             {attempts.map((attempt, index) => {
                 const isBest = attempt.score !== null && attempt.score === best;
-                return <article key={attempt.id} className={`w-44 shrink-0 snap-start rounded-[1.4rem] border p-2.5 ${isBest ? "border-r-gold/60 bg-r-gold/10" : "border-r-line bg-r-surface"}`}>
-                    <div className="relative grid aspect-square place-items-center overflow-hidden rounded-2xl" style={{ background: tint(tone, 30) }}>
-                        {image ? <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <span className="text-5xl">{emoji}</span>}
+                const picture = attempt.photo ?? image;
+                return <button key={attempt.id} type="button" onClick={() => onWatch(attempt)} aria-label={`Versuch ${index + 1} ansehen`}
+                    className={`w-44 shrink-0 snap-start rounded-[1.4rem] border p-2.5 text-left transition active:scale-[0.97] ${isBest ? "border-r-gold/60 bg-r-gold/10" : attempt.phase === "failed" ? "border-r-exam/40 bg-r-surface" : "border-r-line bg-r-surface"}`}>
+                    <span className="relative grid aspect-square place-items-center overflow-hidden rounded-2xl" style={{ background: tint(tone, 30) }}>
+                        {picture ? <img src={picture} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <span className="text-5xl">{emoji}</span>}
                         {isBest && <span className="absolute top-2 left-2 rounded-full bg-r-gold px-2 py-0.5 text-[10px] font-bold text-[#3a2a00]">BESTWERT</span>}
-                    </div>
-                    <p className="mt-2 text-[11px] font-semibold text-r-muted">Versuch {index + 1} · {shortDate(attempt.date)}</p>
-                    {attempt.score === null
-                        ? <p className="flex items-center gap-1.5 text-sm font-semibold text-r-ink"><Check size={14} className="text-r-accent" aria-hidden="true" />Gekocht</p>
-                        : <p className="flex items-center justify-between"><span className="text-xl font-bold text-r-ink tabular-nums">{attempt.score}</span><Stars count={starsFor(attempt.score)} size={12} /></p>}
-                    {attempt.note && <p className="mt-1 line-clamp-3 text-xs leading-5 text-r-muted">{attempt.note}</p>}
-                </article>;
+                        {attempt.phase === "judging" && <span className="absolute inset-0 grid place-items-center bg-black/45"><LoaderCircle size={26} className="animate-spin text-white" aria-hidden="true" /></span>}
+                    </span>
+                    <span className="mt-2 block text-[11px] font-semibold text-r-muted">Versuch {index + 1} · {shortDate(attempt.date)}</span>
+                    {attempt.phase === "judging"
+                        ? <span className="block text-sm font-semibold text-r-ink">Die Jury probiert …</span>
+                        : attempt.phase === "failed"
+                            ? <span className="flex items-center gap-1.5 text-sm font-semibold text-r-exam"><RotateCcw size={14} aria-hidden="true" />Erneut bewerten</span>
+                            : attempt.score === null
+                                ? <span className="flex items-center gap-1.5 text-sm font-semibold text-r-ink"><Check size={14} className="text-r-accent" aria-hidden="true" />Gekocht</span>
+                                : <span className="flex items-center justify-between"><span className="text-xl font-bold text-r-ink tabular-nums">{attempt.score}</span><Stars count={starsFor(attempt.score)} size={12} /></span>}
+                    {(attempt.tip ?? attempt.note) && <span className="mt-1 line-clamp-3 block text-xs leading-5 text-r-muted">{attempt.tip ?? attempt.note}</span>}
+                </button>;
             })}
         </div>
     </section>;
