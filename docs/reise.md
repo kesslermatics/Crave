@@ -124,7 +124,7 @@ So ist es gebaut (Phase 3):
 
 - **Gesellenprüfung (Warenkorb):** Du bekommst Zutaten, planst das Gericht selbst und kochst es. Bewertet werden Plan und Ergebnis. Danach wird die Jury zum Küchenchef.
 - **Meisterprüfung:** ein Zwei-Gänge-Menü aus dem Warenkorb, mit Zeitplan.
-- **Inspektor (★/★★/★★★):** Unangekündigt wird eine der nächsten 5 Stationen streng bewertet. Welche es war, erfährst du erst danach. ★★ braucht 2 Besuche, ★★★ braucht 3, jeweils mit mindestens 85 Punkten.
+- **Inspektor (★/★★/★★★):** Unangekündigt wird eine der nächsten 5 Stationen streng bewertet. Welche es war, erfährst du erst danach. ★★ braucht 2 Besuche, ★★★ braucht 3, jeweils mit mindestens 85 Punkten. Er ist einer der Besuche (siehe „Besuche“).
 - Belohnungen: Urkunde (Gesellen- oder Meisterbrief mit dem Prüfungsfoto), Avatar-Ausrüstung und Freischaltungen (Wunsch-Stationen). Siehe „Sammeln“.
 
 ## Sammeln
@@ -150,6 +150,50 @@ So ist es gebaut (Phase 4):
 - **Perfekte Regionen:** Haben alle Stationen einer Region drei Sterne und ist das Siegel golden, wird die Region golden: Band und Banner in Gold, Glitzern, „Perfekt“-Chip. Im Moment, in dem es passiert, gibt es eine Karte in der Verkostung und einen Funkenregen am Banner.
 - **Wunsch-Stationen:** Ab der Gesellenprüfung darf man sich pro Region eine Station wünschen, ab der Meisterprüfung zwei. Der Wunsch ersetzt die nächste noch nicht generierte Station der aktuellen Region (`role = "wunsch"`). Die KI prüft ihn gegen Format, Weltregeln und Küchenprofil, passt das Gericht an (z. B. leichter) oder lehnt freundlich mit Vorschlag ab; Allergien sind hart. Im Test mit den echten Modellen hat sie passende Wünsche angepasst, Kuchen in einer Mittagessen-Welt, Allergie-Konflikte und eine eingeschleuste Anweisung abgelehnt. Die Station leuchtet danach golden auf der Karte.
 
+## Besuche (Entwurf für Phase 5)
+
+Ab und zu kommt jemand in deine Küche. Es gibt zwei Arten. Die meisten kommen **überraschend zur Verkostung**: Du kochst ganz normal, und erst bei der Auflösung steht jemand anderes in der Tür, mit eigenem Auftritt, eigener Stimme und eigenen Kriterien. Andere **kündigen sich vor dem Kochen an** und verändern die Aufgabe.
+
+Überraschend zur Verkostung:
+
+| Besuch | Worauf er schaut | Belohnung / Besonderes |
+|---|---|---|
+| Inspektor | alles, sehr streng; ab 85 Punkten bestanden | die Sterne-Ränge ★/★★/★★★, erst ab der Meisterprüfung |
+| Gordon Ramsay (selten, ca. 3 %) | roastet dich gnadenlos, egal wie gut es ist; ab 90 kommt widerwillig ein Lob | Roast-Urkunde, Bonus-XP fürs Überleben; öfter, je besser dein Ruf |
+| Restaurantkritiker | Gesamteindruck, Idee, Erzählung | eine kleine Zeitungskritik mit Schlagzeile |
+| Food-Influencerin | nur Optik und Foto | „Likes“-Zähler, Feed-Look |
+| Oma | Herzhaftigkeit, Portion, „schmeckt wie früher“ | immer gnädig, dazu ein Geheimtipp |
+| Ernährungsberaterin | Gemüse, Balance, Nährwerte | Tipp zur Ernährung |
+| Hüter einer Küche: Nonna, Sushi-Meister, Saucier, Thai-Köchin | Echtheit (Sahne in der Carbonara …); kommt nur zu Gerichten seiner Küche | |
+| Kinder-Jury (der Neffe) | nur „lecker“ oder „igitt, was ist das Grüne“ | |
+| Fitness-Coach | Makros und Protein | |
+| Food-Wissenschaftler | erklärt, was in *deinem* Gericht chemisch passiert ist | Lernbonus |
+| Tellerwäscher | der Abwasch (Foto von der Spüle), Abwasch-Score pro Topf | |
+| Sommelier | schlägt ein Getränk vor und bewertet, wie gut sich das Gericht kombinieren lässt | |
+| Die Katze des Hauses | nichts, klaut im Text das Beste vom Teller | reiner Gag, sehr selten |
+| Dinner-Runde | vier Gäste geben je 1–10 mit Kommentar und sind sich uneinig | |
+
+Vor dem Kochen angekündigt:
+
+| Ereignis | Was sich ändert |
+|---|---|
+| Lebensmittelkontrolle | zusätzliche Pflichtfotos (Arbeitsplatz, getrennte Bretter, Kerntemperatur), jedes Mal ein anderer Schwerpunkt; Ergebnis ist eine Hygiene-Plakette Grün/Gelb/Rot |
+| Stammgast mit Sonderwunsch | eine Zusatzregel nur für dieses Gericht (die Handicaps aus den Events wiederverwenden) |
+| Mittagsansturm | Zeitdruck: unter X Minuten gibt es Bonus-XP |
+| Dein früheres Ich | ein altes Foto mit ähnlicher Technik daneben, als Vorher-Nachher |
+| Mystery-Zutat | eine Überraschungszutat muss rein |
+| Stromausfall | kein Ofen, nur eine Pfanne |
+| Kühlschrank-Check | Foto vom Kühlschrank, die KI baut daraus ein Gericht mit dem Lernziel der Station |
+| Bauer mit Kiste | eine saisonale Zutat muss rein |
+| Der Schüler | du erklärst einen Schritt selbst, die Jury bewertet die Erklärung |
+
+Drumherum:
+
+- **Gästebuch** im Profil: jeder Besuch mit Avatar, Datum und Urteil. Wer noch nie da war, steht als „???“ drin.
+- **Zeitungsarchiv:** Kritiken, Inspektor-Ergebnisse, Roasts und Hygiene-Plaketten als Zeitungsausschnitte.
+- **Häufigkeit:** höchstens ein Besuch alle 3–4 Stationen. Jeder Gast hat eine Seltenheit, manche einen Mindestrang (Kritiker ab Chef de Partie, Inspektor ab der Meisterprüfung).
+- **Bilder:** 26 feste Ton-Icons in `frontend/public/reise/visitors/<schlüssel>.webp`, erzeugt mit `backend/scripts/reise_visitors.py` (siehe `docs/reise-avatare.md`).
+
 ## Phasen
 
 0. **Look & Feel** ✅: Karte, Eintauchen, Lektion, Verkostungs-Show (scrollt mit), Prüfungs-Intro, Stempel, Rang-Aufstieg, Haptik und schwebende Zutaten als Mockup mit Testdaten. Die Testdaten sind inzwischen durch echte ersetzt; die letzte Vorschau (✨-Menü für die Prüfung) ist mit Phase 3 entfallen.
@@ -157,4 +201,13 @@ So ist es gebaut (Phase 4):
 2. **Verkostung, Sterne & XP** (gebaut, am 10.12.2026 mit den echten Modellen durchgespielt): Abgabe, Jury, Sterne, XP, Fähigkeiten (Stufe und Form), Versuche pro Station, beim Nachkochen Hinweise aus dem letzten Versuch, neues Porträt bei jedem Rang-Aufstieg (feste Bilder, siehe „Bilder und Deko“). Bis Phase 3 wurde die Regionsprüfung wie eine Station bewertet; solche alten, noch offenen Prüfungen bereitet der Server beim Start neu als echte Prüfung vor.
 3. **Prüfungen** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Regionsprüfung mit Theorie, Nachhilfe und Nachprüfung, Tor-Animation, Siegel, Gesellen- und Meisterprüfung, Jury-Wechsel. Details unter „Prüfungen“.
 4. **Immersion & Sammeln** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Wahrzeichen-Bilder pro Region, Avatar-Ausrüstung, Profil mit Fähigkeiten-Netz, Lexikon und Urkunden, perfekte Regionen in Gold, Wunsch-Stationen. Details unter „Sammeln“.
-5. **Sterne-Ära & Feinschliff:** Inspektor, nächste Station vorgenerieren, „Anderes Gericht“, Zutaten auf die Einkaufsliste, Welten archivieren.
+5. **Besuche & Sterne-Ära:** Inspektor mit den Sterne-Rängen, alle Besuche aus „Besuche“, Gästebuch und Zeitungsarchiv. Die Icons sind schon erzeugt.
+6. **Welt-Themen & Feiertage:** Pro Welt lässt sich ein Thema zuschalten (z. B. „passend zum Advent“). Bis man es wieder herausnimmt, werden die Gerichte thematisch passend, alles andere (Regionen, Lernziele, Regeln) bleibt gleich. Dazu eine automatische Feiertagserkennung, die einzelne Gerichte zum Feiertag passend macht. Stationen werden deshalb weiter erst beim Öffnen generiert und nicht vorab.
+7. **Währung & Shop:** Münzen für gute Gerichte und ein Shop, z. B. um eine Station gegen ein anderes Gericht zu tauschen. Tauschen soll selten bleiben, denn die Reise soll gerade auch Neues beibringen.
+8. **Der Rivale:** eine feste Figur, die immer wieder dasselbe Gericht kocht (KI-Bild). Die Jury vergleicht beide Teller, und über die ganze Reise läuft eine Bilanz. Er wächst mit dir und kommentiert deine Fortschritte. Dazu Duelle mit Freunden: Beide kochen dasselbe Gericht, und die Jury entscheidet.
+9. **Dein Restaurant:** Gerichte mit 90+ setzt ein Scout auf deine eigene Speisekarte. Das Restaurant verdient passiv Münzen (Phase 7), abhängig von Karte und Ruf; der Ruf macht seltene Gäste wahrscheinlicher.
+
+Zwischendurch, unabhängig von den Phasen:
+
+- **Einkaufswagen an jeder Zutat:** rechts neben jeder Zutat ein Symbol, das sie auf die Crave-Einkaufsliste legt, wie bei den Events. In der Reise und bei normalen Rezepten.
+- **Welten archivieren:** Die Welt verschwindet aus der Auswahl, Sterne, XP und Fortschritt bleiben, und man kann sie jederzeit zurückholen.

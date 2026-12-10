@@ -111,6 +111,17 @@ Kosten: 8 Bilder und ein neu gemalter Schneebesen, zusammen ca. 0,30 $. Gelernt:
 
 Neuer Gegenstand: Eintrag in `ITEMS`, in `GEAR` (Backend, mit Meilenstein in `earned_gear`) und in `GEAR` (Frontend, mit Name, Ziel und Text), dann `--items <schlüssel>`.
 
+## Besuche
+
+Die 26 Besucher-Bilder (`frontend/public/reise/visitors/<schlüssel>.webp`, 512 px) entstehen mit `backend/scripts/reise_visitors.py`. Personen (und die Katze) bekommen den Koch (`reise_avatar_templates/m.webp`) als Stil-Vorlage und sehen deshalb aus wie Figuren aus demselben Brettspiel. Ereignisse ohne Person (Stromausfall, Mystery-Kiste …) bekommen die Ausrüstungs-Vorlage. Die Motive stehen in `PEOPLE` und `EVENTS` im Skript.
+
+```bash
+OPENROUTER_API_KEY=... python backend/scripts/reise_visitors.py                   # alle
+OPENROUTER_API_KEY=... python backend/scripts/reise_visitors.py --items ramsay    # einzelne neu
+```
+
+Kosten: 26 Bilder und 3 neu gemalte, zusammen ca. 1 $. Gelernt: Alter muss man deutlich sagen („a very old … grandmother (about 85) with wrinkles“, „clearly a small kid and not an adult“), sonst sehen alle wie der junge Koch aus. Bei Tieren und Szenen hilft „nothing behind it“, sonst malt das Modell eine helle Küche dazu.
+
 ## Was wir gelernt haben
 
 - Ein detailliertes Porträt wirkte zu sehr wie eine bestimmte Person. Gewollt ist eine allgemeine Spielfigur wie im ersten Mockup: Punktaugen, runder Kopf, Ton-Look wie die Welt-Icons. Eine flache Vektor-Variante wurde verglichen und verworfen.
