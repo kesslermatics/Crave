@@ -14,7 +14,7 @@ import { SubmissionInput, reiseApi } from "@/lib/reise-api";
 import { Point } from "@/components/reise-map";
 import { Submit } from "@/components/reise-submit";
 import { TastingLoader } from "@/components/reise-tasting";
-import { Stars, ease, tint } from "@/components/reise-ui";
+import { CyclingLine, Stars, ease, tint } from "@/components/reise-ui";
 
 /** Was die Station von der Reise-Ansicht braucht, um Abgabe und Verkostung zu zeigen. */
 export type StationContext = {
@@ -134,11 +134,6 @@ function BackButton({ onClose }: { onClose: () => void }) {
 /** Ladebildschirm, solange die KI das Gericht erzeugt – oder der Fehlerfall mit „Erneut versuchen“. */
 function Kitchen({ station, detail, error, onRetry, onClose }: { station: Station; detail: StageDetail | null; error: string | null; onRetry: () => void; onClose: () => void }) {
     const reduceMotion = useReducedMotion();
-    const [line, setLine] = useState(0);
-    useEffect(() => {
-        const lines = window.setInterval(() => setLine((value) => (value + 1) % SIDE_LINES.length), 2600);
-        return () => window.clearInterval(lines);
-    }, []);
     const progress = detail?.progress || (detail ? "Die Küche wird vorbereitet …" : "Die Station wird geöffnet …");
 
     return <motion.div exit={{ opacity: 0, scale: 1.04, transition: { duration: 0.3 } }} className="flex min-h-full flex-col px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-10">
@@ -172,9 +167,7 @@ function Kitchen({ station, detail, error, onRetry, onClose }: { station: Statio
                     <div className="mt-5 h-1.5 w-48 overflow-hidden rounded-full bg-r-line">
                         <motion.div className="h-full w-1/3 rounded-full bg-r-accent" animate={reduceMotion ? undefined : { x: ["-100%", "300%"] }} transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }} />
                     </div>
-                    <AnimatePresence mode="wait">
-                        <motion.p key={line} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-4 text-xs text-r-muted">{SIDE_LINES[line]}</motion.p>
-                    </AnimatePresence>
+                    <CyclingLine lines={SIDE_LINES} every={2600} className="mt-4 text-xs text-r-muted" />
                     <p className="mt-8 max-w-xs text-xs leading-5 text-r-muted/80">Das dauert etwa eine Minute. Du kannst zur Karte zurück – die Küche arbeitet weiter.</p>
                 </>}
         </div>

@@ -6,7 +6,7 @@ import { Check, Flag, Lock, RotateCcw, ScrollText, Sparkles } from "lucide-react
 
 import { pop } from "@/lib/haptics";
 import { Chef, Region, Station, World, shortDate, stationStars } from "@/lib/reise";
-import { ChefPortrait, Plate, Stars, ease, tint } from "@/components/reise-ui";
+import { ChefPortrait, CyclingLine, Plate, Stars, ease, tint } from "@/components/reise-ui";
 
 export type Point = { x: number; y: number };
 type MapNode = { station: Station; region: Region; x: number; y: number; size: number; order: number };
@@ -39,7 +39,8 @@ function layout(world: World, width: number) {
         }
         bands.push({ region, from, to: up });
     }
-    const fogHead = up + 100;
+    // In einer neuen Welt (noch keine Region) sitzt der Nebel höher, damit der Planungs-Hinweis Abstand zum Start hat.
+    const fogHead = up + (world.regions.length ? 100 : 160);
     const height = up + FOG;
     const flip = (value: number) => height - value;
     const nodes: MapNode[] = raw.map(({ up: value, ...node }) => ({ ...node, y: flip(value) }));
@@ -215,7 +216,12 @@ export function ReiseMap({ world, rankIndex, chef, arrivedFrom, shaking, onOpen,
                 transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}>{world.upcoming.emoji}</motion.span>
             <p className="mt-3 text-[10px] font-semibold tracking-[0.2em] text-r-muted uppercase">Region {world.upcoming.number}</p>
             {world.planning
-                ? <><p className="font-display text-xl text-r-ink">Der Nebel lichtet sich …</p><p className="mt-1 text-xs leading-5 text-r-muted">Die KI plant die nächsten Stationen.</p></>
+                ? <>
+                    <p className="font-display text-xl text-r-ink">Der Nebel lichtet sich …</p>
+                    <PlanningDots />
+                    <div className="mt-2 min-h-10"><CyclingLine lines={PLAN_LINES} className="text-xs leading-5 text-r-muted" /></div>
+                    <p className="text-[11px] text-r-muted/70">Dauert etwa eine halbe Minute.</p>
+                </>
                 : world.plan_error
                     ? <>
                         <p className="font-display text-xl text-r-ink/80">Der Nebel bleibt dicht</p>
@@ -226,6 +232,30 @@ export function ReiseMap({ world, rankIndex, chef, arrivedFrom, shaking, onOpen,
                     </>
                     : <><p className="font-display text-xl text-r-ink/70">Noch im Nebel</p><p className="mt-1 text-xs leading-5 text-r-muted">Besteh die Prüfung, dann lichtet sich der Nebel.</p></>}
         </div>
+    </div>;
+}
+
+/** Was die KI tut, während sie eine Region plant (etwa eine halbe Minute). */
+const PLAN_LINES = [
+    "Die KI plant die nächsten Stationen …",
+    "Jede Station bekommt ein eigenes Lernziel …",
+    "Alles wird auf deine Küche abgestimmt …",
+    "Nichts soll sich wiederholen …",
+    "Am Ende wartet eine Prüfung …",
+];
+
+/** Fünf Stationen und die Prüfung, die nacheinander im Nebel aufleuchten, während die Region geplant wird. */
+function PlanningDots() {
+    const reduceMotion = useReducedMotion();
+    return <div aria-hidden="true" className="mt-3 flex items-center justify-center gap-2.5">
+        {[0, 1, 2, 3, 4, 5].map((index) => <motion.span key={index} className="grid place-items-center"
+            initial={{ opacity: 0.2, scale: 0.6 }}
+            animate={reduceMotion ? { opacity: 0.7, scale: 1 } : { opacity: [0.2, 1, 1, 0.2], scale: [0.6, 1, 1, 0.6] }}
+            transition={reduceMotion ? { duration: 0 } : { duration: 3.6, repeat: Infinity, delay: index * 0.35, times: [0, 0.2, 0.75, 1], ease: "easeInOut" }}>
+            {index === 5
+                ? <span className="h-3 w-3 rotate-45 rounded-[3px] bg-r-exam shadow-[0_0_10px_var(--r-exam)]" />
+                : <span className="h-2.5 w-2.5 rounded-full bg-r-accent shadow-[0_0_10px_var(--r-accent)]" />}
+        </motion.span>)}
     </div>;
 }
 

@@ -7,7 +7,7 @@ import { ArrowRight, Check, ChevronLeft, Info, LoaderCircle, Plus, Sparkles, Tri
 import { success, tick, warn } from "@/lib/haptics";
 import { Chef, KitchenProfile, WORLD_ACCENTS, WorldCheck, WorldSummary } from "@/lib/reise";
 import { ProfileInput, WorldAnswer, reiseApi } from "@/lib/reise-api";
-import { ChefPortrait, cssVars, ease } from "@/components/reise-ui";
+import { ChefPortrait, CyclingLine, cssVars, ease } from "@/components/reise-ui";
 
 const ALLERGY_SUGGESTIONS = ["Erdnüsse", "Nüsse", "Gluten", "Laktose", "Eier", "Fisch", "Schalentiere", "Soja", "Sesam", "Sellerie", "Senf"];
 const DISLIKE_SUGGESTIONS = ["Koriander", "Pilze", "Oliven", "Rosinen", "Fenchel", "Innereien", "Kapern", "Rote Bete"];
@@ -107,6 +107,14 @@ export function KitchenProfileForm({ initial, submitLabel, onSubmit }: { initial
 }
 
 type Step = "kitchen" | "describe" | "checking" | "review" | "creating";
+
+/** Was der Weltenbauer tut, während die KI die Beschreibung prüft (10–20 Sekunden). */
+const CHECK_LINES = [
+    "Er prüft deine Beschreibung …",
+    "Er sucht das Format deiner Welt …",
+    "Er achtet auf Regeln wie Kalorien oder Ernährungsform …",
+    "Er überlegt, was er dich fragen muss …",
+];
 
 /**
  * Eine neue Welt: (einmalig das Küchenprofil,) dann beschreiben, der Weltenbauer prüft und fragt nach, was für
@@ -219,7 +227,12 @@ export function WorldCreator({ profile, onProfileSaved, onClose, onCreated }: {
                                 </span>
                             </div>
                             <p className="mt-8 font-display text-2xl text-r-ink">{step === "checking" ? "Der Weltenbauer liest …" : "Die Welt entsteht …"}</p>
-                            <p className="mt-2 max-w-xs text-sm leading-6 text-r-muted">{step === "checking" ? "Er prüft deine Beschreibung und überlegt, was er dich fragen muss." : "Ihr Icon wird gemalt und die erste Region geplant."}</p>
+                            {step === "checking"
+                                ? <>
+                                    <div className="mt-2 flex min-h-12 max-w-xs items-start justify-center"><CyclingLine lines={CHECK_LINES} className="text-sm leading-6 text-r-muted" /></div>
+                                    <p className="mt-2 text-xs text-r-muted/70">Dauert etwa 10 bis 20 Sekunden.</p>
+                                </>
+                                : <p className="mt-2 max-w-xs text-sm leading-6 text-r-muted">Ihr Icon wird gemalt und die erste Region geplant.</p>}
                         </div>
                     </Panel>}
 

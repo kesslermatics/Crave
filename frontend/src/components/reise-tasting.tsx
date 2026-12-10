@@ -1,5 +1,4 @@
 "use client";
-/* eslint-disable @next/next/no-img-element -- Fotos sind generierte Data-URLs */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -8,9 +7,7 @@ import { ArrowUp, ChefHat, Gavel, LoaderCircle, RotateCcw, SkipForward, Sparkles
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
 import { AttemptDetail, Chef, Rank, TastingResult, avatarSrc, rankLabel, starsFor, weightedScore, xpProgress } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
-import { Burst, ChefPortrait, CountUp, XpBar, ease, tint } from "@/components/reise-ui";
-
-/** Das generierte Porträt und der Rang, für den es gemalt wurde. */
+import { Burst, ChefPortrait, CountUp, CyclingLine, XpBar, ease, tint } from "@/components/reise-ui";
 
 /** Header der Verkostung: die Jury und – solange sie probiert – drei hüpfende Punkte. */
 function JuryRow({ name, exam, decided, failed = false }: { name: string; exam: boolean; decided: boolean; failed?: boolean }) {
@@ -35,7 +32,28 @@ function JuryRow({ name, exam, decided, failed = false }: { name: string; exam: 
     </div>;
 }
 
-const Photo = ({ src }: { src: string }) => <img src={src} alt="Dein Gericht" className="mt-5 aspect-[16/10] w-full rounded-[1.75rem] border border-r-line object-cover shadow-[0_24px_48px_-28px_rgba(0,0,0,0.9)]" />;
+/** Was der Ausbilder gerade tut, während die Jury läuft (10–30 Sekunden). */
+const JURY_LINES = [
+    "Er sieht sich dein Gericht genau an …",
+    "Er prüft Farbe, Textur und Anrichten …",
+    "Er vergleicht es mit dem Rezept …",
+    "Er liest deine Selbsteinschätzung …",
+    "Er achtet auf das Lernziel der Station …",
+    "Er schreibt seine Notizen …",
+];
+
+/** Das Foto der Abgabe. Solange die Jury probiert, zoomt es langsam und ein Lichtstreifen fährt darüber. */
+function Photo({ src, scanning = false }: { src: string; scanning?: boolean }) {
+    const reduceMotion = useReducedMotion();
+    const live = scanning && !reduceMotion;
+    return <div className="relative mt-5 overflow-hidden rounded-[1.75rem] border border-r-line shadow-[0_24px_48px_-28px_rgba(0,0,0,0.9)]">
+        <motion.img src={src} alt="Dein Gericht" className="aspect-[16/10] w-full object-cover"
+            animate={{ scale: live ? [1, 1.07, 1] : 1 }} transition={live ? { duration: 10, repeat: Infinity, ease: "easeInOut" } : { duration: 0.6, ease }} />
+        {live && <motion.span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-2/5"
+            style={{ background: "linear-gradient(to bottom, transparent, color-mix(in oklab, var(--r-accent) 22%, rgba(255,255,255,0.3)) 50%, transparent)", mixBlendMode: "soft-light" }}
+            initial={{ y: "-100%" }} animate={{ y: "260%" }} transition={{ duration: 2.6, repeat: Infinity, repeatDelay: 0.5, ease: "easeInOut" }} />}
+    </div>;
+}
 
 /**
  * Lädt einen Versuch und zeigt die Verkostung, sobald die Jury fertig ist. Bis dahin probiert sie sichtbar;
@@ -103,7 +121,7 @@ export function TastingLoader({ attemptId, photo, tone, cleared, chef, replay = 
         </div>
         <div className="mx-auto w-full max-w-xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
             <JuryRow name="Dein Ausbilder" exam={false} decided={false} failed={failed} />
-            {shownPhoto && <Photo src={shownPhoto} />}
+            {shownPhoto && <Photo src={shownPhoto} scanning={!failed} />}
             {failed
                 ? <div className="mt-6 rounded-[1.5rem] border border-r-exam/40 bg-r-exam/10 p-5" role="alert">
                     <p className="font-semibold text-r-ink">Die Jury hat den Löffel fallen lassen.</p>
@@ -113,8 +131,10 @@ export function TastingLoader({ attemptId, photo, tone, cleared, chef, replay = 
                     </button>
                 </div>
                 : <div className="mt-6 text-center" aria-live="polite">
-                    <p className="font-display text-xl text-r-ink">Dein Ausbilder sieht sich dein Gericht an …</p>
-                    <p className="mt-2 text-sm leading-6 text-r-muted">{loadError ?? "Das dauert meist 10 bis 30 Sekunden. Du kannst auch später in der Station nachsehen."}</p>
+                    <div className="flex min-h-[3.75rem] items-center justify-center">
+                        <CyclingLine lines={JURY_LINES} every={2600} className="font-display text-xl leading-snug text-r-ink" />
+                    </div>
+                    <p className="mt-1 text-sm leading-6 text-r-muted">{loadError ?? "Das dauert meist 10 bis 30 Sekunden. Du kannst auch später in der Station nachsehen."}</p>
                 </div>}
         </div>
     </motion.div>;

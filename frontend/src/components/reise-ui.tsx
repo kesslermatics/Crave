@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- generierte Data-URLs und die kleinen, festen Koch-Porträts */
 
 import { CSSProperties, KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
+import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import { Star } from "lucide-react";
 
 import { tick } from "@/lib/haptics";
@@ -21,6 +21,19 @@ export function Stars({ count, size = 14, gap = "gap-0.5", className = "" }: { c
         {[0, 1, 2].map((index) => <Star key={index} size={size} strokeWidth={2} aria-hidden="true"
             className={index < count ? "fill-r-gold text-r-gold drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)]" : "fill-r-line text-r-muted/40"} />)}
     </span>;
+}
+
+/** Eine Zeile, die beim Warten durch kleine Sätze wechselt, damit lange KI-Aufrufe nicht still stehen. Das „…“ am Ende bleibt am letzten Wort. */
+export function CyclingLine({ lines, every = 2800, className = "" }: { lines: readonly string[]; every?: number; className?: string }) {
+    const [index, setIndex] = useState(0);
+    useEffect(() => {
+        const timer = window.setInterval(() => setIndex((value) => (value + 1) % lines.length), every);
+        return () => window.clearInterval(timer);
+    }, [lines.length, every]);
+    return <AnimatePresence mode="wait" initial={false}>
+        <motion.p key={index} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.3 }}
+            className={className}>{lines[index % lines.length].replace(/ …$/, "\u00a0…")}</motion.p>
+    </AnimatePresence>;
 }
 
 /** Der Koch: ein festes Porträt pro Rang, immer dieselbe Figur, nur das Outfit wächst mit. */
