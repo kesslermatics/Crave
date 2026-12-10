@@ -4,6 +4,7 @@ import { ChefHat } from "lucide-react";
 const links = [
     { href: "/", label: "Start" },
     { href: "/recipes", label: "Rezepte" },
+    { href: "/reise", label: "Reise" },
     { href: "/einkaufsliste", label: "Einkaufsliste" },
     { href: "/events", label: "Events" },
 ];

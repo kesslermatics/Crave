@@ -1,0 +1,207 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ArrowUp, ChefHat, Gavel, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp } from "lucide-react";
+
+import { celebrate, pop, success, thud, tick } from "@/lib/haptics";
+import { TastingResult, weightedScore } from "@/lib/reise-mock";
+import { Rank, avatarProps, rankLabel, starsFor, xpProgress } from "@/lib/reise";
+import { Burst, ChefAvatar, CountUp, XpBar, ease, tint } from "@/components/reise-ui";
+
+/**
+ * Die Verkostung als Show: Kriterium für Kriterium, dann der Score, dann Sterne (Station) oder der Stempel
+ * (Prüfung), Feedback, XP – und vielleicht ein Rang-Aufstieg. Überspringen zeigt alles sofort.
+ */
+export function Tasting({ result, kind, tone, xpBefore, onDone }: {
+    result: TastingResult; kind: "station" | "exam"; tone: string; xpBefore: number; onDone: () => void;
+}) {
+    const reduceMotion = useReducedMotion();
+    const score = weightedScore(result.criteria);
+    const stars = starsFor(score);
+    const exam = kind === "exam";
+    const passed = !exam || (score >= 60 && result.criteria.every((criterion) => criterion.score >= 4));
+    const before = xpProgress(xpBefore);
+    const after = xpProgress(xpBefore + result.xp);
+    const rankUp = after.index > before.index;
+    const n = result.criteria.length;
+    const idx = { score: n + 1, verdict: n + 2, feedback: n + 3, xp: n + 4, rank: n + 5 };
+
+    // Wartezeit nach jeder Phase, bis die nächste erscheint.
+    const waits = useMemo(() => [1600, ...result.criteria.map(() => 720), 1500, exam ? 1700 : 650 + 3 * 430, 1100, 1700], [result.criteria, exam]);
+    const total = rankUp ? idx.rank + 1 : idx.xp + 1;
+    const [step, setStep] = useState(reduceMotion ? total : 0);
+    const [rankClosed, setRankClosed] = useState(false);
+    const shown = (index: number) => step > index;
+
+    useEffect(() => {
+        if (step >= total) return;
+        const timer = window.setTimeout(() => {
+            if (step >= 1 && step <= n) tick();
+            else if (step === idx.score) tick();
+            else if (step === idx.xp && result.xp > 0) success();
+            else if (step === idx.rank) celebrate();
+            setStep(step + 1);
+        }, step === 0 ? 250 : waits[step - 1]);
+        return () => window.clearTimeout(timer);
+    }, [step, total, waits, n, idx.score, idx.xp, idx.rank, result.xp]);
+
+    // Sterne einzeln mit Haptik, der Stempel mit einem schweren Schlag.
+    const verdictShown = shown(idx.verdict);
+    useEffect(() => {
+        if (!verdictShown || reduceMotion) return;
+        if (exam) {
+            const timer = window.setTimeout(thud, 380);
+            return () => window.clearTimeout(timer);
+        }
+        const timers = Array.from({ length: stars }, (_, index) => window.setTimeout(index === 2 ? celebrate : pop, 250 + index * 430));
+        return () => timers.forEach((timer) => window.clearTimeout(timer));
+    }, [verdictShown, exam, stars, reduceMotion]);
+
+    const background = `linear-gradient(to bottom, ${tint(exam ? "var(--r-exam)" : tone, 36)}, var(--r-bg) 58%)`;
+    const animateIn = { initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.45, ease } };
+
+    return <motion.div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain" style={{ background }} role="dialog" aria-modal="true" aria-label="Verkostung"
+        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <motion.div className="mx-auto w-full max-w-xl px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))]"
+            animate={exam && verdictShown && !reduceMotion ? { x: [0, -12, 10, -7, 4, 0] } : { x: 0 }} transition={{ duration: 0.45, delay: 0.38 }}>
+            <div className="flex h-11 items-center justify-between">
+                <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">{exam ? "Prüfung · Ergebnis" : "Verkostung"}</p>
+                {step < total && <button type="button" onClick={() => setStep(total)} className="flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-r-muted transition active:scale-95">
+                    <SkipForward size={15} aria-hidden="true" />Überspringen
+                </button>}
+            </div>
+
+            <div className="mt-4 flex items-center gap-3">
+                <span className={`grid h-14 w-14 place-items-center rounded-full ${exam ? "bg-r-exam text-white" : "bg-r-accent text-r-on-accent"} shadow-lg`}>
+                    {exam ? <Gavel size={24} aria-hidden="true" /> : <ChefHat size={26} aria-hidden="true" />}
+                </span>
+                <div>
+                    <p className="font-display text-2xl leading-tight font-semibold text-r-ink">{result.jury}</p>
+                    <AnimatePresence mode="wait" initial={false}>
+                        {shown(n)
+                            ? <motion.p key="done" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm text-r-muted">hat entschieden.</motion.p>
+                            : <motion.p key="tasting" exit={{ opacity: 0 }} className="flex items-center gap-1 text-sm text-r-muted">
+                                {exam ? "prüft dein Gericht" : "probiert"}
+                                {[0, 1, 2].map((dot) => <motion.span key={dot} className="inline-block h-1 w-1 rounded-full bg-current" animate={reduceMotion ? undefined : { y: [0, -3, 0] }} transition={{ duration: 0.7, repeat: Infinity, delay: dot * 0.15 }} />)}
+                            </motion.p>}
+                    </AnimatePresence>
+                </div>
+            </div>
+
+            <ul className="mt-6 space-y-2.5">
+                {result.criteria.map((criterion, index) => shown(index + 1) && <motion.li key={criterion.name} {...animateIn} className="rounded-[1.25rem] border border-r-line bg-r-surface p-4">
+                    <div className="flex items-center justify-between gap-3">
+                        <span className="flex items-center gap-2 text-sm font-semibold text-r-ink">{criterion.name}{criterion.weight !== 1 && <span className="rounded-full bg-r-line px-1.5 py-0.5 text-[10px] font-bold text-r-muted">×{String(criterion.weight).replace(".", ",")}</span>}</span>
+                        <span className={`text-lg font-bold tabular-nums ${exam && criterion.score < 4 ? "text-r-exam" : "text-r-ink"}`}>{criterion.score}<span className="text-xs text-r-muted">/10</span></span>
+                    </div>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-r-line">
+                        <motion.div className={`h-full rounded-full ${exam && criterion.score < 4 ? "bg-r-exam" : "bg-r-accent"}`} initial={{ width: 0 }} animate={{ width: `${criterion.score * 10}%` }} transition={{ duration: 0.7, delay: 0.15, ease }} />
+                    </div>
+                    <p className="mt-2 text-sm leading-6 text-r-muted">{criterion.comment}</p>
+                </motion.li>)}
+            </ul>
+
+            {shown(idx.score) && <motion.div {...animateIn} className="relative mt-5 overflow-hidden rounded-[1.75rem] border border-r-line bg-r-raised p-6 text-center shadow-xl">
+                <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">Gesamt</p>
+                <p className="mt-1 font-display text-7xl leading-none font-semibold text-r-ink"><CountUp to={score} duration={1.2} /><span className="text-2xl text-r-muted">/100</span></p>
+                <div className={`mt-5 flex items-center justify-center gap-3 ${exam ? "h-14" : "h-16"}`}>
+                    {!exam && verdictShown && [0, 1, 2].map((index) => <motion.span key={index}
+                        initial={reduceMotion ? false : { scale: 0, rotate: -60, opacity: 0 }} animate={{ scale: index < stars ? 1 : 0.8, rotate: 0, opacity: 1 }}
+                        transition={{ delay: 0.25 + index * 0.43, type: "spring", stiffness: 420, damping: 13 }} className="relative">
+                        <Star size={index === 1 ? 54 : 44} strokeWidth={1.5} className={index < stars ? "fill-r-gold text-r-gold drop-shadow-[0_4px_10px_var(--r-gold)]" : "fill-r-line text-r-muted/30"} />
+                        {index < stars && index === stars - 1 && !reduceMotion && <Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={stars === 3 ? 26 : 12} distance={stars === 3 ? 170 : 90} />}
+                    </motion.span>)}
+                </div>
+                {!exam && verdictShown && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 + stars * 0.43 }} className="text-sm font-semibold text-r-ink">
+                    {stars === 3 ? "Drei Sterne. Perfekt." : stars === 2 ? "Zwei Sterne – stark." : stars === 1 ? "Ein Stern – geschafft." : "Noch kein Stern – aber weiter geht's trotzdem."}
+                </motion.p>}
+                {exam && verdictShown && <motion.div className="pointer-events-none absolute inset-x-0 bottom-5 grid place-items-center"
+                    initial={reduceMotion ? false : { scale: 2.8, opacity: 0, rotate: -22 }} animate={{ scale: 1, opacity: 1, rotate: -9 }}
+                    transition={{ delay: 0.15, type: "spring", stiffness: 520, damping: 22 }}>
+                    <span className={`rounded-xl border-[5px] border-double px-4 py-1 font-display text-[1.7rem] font-bold tracking-[0.08em] uppercase ${passed ? "border-emerald-500 text-emerald-500" : "border-r-exam text-r-exam"}`}>
+                        {passed ? "Bestanden" : "Nicht bestanden"}
+                    </span>
+                </motion.div>}
+            </motion.div>}
+
+            {shown(idx.feedback) && <motion.div {...animateIn} className="mt-5 space-y-2.5">
+                {exam && passed && <div className="flex items-center gap-4 rounded-[1.5rem] border border-r-gold/50 bg-r-gold/10 p-4">
+                    <motion.span initial={reduceMotion ? false : { scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 300, damping: 14 }}
+                        className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#e0525a,#8e1a22)] text-3xl shadow-[0_8px_20px_-6px_rgba(142,26,34,0.8)] ring-4 ring-[#8e1a22]/30">🔥</motion.span>
+                    <div><p className="font-semibold text-r-ink">Siegel „Röststraße“ erhalten</p><p className="text-sm leading-6 text-r-muted">Das Tor öffnet sich – Region 3 kommt aus dem Nebel.</p></div>
+                </div>}
+                {exam && !passed && <div className="rounded-[1.5rem] border border-r-exam/40 bg-r-exam/10 p-4">
+                    <p className="flex items-center gap-2 font-semibold text-r-ink"><RotateCcw size={16} className="text-r-exam" aria-hidden="true" />Nachprüfung</p>
+                    <p className="mt-1 text-sm leading-6 text-r-muted">Kein Kriterium darf unter 4 liegen. Erst kommt eine Nachhilfe-Station zum Garpunkt, dann die Nachprüfung mit einem neuen Gericht.</p>
+                </div>}
+                <div className="rounded-[1.5rem] border border-r-line bg-r-surface p-4">
+                    <p className="flex items-center gap-2 text-xs font-bold text-r-accent"><ThumbsUp size={14} aria-hidden="true" />Das war stark</p>
+                    <p className="mt-1.5 text-sm leading-6 text-r-ink">{result.strong}</p>
+                </div>
+                <div className="rounded-[1.5rem] border border-r-line bg-r-surface p-4">
+                    <p className="flex items-center gap-2 text-xs font-bold text-r-gold"><Sparkles size={14} aria-hidden="true" />Nächstes Mal</p>
+                    <p className="mt-1.5 text-sm leading-6 text-r-ink">{result.next}</p>
+                </div>
+            </motion.div>}
+
+            {shown(idx.xp) && <motion.div {...animateIn} className="mt-5 rounded-[1.75rem] border border-r-line bg-r-raised p-5">
+                <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-r-ink">{rankLabel((rankUp && !rankClosed ? before : after).rank)}</span>
+                    <motion.span initial={reduceMotion ? false : { scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 15 }}
+                        className={`rounded-full px-3 py-1 text-sm font-bold tabular-nums ${result.xp > 0 ? "bg-r-accent text-r-on-accent" : "bg-r-line text-r-muted"}`}>+{result.xp} XP</motion.span>
+                </div>
+                <XpBar ratio={rankUp && !rankClosed ? 1 : after.ratio} className="mt-3 h-2.5" />
+                <p className="mt-2 text-xs text-r-muted">{after.next ? <>Noch <span className="font-semibold text-r-ink tabular-nums">{(after.next.xp - (xpBefore + result.xp)).toLocaleString("de-DE")} XP</span> bis {rankLabel(after.next)}</> : "Höchster Rang erreicht."}</p>
+                {result.skills.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">
+                    {result.skills.map((skill, index) => <motion.li key={skill.skill} initial={reduceMotion ? false : { opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.3 + index * 0.15 }}
+                        className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${skill.to > skill.from ? "bg-r-accent/15 text-r-ink" : "bg-r-line text-r-muted"}`}>
+                        {skill.to > skill.from && <ArrowUp size={12} className="text-r-accent" aria-hidden="true" />}{skill.skill} · Stufe {skill.to}
+                    </motion.li>)}
+                </ul>}
+            </motion.div>}
+
+            {step >= total && <motion.button {...animateIn} type="button" whileTap={{ scale: 0.97 }} onClick={onDone}
+                className={`mt-6 min-h-14 w-full rounded-full text-[15px] font-bold shadow-lg ${exam && !passed ? "bg-r-exam text-white" : "bg-r-accent text-r-on-accent"}`}>
+                {exam && !passed ? "Zur Nachhilfe-Station" : "Zurück zur Karte"}
+            </motion.button>}
+        </motion.div>
+
+        <AnimatePresence>
+            {rankUp && shown(idx.rank) && !rankClosed && <RankUp key="rank" before={before.rank} after={after.rank}
+                next={after.next ? `${rankLabel(after.next)}${after.next.exam ? ` – mit ${after.next.exam}` : ""}` : null} onClose={() => setRankClosed(true)} />}
+        </AnimatePresence>
+    </motion.div>;
+}
+
+function RankUp({ before, after, next, onClose }: { before: Rank; after: Rank; next: string | null; onClose: () => void }) {
+    const reduceMotion = useReducedMotion();
+    const [swapped, setSwapped] = useState(Boolean(reduceMotion));
+    useEffect(() => {
+        if (swapped) return;
+        const timer = window.setTimeout(() => { pop(); setSwapped(true); }, 900);
+        return () => window.clearTimeout(timer);
+    }, [swapped]);
+    return <motion.div className="fixed inset-0 z-[80] grid place-items-center bg-black/65 p-6 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <motion.div className="relative w-full max-w-sm rounded-[2rem] border border-r-line bg-r-raised p-7 text-center shadow-2xl"
+            initial={{ scale: 0.8, y: 40 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, opacity: 0 }} transition={{ type: "spring", stiffness: 300, damping: 22 }}>
+            <p className="text-[11px] font-semibold tracking-[0.24em] text-r-accent uppercase">Rang-Aufstieg</p>
+            <div className="relative mx-auto mt-4 grid h-32 place-items-center">
+                <span aria-hidden="true" className="absolute h-32 w-32 rounded-full bg-r-accent/25 blur-2xl" />
+                <AnimatePresence mode="popLayout">
+                    <motion.span key={swapped ? "new" : "old"} initial={swapped ? { scale: 0.3, opacity: 0 } : false} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 1.4, opacity: 0, filter: "blur(6px)" }}
+                        transition={{ type: "spring", stiffness: 380, damping: 14 }}>
+                        <ChefAvatar {...avatarProps(swapped ? after : before)} size={84} />
+                    </motion.span>
+                </AnimatePresence>
+                {swapped && !reduceMotion && <Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={28} distance={180} />}
+            </div>
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: swapped ? 1 : 0, y: swapped ? 0 : 10 }} className="mt-4">
+                <p className="font-display text-[2.1rem] leading-tight font-semibold text-r-ink">{after.title}</p>
+                {after.sub && <p className="mt-0.5 text-lg font-semibold text-r-accent">{after.sub}</p>}
+            </motion.div>
+            {next && <p className="mt-2 text-sm leading-6 text-r-muted">Nächster Rang: {next}</p>}
+            <button type="button" onClick={() => { tick(); onClose(); }} className="mt-6 min-h-12 w-full rounded-full bg-r-accent text-sm font-bold text-r-on-accent transition active:scale-95">Weiter</button>
+        </motion.div>
+    </motion.div>;
+}
