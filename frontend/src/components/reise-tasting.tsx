@@ -1,12 +1,13 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- Fotos sind generierte Data-URLs */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, ChefHat, Gavel, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp } from "lucide-react";
+import { ArrowUp, Check, ChefHat, Gavel, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick } from "@/lib/haptics";
 import { TastingResult, weightedScore } from "@/lib/reise-mock";
-import { Rank, avatarProps, rankLabel, starsFor, xpProgress } from "@/lib/reise";
+import { Rank, Station, avatarProps, rankLabel, starsFor, xpProgress } from "@/lib/reise";
 import { Burst, ChefAvatar, CountUp, XpBar, ease, tint } from "@/components/reise-ui";
 
 /**
@@ -32,7 +33,33 @@ export function Tasting({ result, kind, tone, xpBefore, onDone }: {
     const total = rankUp ? idx.rank + 1 : idx.xp + 1;
     const [step, setStep] = useState(reduceMotion ? total : 0);
     const [rankClosed, setRankClosed] = useState(false);
+    const [scrolled, setScrolled] = useState(false);
     const shown = (index: number) => step > index;
+
+    // Mitscrollen: Jedes neue Element wird ins Bild geholt – außer man hat selbst nach oben gescrollt
+    // oder übersprungen. Wer wieder ganz nach unten scrollt, wird wieder mitgenommen.
+    const scroller = useRef<HTMLDivElement>(null);
+    const manual = useRef(false);
+    const skipped = useRef(false);
+    useEffect(() => {
+        const element = scroller.current;
+        if (!element || step === 0 || skipped.current || manual.current) return;
+        const frame = requestAnimationFrame(() => {
+            const blocks = element.querySelectorAll<HTMLElement>("[data-follow]");
+            const last = blocks[blocks.length - 1];
+            if (!last) return;
+            const overflow = last.getBoundingClientRect().bottom + 24 - element.getBoundingClientRect().bottom;
+            if (overflow > 2) element.scrollTo({ top: element.scrollTop + overflow, behavior: reduceMotion ? "auto" : "smooth" });
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [step, reduceMotion]);
+
+    function onScroll() {
+        const element = scroller.current;
+        if (!element) return;
+        setScrolled(element.scrollTop > 8);
+        if (element.scrollTop + element.clientHeight >= element.scrollHeight - 48) manual.current = false;
+    }
 
     useEffect(() => {
         if (step >= total) return;
@@ -61,18 +88,20 @@ export function Tasting({ result, kind, tone, xpBefore, onDone }: {
     const background = `linear-gradient(to bottom, ${tint(exam ? "var(--r-exam)" : tone, 36)}, var(--r-bg) 58%)`;
     const animateIn = { initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.45, ease } };
 
-    return <motion.div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain" style={{ background }} role="dialog" aria-modal="true" aria-label="Verkostung"
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-        <motion.div className="mx-auto w-full max-w-xl px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))]"
-            animate={exam && verdictShown && !reduceMotion ? { x: [0, -12, 10, -7, 4, 0] } : { x: 0 }} transition={{ duration: 0.45, delay: 0.38 }}>
-            <div className="flex h-11 items-center justify-between">
+    return <motion.div ref={scroller} className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain" style={{ background }} role="dialog" aria-modal="true" aria-label="Verkostung"
+        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        onScroll={onScroll} onWheel={() => { manual.current = true; }} onTouchMove={() => { manual.current = true; }}>
+        <div className={`sticky top-0 z-10 border-b transition-colors duration-300 ${scrolled ? "border-r-line bg-r-bg/80 backdrop-blur-md" : "border-transparent"}`}>
+            <div className="mx-auto box-content flex h-12 max-w-xl items-center justify-between px-5 pt-[env(safe-area-inset-top)]">
                 <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">{exam ? "Prüfung · Ergebnis" : "Verkostung"}</p>
-                {step < total && <button type="button" onClick={() => setStep(total)} className="flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-r-muted transition active:scale-95">
+                {step < total && <button type="button" onClick={() => { skipped.current = true; setStep(total); }} className="-mr-3 flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-r-muted transition active:scale-95">
                     <SkipForward size={15} aria-hidden="true" />Überspringen
                 </button>}
             </div>
-
-            <div className="mt-4 flex items-center gap-3">
+        </div>
+        <motion.div className="mx-auto w-full max-w-xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]"
+            animate={exam && verdictShown && !reduceMotion ? { x: [0, -12, 10, -7, 4, 0] } : { x: 0 }} transition={{ duration: 0.45, delay: 0.38 }}>
+            <div className="mt-3 flex items-center gap-3">
                 <span className={`grid h-14 w-14 place-items-center rounded-full ${exam ? "bg-r-exam text-white" : "bg-r-accent text-r-on-accent"} shadow-lg`}>
                     {exam ? <Gavel size={24} aria-hidden="true" /> : <ChefHat size={26} aria-hidden="true" />}
                 </span>
@@ -90,7 +119,7 @@ export function Tasting({ result, kind, tone, xpBefore, onDone }: {
             </div>
 
             <ul className="mt-6 space-y-2.5">
-                {result.criteria.map((criterion, index) => shown(index + 1) && <motion.li key={criterion.name} {...animateIn} className="rounded-[1.25rem] border border-r-line bg-r-surface p-4">
+                {result.criteria.map((criterion, index) => shown(index + 1) && <motion.li key={criterion.name} data-follow {...animateIn} className="rounded-[1.25rem] border border-r-line bg-r-surface p-4">
                     <div className="flex items-center justify-between gap-3">
                         <span className="flex items-center gap-2 text-sm font-semibold text-r-ink">{criterion.name}{criterion.weight !== 1 && <span className="rounded-full bg-r-line px-1.5 py-0.5 text-[10px] font-bold text-r-muted">×{String(criterion.weight).replace(".", ",")}</span>}</span>
                         <span className={`text-lg font-bold tabular-nums ${exam && criterion.score < 4 ? "text-r-exam" : "text-r-ink"}`}>{criterion.score}<span className="text-xs text-r-muted">/10</span></span>
@@ -102,10 +131,10 @@ export function Tasting({ result, kind, tone, xpBefore, onDone }: {
                 </motion.li>)}
             </ul>
 
-            {shown(idx.score) && <motion.div {...animateIn} className="relative mt-5 overflow-hidden rounded-[1.75rem] border border-r-line bg-r-raised p-6 text-center shadow-xl">
+            {shown(idx.score) && <motion.div data-follow {...animateIn} className="relative mt-5 overflow-hidden rounded-[1.75rem] border border-r-line bg-r-raised p-6 text-center shadow-xl">
                 <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">Gesamt</p>
                 <p className="mt-1 font-display text-7xl leading-none font-semibold text-r-ink"><CountUp to={score} duration={1.2} /><span className="text-2xl text-r-muted">/100</span></p>
-                <div className={`mt-5 flex items-center justify-center gap-3 ${exam ? "h-14" : "h-16"}`}>
+                <div className={`mt-5 flex items-center justify-center gap-3 ${!exam ? "h-16" : passed ? "h-14" : "h-20"}`}>
                     {!exam && verdictShown && [0, 1, 2].map((index) => <motion.span key={index}
                         initial={reduceMotion ? false : { scale: 0, rotate: -60, opacity: 0 }} animate={{ scale: index < stars ? 1 : 0.8, rotate: 0, opacity: 1 }}
                         transition={{ delay: 0.25 + index * 0.43, type: "spring", stiffness: 420, damping: 13 }} className="relative">
@@ -119,13 +148,14 @@ export function Tasting({ result, kind, tone, xpBefore, onDone }: {
                 {exam && verdictShown && <motion.div className="pointer-events-none absolute inset-x-0 bottom-5 grid place-items-center"
                     initial={reduceMotion ? false : { scale: 2.8, opacity: 0, rotate: -22 }} animate={{ scale: 1, opacity: 1, rotate: -9 }}
                     transition={{ delay: 0.15, type: "spring", stiffness: 520, damping: 22 }}>
-                    <span className={`rounded-xl border-[5px] border-double px-4 py-1 font-display text-[1.7rem] font-bold tracking-[0.08em] uppercase ${passed ? "border-emerald-500 text-emerald-500" : "border-r-exam text-r-exam"}`}>
-                        {passed ? "Bestanden" : "Nicht bestanden"}
+                    <span className={`flex flex-col items-center rounded-xl border-[5px] border-double px-4 py-1 font-display font-bold uppercase ${passed ? "border-emerald-500 text-emerald-500" : "border-r-exam text-r-exam"}`}>
+                        {!passed && <span className="pl-[0.42em] text-[0.95rem] leading-tight tracking-[0.42em]">Nicht</span>}
+                        <span className="text-[1.7rem] leading-tight tracking-[0.08em]">Bestanden</span>
                     </span>
                 </motion.div>}
             </motion.div>}
 
-            {shown(idx.feedback) && <motion.div {...animateIn} className="mt-5 space-y-2.5">
+            {shown(idx.feedback) && <motion.div data-follow {...animateIn} className="mt-5 space-y-2.5">
                 {exam && passed && <div className="flex items-center gap-4 rounded-[1.5rem] border border-r-gold/50 bg-r-gold/10 p-4">
                     <motion.span initial={reduceMotion ? false : { scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 300, damping: 14 }}
                         className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#e0525a,#8e1a22)] text-3xl shadow-[0_8px_20px_-6px_rgba(142,26,34,0.8)] ring-4 ring-[#8e1a22]/30">🔥</motion.span>
@@ -145,7 +175,7 @@ export function Tasting({ result, kind, tone, xpBefore, onDone }: {
                 </div>
             </motion.div>}
 
-            {shown(idx.xp) && <motion.div {...animateIn} className="mt-5 rounded-[1.75rem] border border-r-line bg-r-raised p-5">
+            {shown(idx.xp) && <motion.div data-follow {...animateIn} className="mt-5 rounded-[1.75rem] border border-r-line bg-r-raised p-5">
                 <div className="flex items-center justify-between">
                     <span className="text-sm font-semibold text-r-ink">{rankLabel((rankUp && !rankClosed ? before : after).rank)}</span>
                     <motion.span initial={reduceMotion ? false : { scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 15 }}
@@ -161,7 +191,7 @@ export function Tasting({ result, kind, tone, xpBefore, onDone }: {
                 </ul>}
             </motion.div>}
 
-            {step >= total && <motion.button {...animateIn} type="button" whileTap={{ scale: 0.97 }} onClick={onDone}
+            {step >= total && <motion.button data-follow {...animateIn} type="button" whileTap={{ scale: 0.97 }} onClick={onDone}
                 className={`mt-6 min-h-14 w-full rounded-full text-[15px] font-bold shadow-lg ${exam && !passed ? "bg-r-exam text-white" : "bg-r-accent text-r-on-accent"}`}>
                 {exam && !passed ? "Zur Nachhilfe-Station" : "Zurück zur Karte"}
             </motion.button>}
@@ -203,5 +233,46 @@ function RankUp({ before, after, next, onClose }: { before: Rank; after: Rank; n
             {next && <p className="mt-2 text-sm leading-6 text-r-muted">Nächster Rang: {next}</p>}
             <button type="button" onClick={() => { tick(); onClose(); }} className="mt-6 min-h-12 w-full rounded-full bg-r-accent text-sm font-bold text-r-on-accent transition active:scale-95">Weiter</button>
         </motion.div>
+    </motion.div>;
+}
+
+/**
+ * Phase 1: Abgeschlossen ohne Jury. Ein kurzer Moment zum Feiern, dann zurück zur Karte – dort hüpft der Koch
+ * zur nächsten Station. Ab Phase 2 kommt hier die Verkostung mit Sternen und XP.
+ */
+export function Cooked({ station, again, planning, onDone }: { station: Station; again: boolean; planning: boolean; onDone: () => void }) {
+    const reduceMotion = useReducedMotion();
+    const exam = station.kind === "exam";
+    useEffect(() => {
+        if (reduceMotion) return;
+        const timer = window.setTimeout(celebrate, 420);
+        return () => window.clearTimeout(timer);
+    }, [reduceMotion]);
+    return <motion.div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto px-6 py-10" role="dialog" aria-modal="true" aria-label="Gekocht"
+        style={{ background: `radial-gradient(circle at 50% 35%, ${tint(exam ? "var(--r-gold)" : "var(--r-accent)", 30)}, var(--r-bg) 70%)` }}
+        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <div className="w-full max-w-sm text-center">
+            <div className="relative mx-auto grid h-48 w-48 place-items-center">
+                <motion.span initial={reduceMotion ? false : { scale: 0.3, rotate: -20, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 14, delay: 0.1 }}
+                    className="block h-44 w-44 overflow-hidden rounded-full border-4 border-r-accent shadow-[0_30px_60px_-20px_rgba(0,0,0,0.8)]">
+                    {station.image ? <img src={station.image} alt="" className="h-full w-full object-cover" />
+                        : <span className="grid h-full w-full place-items-center bg-[radial-gradient(circle_at_50%_42%,#ffffff_0%,#f3efe6_58%,#ddd5c4_100%)] text-7xl">{station.emoji}</span>}
+                </motion.span>
+                <motion.span initial={reduceMotion ? false : { scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 15, delay: 0.42 }}
+                    className="absolute right-3 bottom-3 grid h-14 w-14 place-items-center rounded-full border-4 border-r-bg bg-r-accent text-r-on-accent shadow-lg">
+                    <Check size={28} strokeWidth={3} aria-hidden="true" />
+                </motion.span>
+                {!reduceMotion && <span className="absolute inset-0 grid place-items-center"><Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={26} distance={170} /></span>}
+            </div>
+            <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5, duration: 0.5, ease }}>
+                <p className="mt-6 text-[11px] font-semibold tracking-[0.22em] text-r-accent uppercase">{exam ? "Prüfung geschafft" : again ? "Nochmal gekocht" : `Station ${station.number} geschafft`}</p>
+                <p className="mt-1 font-display text-[2.4rem] leading-tight font-semibold text-r-ink">Gekocht!</p>
+                <p className="mt-1 text-[15px] leading-6 text-r-muted">{station.title}</p>
+                {planning && <p className="mt-4 rounded-2xl border border-r-line bg-r-surface px-4 py-3 text-sm leading-6 text-r-ink">Das Tor öffnet sich: Die nächste Region kommt gerade aus dem Nebel.</p>}
+                <p className="mt-4 text-xs leading-5 text-r-muted">Bald bewertet hier die Jury dein Foto und vergibt Sterne und XP.</p>
+                <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={() => { tick(); onDone(); }}
+                    className="mt-7 min-h-14 w-full rounded-full bg-r-accent text-[15px] font-bold text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)]">Zurück zur Karte</motion.button>
+            </motion.div>
+        </div>
     </motion.div>;
 }

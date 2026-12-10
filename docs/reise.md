@@ -1,12 +1,14 @@
 # Reise – Kochen lernen als Spiel
 
-Stand: 10.12.2026 · Phase 0 (Mockup mit Testdaten) ist gebaut, ab Phase 1 kommen echte Daten.
+Stand: 10.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1 ist gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`), aber bisher nur mit einer Fake-KI getestet.
 
 ## Idee
 
-Du wählst eine **Welt** (ein Thema, z. B. „Low Cal, High Protein“) und läufst auf einer vertikalen Karte von **Station** zu **Station**. Jede Station ist ein KI-Gericht mit einem **Lernziel** und einer zusätzlichen **Lernschicht** (Warum?, Profi-Tipp, typischer Fehler, woran erkennst du's, Zusatzschritte, Zwischenfotos, Lexikon). Gespeichert wird nur das normale Rezept. Eine **Jury** bewertet Fotos und Selbsteinschätzung, die Punkte bringen XP und Ränge.
+Du wählst eine **Welt** (ein Thema mit einem festen Format, z. B. „Mittagessen, Low Cal, High Protein“ oder „Kaffee“) und läufst auf einer vertikalen Karte von **Station** zu **Station**. Jede Station ist ein KI-Gericht mit einem **Lernziel** und einer zusätzlichen **Lernschicht** (Warum?, Profi-Tipp, typischer Fehler, woran erkennst du's, Zusatzschritte, Zwischenfotos, Lexikon). Gespeichert wird nur das normale Rezept. Eine **Jury** bewertet Fotos und Selbsteinschätzung, die Punkte bringen XP und Ränge.
 
 Aufbau: Welt → Regionen (ca. 5 Stationen + Regionsprüfung) → Stationen.
+
+**Eine Welt pro Format.** Jede Welt liefert genau eine Art Gericht, z. B. nur Mittagessen oder nur Kaffee. In einer Mahlzeiten-Welt ist jede Station eine **ganze Mahlzeit**, nie nur eine Sauce oder Beilage. Das Lernziel darf trotzdem auf einem Teil liegen: dann ist es ein einfaches Gericht, bei dem die Sauce der Mehrwert ist.
 
 ## Entscheidungen
 
@@ -16,25 +18,51 @@ Aufbau: Welt → Regionen (ca. 5 Stationen + Regionsprüfung) → Stationen.
 - **Jede Abgabe schaltet die nächste Station frei.** Prüfungen muss man bestehen.
 - **Sterne pro Station** (1–3), nachkochen verbessert sie, und jeder Versuch bleibt an der Station sichtbar.
 - Die Jury wächst mit dem Rang: erst Ausbilder, dann Küchenchef, dann Inspektor.
-- Hell oder dunkel: wird nach Phase 0 entschieden.
+- **Look: dunkel** (Espresso-Töne, mehr Kontrast für Icons). Akzentfarben nur aus der warmen Crave-Palette (`WORLD_ACCENTS` in `lib/reise.ts`: Safran, Glut, Paprika, Latte, Honig, Salbei), kein Türkis.
 
 ## Ränge
 
-| Rang | ab XP | Hürde |
-|---|---|---|
-| Küchenhilfe | 0 | |
-| Lehrling · 1./2./3. Lehrjahr | 150 / 500 / 1.000 | |
-| Jungkoch (Commis) | 1.800 | Gesellenprüfung |
-| Demi-Chef de Partie | 3.000 | |
-| Chef de Partie | 4.500 | |
-| Sous-Chef | 7.000 | |
-| Küchenchef | 10.000 | |
-| Küchenmeister | 14.000 | Meisterprüfung |
-| ★ / ★★ / ★★★ | 20.000 / 28.000 / 40.000 | Inspektor |
+Der höchste Rang liegt bei grob **500 Gerichten**.
+
+| Rang | ab XP | ≈ Gerichte | Hürde |
+|---|---|---|---|
+| Küchenhilfe | 0 | 0 | |
+| Lehrling · 1./2./3. Lehrjahr | 150 / 500 / 1.000 | 2 / 5 / 10 | |
+| Jungkoch (Commis) | 3.000 | 25 | Gesellenprüfung |
+| Demi-Chef de Partie | 7.000 | 50 | |
+| Chef de Partie | 12.000 | 80 | |
+| Sous-Chef | 18.000 | 115 | |
+| Küchenchef | 25.000 | 160 | |
+| Küchenmeister | 35.000 | 220 | Meisterprüfung |
+| ★ / ★★ / ★★★ | 50.000 / 65.000 / 80.000 | 310 / 400 / 500 | Inspektor |
 
 Die XP laufen weiter, aber Titel mit Hürde gibt es erst nach bestandener Prüfung. Die Werte stehen in `frontend/src/lib/reise.ts` (`RANKS`).
 
-**XP pro Station:** `(100 + 15 × (Region − 1)) × Score/100`. Zwischenfotos geben +10 % (höchstens +20 %), eine bestandene Regionsprüfung ×3. Beim Nachkochen zählt nur die Verbesserung gegenüber dem besten Versuch.
+**XP pro Station:** `(100 + 10 × (Region − 1)) × Score/100`, der Regionsbonus endet bei 150 (ab Region 6). Zwischenfotos geben +10 % (höchstens +20 %), eine bestandene Regionsprüfung ×3. Beim Nachkochen zählt nur die Verbesserung gegenüber dem besten Versuch.
+
+Die Gerichte-Spalte rechnet mit einem Schnitt von 75 Punkten und +10 % für Fotos: Eine Region (5 Stationen + Prüfung) bringt ab Region 6 rund 990 XP, also ~165 XP pro Gericht. Durch die Obergrenze beim Regionsbonus hängt der Rang an der Zahl der Gerichte und nicht daran, wie tief man in einer Welt ist.
+
+## Welt erschaffen
+
+1. **Eingabe:** Du beschreibst frei, was du lernen willst (z. B. „Mittagessen im Cut, viel Protein, schnell“), optional mit Regeln.
+2. **Prüfung durch die KI:** Sie erkennt das Format (Mittagessen, Kaffee, Kuchen …), macht die Regeln messbar und meldet Widersprüche (z. B. 70 g Protein bei 350 kcal, vegan).
+3. **Rückfragen, die für diese Welt zählen:** 3–6 Fragen als Auswahl oder Skala, z. B. „Wie scharf magst du es?“, „Wie viel Zeit hast du mittags?“, „Meal-Prep oder frisch?“, „Hast du einen Bräter?“. Was im Küchenprofil schon steht, wird nicht gefragt.
+4. **Steckbrief:** Name, Tagline, Format, Regeln, Vorlieben, Akzentfarbe aus der Palette, ein KI-generiertes Welt-Icon und die Planung von Region 1. Dann beginnt die Reise.
+
+## Küchenprofil (global)
+
+Gilt für alle Welten und wird nie doppelt gefragt:
+
+- **Allergien und Unverträglichkeiten:** harte Ausschlüsse, auch als Spur.
+- **Abneigungen:** Zutaten, die du nicht magst.
+- **Geräte:** Pfanne, Bräter, Ofen, Siebträger … Beantwortet man in einer Welt eine Geräte-Frage, landet die Antwort hier.
+
+## Bilder und Deko
+
+- **Welt-Icons** generiert die KI beim Erschaffen, im einheitlichen Stil statt generischer Emojis.
+- **Koch-Avatar:** Beim Start wird einmal ein eigener Koch generiert. Bei jedem neuen Rang entsteht einmalig eine neue Version, mit dem Start-Bild als Vorlage, damit es dieselbe Figur bleibt (größere Mütze, Streifen, Sterne). Jede Version wird gespeichert.
+- **Gerichte** zeigen ihr generiertes Bild als Teller auf der Karte.
+- **Schwebende Zutaten:** Jede Station hat 1–2 Schlüsselzutaten als Emoji, die versetzt neben ihr schweben (Ingwer-Gericht → 🫚). Die Hintergrund-Deko einer Region ist kleiner und leicht unscharf, damit die Zutaten davor stehen.
 
 ## Jury
 
@@ -81,9 +109,9 @@ Wer durchfällt, kocht zuerst eine Nachhilfe-Station für das schwächste Kriter
 
 ## Phasen
 
-0. **Look & Feel** ✅: Karte, Eintauchen, Lektion, Verkostungs-Show, Prüfungs-Intro, Stempel, Rang-Aufstieg, Haptik und hell/dunkel als Mockup mit Testdaten (`lib/reise-mock.ts`).
-1. **Fundament & Generierung:** Tabellen (`learn_worlds`, `learn_regions`, `learn_stages`, `learn_attempts`, `learn_profiles`), Welt anlegen (KI-Steckbrief, Geräte, Ausschlüsse, Einkaufsradius), Regionsplanung, Station generieren (erst Koch, dann Ausbilder und Bild parallel, im Hintergrund mit Fortschritt), Prüfung der Weltregeln, Schutz vor Wiederholungen, Karte und Lektion an echte Daten anschließen, Rezept speichern.
-2. **Verkostung, Sterne & XP:** Abgabe, Jury, Sterne, XP, Fähigkeiten (Stufe und Form), Versuche pro Station, beim Nachkochen Hinweise aus dem letzten Versuch.
+0. **Look & Feel** ✅: Karte, Eintauchen, Lektion, Verkostungs-Show (scrollt mit), Prüfungs-Intro, Stempel, Rang-Aufstieg, Haptik und schwebende Zutaten als Mockup mit Testdaten (`lib/reise-mock.ts`).
+1. **Fundament & Generierung** (gebaut, mit echter KI noch ungetestet): Tabellen (`learn_worlds`, `learn_regions`, `learn_stages`, `learn_attempts`, `learn_profiles`), Küchenprofil, Welt erschaffen (Eingabe → KI-Prüfung → Rückfragen → Steckbrief mit Welt-Icon), Start-Avatar, Regionsplanung, Station generieren (erst Koch, dann Ausbilder und Bild parallel, im Hintergrund mit Fortschritt), Prüfung der Weltregeln, Schutz vor Wiederholungen, Karte und Lektion an echte Daten anschließen, Rezept speichern. „Fertig gekocht“ legt bis Phase 2 einen Versuch ohne Punkte an, und die Prüfung wird bis Phase 3 wie eine Station gekocht. `WORLD_ACCENTS` steht auch in `backend/app/reise.py` und muss mit `lib/reise.ts` gleich bleiben.
+2. **Verkostung, Sterne & XP:** Abgabe, Jury, Sterne, XP, Fähigkeiten (Stufe und Form), Versuche pro Station, beim Nachkochen Hinweise aus dem letzten Versuch, neuer Avatar bei jedem Rang-Aufstieg.
 3. **Prüfungen:** Regionsprüfung mit Theorie, Nachhilfe und Nachprüfung, Tor-Animation, Siegel, Gesellen- und Meisterprüfung, Jury-Wechsel.
 4. **Immersion & Sammeln:** Wahrzeichen-Bilder pro Region, Avatar-Ausrüstung, Profil mit Fähigkeiten-Netz, Lexikon und Urkunden, perfekte Regionen in Gold.
 5. **Sterne-Ära & Feinschliff:** Inspektor, nächste Station vorgenerieren, „Anderes Gericht“, Zutaten auf die Einkaufsliste, Welten archivieren.

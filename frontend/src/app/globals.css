@@ -15,7 +15,7 @@
   --color-cream: #f4efcf;
   --color-linen: #fcfbf6;
   --font-sans: var(--font-sora);
-  /* Reise: Titel in einer Serifenschrift (Bilderbuch-Gefühl); Farben kommen aus .reise-dark / .reise-light */
+  /* Reise: Titel in einer Serifenschrift (Bilderbuch-Gefühl); Farben kommen aus .reise */
   --font-display: var(--font-fraunces), Georgia, serif;
   --color-r-bg: var(--r-bg);
   --color-r-surface: var(--r-surface);
@@ -182,29 +182,16 @@ input[placeholder="Zutat"] {
   min-width: 0;
 }
 
-/* Reise: zwei Looks zum Vergleichen (Phase 0). Die Akzentfarbe (--r-accent) setzt jede Welt selbst. */
-.reise-dark {
+/* Reise: eigener, dunkler Look (Espresso-Töne). Die Akzentfarbe (--r-accent) setzt jede Welt selbst. */
+.reise {
   --r-bg: #15110d;
   --r-surface: rgba(255, 247, 232, 0.06);
   --r-raised: #231c15;
   --r-ink: #f8f1e3;
   --r-muted: rgba(248, 241, 227, 0.64);
   --r-line: rgba(248, 241, 227, 0.1);
-  --r-gold: #f6c544;
+  --r-gold: #ffd458;
   --r-exam: #ff5a5f;
-  --r-on-accent: #13241c;
+  --r-on-accent: #2a1c08;
   color-scheme: dark;
-}
-
-.reise-light {
-  --r-bg: #fcfbf6;
-  --r-surface: #ffffff;
-  --r-raised: #ffffff;
-  --r-ink: #423421;
-  --r-muted: rgba(109, 71, 42, 0.86);
-  --r-line: rgba(66, 52, 33, 0.09);
-  --r-gold: #e8a312;
-  --r-exam: #c8283a;
-  --r-on-accent: #ffffff;
-  color-scheme: light;
 }

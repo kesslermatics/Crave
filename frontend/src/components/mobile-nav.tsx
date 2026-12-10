@@ -7,7 +7,6 @@ import { BookOpen, Gift, House, LucideIcon, Map as MapIcon, ShoppingBasket } fro
 import { MouseEvent, useEffect, useState } from "react";
 
 import { tick } from "@/lib/haptics";
-import { useReiseLook } from "@/lib/reise-look";
 import { useShoppingList } from "@/lib/shopping-list";
 
 type Tab = { href: string; icon: LucideIcon; label: string; matches: (path: string) => boolean };
@@ -67,7 +66,7 @@ export function MobileNav() {
     const shoppingCount = useShoppingList().length;
     const keyboardOpen = useKeyboardOpen();
     // In der dunklen Reise wird auch die Leiste dunkel, sonst reißt sie die Bühne auf.
-    const dark = useReiseLook() === "dark" && pathname.startsWith("/reise");
+    const dark = pathname.startsWith("/reise");
 
     if (bareRoutes.some((route) => pathname.startsWith(route))) return null;
 

@@ -1,11 +1,12 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- Bilder sind generierte Data-URLs */
 
 import { MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Check, Flag, Lock, ScrollText, Sparkles } from "lucide-react";
+import { Check, Flag, Lock, RotateCcw, ScrollText, Sparkles } from "lucide-react";
 
 import { pop } from "@/lib/haptics";
-import { Rank, Region, Station, World, avatarProps, stationStars } from "@/lib/reise";
+import { Rank, Region, Station, World, avatarProps, shortDate, stationStars } from "@/lib/reise";
 import { ChefAvatar, Plate, Stars, ease, tint } from "@/components/reise-ui";
 
 export type Point = { x: number; y: number };
@@ -45,10 +46,11 @@ function layout(world: World, width: number) {
     const nodes: MapNode[] = raw.map(({ up: value, ...node }) => ({ ...node, y: flip(value) }));
     const points: Point[] = [{ x: center, y: flip(70) }, ...nodes.map(({ x, y }) => ({ x, y })), { x: center, y: flip(up + 150) }];
     const currentIndex = nodes.findIndex((node) => node.station.state === "current");
-    const reached = currentIndex === -1 ? nodes.length : currentIndex;
+    // Leuchtender Weg bis zur aktuellen Station; ohne aktuelle (nächste Region wird geplant) bis zur letzten.
+    const reached = currentIndex === -1 ? nodes.length + 1 : currentIndex + 2;
     return {
         height, nodes, points, currentIndex,
-        donePoints: points.slice(0, reached + 2),
+        donePoints: points.slice(0, reached),
         heads: heads.map(({ region, up: value }) => ({ region, y: flip(value) })),
         bands: bands.map(({ region, from, to }) => ({ region, top: flip(to), bottom: flip(from) })),
         fogHead: flip(fogHead),
@@ -73,12 +75,15 @@ function smoothPath(points: Point[]) {
 /** Feste Pseudo-Zufallszahl 0–1 – Deko soll bei jedem Render gleich liegen. */
 const seeded = (seed: number) => { const value = Math.sin(seed * 12.9898) * 43758.5453; return value - Math.floor(value); };
 
-export function ReiseMap({ world, rank, generated, arrivedFrom, shaking, onOpen }: {
-    world: World; rank: Rank; generated: Set<string>;
+export function ReiseMap({ world, rank, avatarImage, arrivedFrom, shaking, onOpen, onRetryPlan }: {
+    world: World; rank: Rank;
+    /** Der generierte Koch der Person; bis er fertig ist, zeichnet die Karte den gezeichneten. */
+    avatarImage: string | null;
     /** Station, von der der Avatar gerade herüberhüpft (nach einer Abgabe). */
     arrivedFrom: string | null;
     shaking: string | null;
     onOpen: (station: Station, region: Region, origin: Point) => void;
+    onRetryPlan: () => void;
 }) {
     const reduceMotion = useReducedMotion();
     const ref = useRef<HTMLDivElement>(null);
@@ -94,17 +99,21 @@ export function ReiseMap({ world, rank, generated, arrivedFrom, shaking, onOpen 
         return () => observer.disconnect();
     }, []);
 
-    // Beim Öffnen einer Welt dort starten, wo man steht – nicht ganz unten am Start.
+    // Beim Öffnen einer Welt dort starten, wo man steht – nicht ganz unten am Start. Ist eine neue Region
+    // fertig geplant (vorher gab es keine aktuelle Station), sanft zur neuen Station mitfahren.
     useEffect(() => {
-        if (!ref.current || scrolledFor.current === world.id) return;
-        scrolledFor.current = world.id;
-        const current = map.nodes[map.currentIndex];
+        const key = `${world.id}:${map.currentIndex >= 0}`;
+        if (!ref.current || scrolledFor.current === key) return;
+        const first = !scrolledFor.current?.startsWith(`${world.id}:`);
+        scrolledFor.current = key;
+        const current = map.nodes[map.currentIndex] ?? map.nodes[map.nodes.length - 1];
         const top = ref.current.getBoundingClientRect().top + window.scrollY + (current ? current.y : 0);
-        window.scrollTo({ top: Math.max(0, top - window.innerHeight * 0.55), behavior: "instant" });
+        window.scrollTo({ top: Math.max(0, top - window.innerHeight * 0.55), behavior: first ? "instant" : "smooth" });
     }, [map, world.id]);
 
-    const current = map.nodes[map.currentIndex] ?? null;
-    const previous = current ? map.nodes[map.currentIndex - 1] ?? null : null;
+    // Ohne aktuelle Station (die nächste Region wird gerade geplant) wartet der Koch auf der letzten.
+    const current = map.nodes[map.currentIndex] ?? map.nodes[map.nodes.length - 1] ?? null;
+    const previous = map.currentIndex > 0 ? map.nodes[map.currentIndex - 1] : null;
     const hopFrom = previous ?? { x: width / 2, y: map.startY };
     const dx = current ? hopFrom.x - current.x : 0;
     const dy = current ? hopFrom.y - current.y : 0;
@@ -120,10 +129,11 @@ export function ReiseMap({ world, rank, generated, arrivedFrom, shaking, onOpen 
             top, height: bottom - top,
             background: `linear-gradient(to bottom, transparent, ${tint(region.tone, 18)} 14%, ${tint(region.tone, 22)} 60%, ${tint(region.tone, 14)} 92%, transparent)`,
         }}>
-            {Array.from({ length: 9 }, (_, index) => {
+            {/* Hintergrund-Deko: klein und leicht unscharf, damit die Zutaten der Stationen davor stehen */}
+            {Array.from({ length: 7 }, (_, index) => {
                 const seed = region.number * 31 + index;
-                const left = seeded(seed) < 0.5 ? 3 + seeded(seed + 1) * 15 : 80 + seeded(seed + 1) * 15;
-                return <motion.span key={index} className="absolute text-2xl opacity-40 select-none"
+                const left = seeded(seed) < 0.5 ? 2 + seeded(seed + 1) * 9 : 87 + seeded(seed + 1) * 9;
+                return <motion.span key={index} className="absolute text-lg opacity-30 blur-[1px] select-none"
                     style={{ left: `${left}%`, top: `${8 + seeded(seed + 2) * 84}%`, rotate: `${(seeded(seed + 3) - 0.5) * 40}deg` }}
                     animate={reduceMotion ? undefined : { y: [0, -6, 0] }} transition={{ duration: 3 + seeded(seed + 4) * 3, repeat: Infinity, ease: "easeInOut" }}>
                     {region.decor[index % region.decor.length]}
@@ -147,7 +157,7 @@ export function ReiseMap({ world, rank, generated, arrivedFrom, shaking, onOpen 
         {/* Start */}
         <div className="absolute left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1.5" style={{ top: map.startY }}>
             <span className="flex items-center gap-2 rounded-full border border-r-line bg-r-raised px-4 py-2 text-xs font-semibold text-r-ink shadow-lg">
-                <Flag size={14} className="text-r-accent" aria-hidden="true" />Start · {world.started}
+                <Flag size={14} className="text-r-accent" aria-hidden="true" />Start · {shortDate(world.started)}
             </span>
             <span className="text-[11px] text-r-muted">Hier begann deine Reise</span>
         </div>
@@ -180,7 +190,7 @@ export function ReiseMap({ world, rank, generated, arrivedFrom, shaking, onOpen 
         })}
 
         {/* Stationen */}
-        {map.nodes.map((node) => <StationNode key={node.station.id} node={node} center={width / 2} generated={generated.has(node.station.id)} shaking={shaking === node.station.id}
+        {map.nodes.map((node) => <StationNode key={node.station.id} node={node} center={width / 2} shaking={shaking === node.station.id}
             onClick={(event) => open(event, node)} />)}
 
         {/* Avatar: hüpft von der letzten Station auf die aktuelle */}
@@ -190,7 +200,9 @@ export function ReiseMap({ world, rank, generated, arrivedFrom, shaking, onOpen 
             transition={{ duration: arrivedFrom ? 1.1 : 0.9, delay: arrivedFrom ? 0.5 : 0.7, ease: "easeInOut", times: [0, 0.5, 1] }}
             onAnimationComplete={() => { if (arrivedFrom) pop(); }}>
             <motion.div animate={reduceMotion ? undefined : { y: [0, -5, 0] }} transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}>
-                <ChefAvatar {...avatarProps(rank)} size={52} />
+                {avatarImage
+                    ? <img src={avatarImage} alt="" className="mt-6 h-[52px] w-[52px] rounded-full border-[3px] border-r-accent object-cover shadow-[0_10px_24px_-8px_rgba(0,0,0,0.7)]" />
+                    : <ChefAvatar {...avatarProps(rank)} size={52} />}
             </motion.div>
         </motion.div>}
 
@@ -201,17 +213,29 @@ export function ReiseMap({ world, rank, generated, arrivedFrom, shaking, onOpen 
                 animate={reduceMotion ? undefined : { x: [0, 40, 0] }} transition={{ duration: 9 + index * 2, repeat: Infinity, ease: "easeInOut" }} />)}
         </div>
         <div className="absolute left-1/2 w-[min(80%,320px)] -translate-x-1/2 -translate-y-1/2 text-center" style={{ top: map.fogHead + 40 }}>
-            <span className="mx-auto grid h-16 w-16 place-items-center rounded-[1.25rem] border border-dashed border-r-muted/40 text-3xl opacity-60 blur-[1.5px]">{world.upcoming.emoji}</span>
+            <motion.span className={`mx-auto grid h-16 w-16 place-items-center rounded-[1.25rem] border border-dashed border-r-muted/40 text-3xl ${world.planning ? "" : "opacity-60 blur-[1.5px]"}`}
+                animate={world.planning && !reduceMotion ? { opacity: [0.4, 1, 0.4], filter: ["blur(2px)", "blur(0px)", "blur(2px)"] } : undefined}
+                transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}>{world.upcoming.emoji}</motion.span>
             <p className="mt-3 text-[10px] font-semibold tracking-[0.2em] text-r-muted uppercase">Region {world.upcoming.number}</p>
-            <p className="font-display text-xl text-r-ink/70">Noch im Nebel</p>
-            <p className="mt-1 text-xs leading-5 text-r-muted">Besteh die Prüfung, dann lichtet sich der Nebel.</p>
+            {world.planning
+                ? <><p className="font-display text-xl text-r-ink">Der Nebel lichtet sich …</p><p className="mt-1 text-xs leading-5 text-r-muted">Die KI plant die nächsten Stationen.</p></>
+                : world.plan_error
+                    ? <>
+                        <p className="font-display text-xl text-r-ink/80">Der Nebel bleibt dicht</p>
+                        <p className="mt-1 text-xs leading-5 text-r-muted">{world.plan_error}</p>
+                        <button type="button" onClick={onRetryPlan} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-r-accent px-4 text-sm font-bold text-r-on-accent transition active:scale-95">
+                            <RotateCcw size={15} aria-hidden="true" />Erneut versuchen
+                        </button>
+                    </>
+                    : <><p className="font-display text-xl text-r-ink/70">Noch im Nebel</p><p className="mt-1 text-xs leading-5 text-r-muted">Besteh die Prüfung, dann lichtet sich der Nebel.</p></>}
         </div>
     </div>;
 }
 
-function StationNode({ node, center, generated, shaking, onClick }: { node: MapNode; center: number; generated: boolean; shaking: boolean; onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
+function StationNode({ node, center, shaking, onClick }: { node: MapNode; center: number; shaking: boolean; onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
     const reduceMotion = useReducedMotion();
     const { station, x, y, size } = node;
+    const generated = station.phase === "ready";
     const exam = station.kind === "exam";
     const labelLeft = x > center + 4;
     const stars = stationStars(station);
@@ -231,7 +255,7 @@ function StationNode({ node, center, generated, shaking, onClick }: { node: MapN
                     ? <span className="grid h-full w-full place-items-center rounded-full bg-[radial-gradient(circle_at_50%_40%,color-mix(in_oklab,var(--r-accent)_35%,var(--r-raised)),var(--r-raised))]">
                         <motion.span animate={reduceMotion ? undefined : { rotate: [0, 12, -12, 0], scale: [1, 1.12, 1] }} transition={{ duration: 2.6, repeat: Infinity }}><Sparkles size={30} className="text-r-accent" /></motion.span>
                     </span>
-                    : <Plate emoji={station.emoji} size={size} />}
+                    : <Plate emoji={station.emoji} image={station.image} size={size} />}
             </span>;
 
     return <motion.div className="absolute z-10" style={{ left: x - size / 2, top: y - size / 2, width: size, height: size }}
@@ -251,6 +275,18 @@ function StationNode({ node, center, generated, shaking, onClick }: { node: MapN
             {face}
         </motion.button>
 
+        {/* Schlüsselzutaten schweben versetzt neben dem Teller – auf der Seite ohne Beschriftung */}
+        {!exam && !locked && (!isCurrent || generated) && station.float?.slice(0, 2).map((emoji, index) => {
+            const side = labelLeft ? 1 : -1;
+            const glyph = index === 0 ? 26 : 20;
+            return <motion.span key={emoji} aria-hidden="true" className="pointer-events-none absolute leading-none drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)] select-none"
+                style={{ fontSize: glyph, left: size / 2 + side * (size / 2 + (index === 0 ? 16 : 6)) - glyph / 2, top: index === 0 ? -12 : size - 10 }}
+                initial={reduceMotion ? false : { scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 320, damping: 14, delay: 0.3 + index * 0.15 }}>
+                <motion.span className="block" animate={reduceMotion ? undefined : { y: [0, -6, 0], rotate: [side * -6, side * 6, side * -6] }}
+                    transition={{ duration: 3.4 + index * 0.9, repeat: Infinity, ease: "easeInOut", delay: index * 0.6 }}>{emoji}</motion.span>
+            </motion.span>;
+        })}
+
         {!exam && station.state === "done" && <span className="absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-full bg-r-raised/90 px-1.5 py-0.5 shadow-md"><Stars count={stars} size={12} /></span>}
 
         {exam
@@ -260,7 +296,7 @@ function StationNode({ node, center, generated, shaking, onClick }: { node: MapN
             </span>
             : <span className={`pointer-events-none absolute top-1/2 w-32 -translate-y-1/2 ${labelLeft ? "right-[calc(100%+14px)] text-right" : "left-[calc(100%+14px)] text-left"}`}>
                 <span className="block text-[10px] font-semibold tracking-[0.16em] text-r-muted uppercase">Station {station.number}</span>
-                <span className={`block text-[13px] leading-tight font-semibold ${locked ? "text-r-muted" : "text-r-ink"}`}>{locked ? station.teaser : isCurrent && !generated ? "Neues Gericht" : station.title}</span>
+                <span className={`line-clamp-3 text-[13px] leading-tight font-semibold ${locked ? "text-r-muted" : "text-r-ink"}`}>{locked ? station.teaser : isCurrent && !generated ? "Neues Gericht" : station.title}</span>
                 {isCurrent && <span className="mt-1 inline-block rounded-full bg-r-accent px-2 py-0.5 text-[10px] font-bold text-r-on-accent">{generated ? "Jetzt kochen" : station.teaser}</span>}
             </span>}
     </motion.div>;

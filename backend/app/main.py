@@ -17,6 +17,7 @@ from app.handicaps import router as handicaps_router
 from app.handicap_icons import fill_missing_icons, router as handicap_icons_router
 from app.events import admin_router as events_admin_router, fail_stale_generations, router as events_router
 from app.recipes import router as recipes_router
+from app.reise import fail_stale_reise, router as reise_router
 from app.shopping import router as shopping_router
 
 settings = get_settings()
@@ -33,6 +34,7 @@ async def lifespan(_: FastAPI):
     else:
         await initialize_database()
         await fail_stale_generations()
+        await fail_stale_reise()
         # Fill in missing handicap icons in the approved style without delaying startup.
         icon_task = asyncio.create_task(fill_missing_icons())
     yield
@@ -73,6 +75,7 @@ app.include_router(events_router)
 app.include_router(events_admin_router)
 app.include_router(handicap_icons_router)
 app.include_router(handicaps_router)
+app.include_router(reise_router)
 
 
 @app.middleware("http")

@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- Bilder sind generierte Data-URLs */
 
 import { CSSProperties, KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
@@ -151,7 +152,9 @@ export function Burst({ colors, count = 22, distance = 160 }: { colors: string[]
 }
 
 /** Teller-Thumbnail. Im Mockup ein Emoji, ab Phase 1 das generierte Bild. */
-export function Plate({ emoji, size, dim = false }: { emoji: string; size: number; dim?: boolean }) {
+/** Teller auf der Karte: das generierte Foto, solange es keins gibt das Emoji des Gerichts. */
+export function Plate({ emoji, image, size, dim = false }: { emoji: string; image?: string | null; size: number; dim?: boolean }) {
+    if (image) return <img src={image} alt="" className={`h-full w-full rounded-full object-cover ${dim ? "grayscale" : ""}`} />;
     return <span className={`grid h-full w-full place-items-center rounded-full bg-[radial-gradient(circle_at_50%_42%,#ffffff_0%,#f3efe6_58%,#ddd5c4_100%)] ${dim ? "grayscale" : ""}`}>
         <span style={{ fontSize: size * 0.46 }} className="leading-none drop-shadow-[0_3px_3px_rgba(0,0,0,0.18)]">{emoji}</span>
     </span>;

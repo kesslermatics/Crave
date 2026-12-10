@@ -264,3 +264,129 @@ class TeamSetting(Base):
 
     team_key: Mapped[str] = mapped_column(Text, primary_key=True)
     exclusions: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
+# --- Reise: Kochen lernen als Spiel (docs/reise.md). Welt → Regionen → Stationen, ein Profil pro Person. ---
+
+
+class LearnProfile(Base):
+    """Global per person: XP/rank and the kitchen profile every world respects (allergies, dislikes, equipment)."""
+
+    __tablename__ = "learn_profiles"
+
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    xp: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # False until the person has looked at the kitchen profile once (shown during the first world creation).
+    configured: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    allergies: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    dislikes: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    equipment: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    missing_equipment: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    avatar_pending: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class LearnAvatar(Base):
+    """The person's generated chef, one picture per rank (generated once when the rank is reached)."""
+
+    __tablename__ = "learn_avatars"
+
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    rank_index: Mapped[int] = mapped_column(Integer, primary_key=True)
+    image_data: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class LearnWorld(Base):
+    __tablename__ = "learn_worlds"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    emoji: Mapped[str] = mapped_column(String(16), nullable=False)
+    # What every station delivers, e.g. "Mittagessen" – always a whole meal of this kind.
+    meal: Mapped[str] = mapped_column(String(60), nullable=False)
+    recipe_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    tagline: Mapped[str] = mapped_column(String(200), nullable=False)
+    # The person's own words when creating the world.
+    brief: Mapped[str] = mapped_column(Text, nullable=False)
+    rules: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    # Machine-checkable limits: {"max_kcal": 600, "min_protein_g": 40, "max_minutes": 30}.
+    limits: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict)
+    # Answers to the world-specific questions: [{"question": "...", "answer": "..."}].
+    preferences: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list)
+    accent: Mapped[str] = mapped_column(String(16), nullable=False)
+    icon_motif: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    icon_data: Mapped[str | None] = mapped_column(Text)
+    icon_pending: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Region planning runs in the background; the map shows the fog meanwhile.
+    planning: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    plan_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class LearnRegion(Base):
+    __tablename__ = "learn_regions"
+    __table_args__ = (Index("ix_learn_regions_world_number", "world_id", "number", unique=True),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    world_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("learn_worlds.id", ondelete="CASCADE"), nullable=False)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    emoji: Mapped[str] = mapped_column(String(16), nullable=False)
+    theme: Mapped[str] = mapped_column(Text, nullable=False)
+    tone: Mapped[str] = mapped_column(String(16), nullable=False)
+    decor: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    # Teaser emoji for the region after this one (shown in the fog).
+    next_emoji: Mapped[str] = mapped_column(String(16), nullable=False, default="❓")
+    exam_quote: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    exam_passed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class LearnStage(Base):
+    """One station (or the region's exam): planned with the region, generated when the person opens it."""
+
+    __tablename__ = "learn_stages"
+    __table_args__ = (Index("ix_learn_stages_world_number", "world_id", "number", unique=True),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    world_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("learn_worlds.id", ondelete="CASCADE"), nullable=False)
+    region_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("learn_regions.id", ondelete="CASCADE"), nullable=False, index=True)
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False, default="station")
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    teaser: Mapped[str] = mapped_column(String(60), nullable=False)
+    emoji: Mapped[str] = mapped_column(String(16), nullable=False)
+    skills: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    # Learning goal from the region plan, the guide for generation.
+    focus: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # Key ingredients as emoji, floating next to the station on the map.
+    floating: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    # locked -> current -> done
+    state: Mapped[str] = mapped_column(String(8), nullable=False, default="locked")
+    # planned -> generating -> ready, or failed
+    phase: Mapped[str] = mapped_column(String(12), nullable=False, default="planned")
+    progress: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    error: Mapped[str | None] = mapped_column(Text)
+    # Plain RecipeCreate JSON (what gets saved) and the learning layer on top of it.
+    recipe: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    lesson: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    image_data: Mapped[str | None] = mapped_column(Text)
+    thumbnail_data: Mapped[str | None] = mapped_column(Text)
+    saved_recipe_id: Mapped[UUID | None] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class LearnAttempt(Base):
+    """One time the person cooked a station. Score and verdict come with the jury (Phase 2)."""
+
+    __tablename__ = "learn_attempts"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    stage_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("learn_stages.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    score: Mapped[int | None] = mapped_column(Integer)
+    verdict: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    image_data: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

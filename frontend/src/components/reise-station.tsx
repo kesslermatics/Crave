@@ -1,15 +1,16 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- Fotos sind generierte Data-URLs */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
     BookMarked, BookmarkPlus, Camera, Check, ChefHat, ChevronLeft, Clock, CookingPot, Dumbbell, Eye, Flame, FlaskConical, GraduationCap,
-    History, Lightbulb, LucideIcon, RotateCcw, Sparkles, TriangleAlert,
+    History, Lightbulb, LoaderCircle, LucideIcon, RotateCcw, Sparkles, TriangleAlert,
 } from "lucide-react";
 
-import { success, tick } from "@/lib/haptics";
-import { LESSONS } from "@/lib/reise-mock";
-import { Attempt, LessonCard, LessonCardKind, Region, SKILLS, Station, starsFor, stationStars } from "@/lib/reise";
+import { success, tick, warn } from "@/lib/haptics";
+import { Attempt, Lesson as LessonData, LessonCard, LessonCardKind, Region, SKILLS, Station, StageDetail, shortDate, starsFor, stationStars } from "@/lib/reise";
+import { reiseApi } from "@/lib/reise-api";
 import { Point } from "@/components/reise-map";
 import { Stars, ease, tint } from "@/components/reise-ui";
 
@@ -24,12 +25,13 @@ const CARDS: Record<LessonCardKind, { label: string; icon: LucideIcon; color: st
     letztes: { label: "Aus deinem letzten Versuch", icon: History, color: "#f59e0b" },
 };
 
-const LOADING_LINES = [
-    "Der Küchenchef wählt ein Gericht…",
-    "Deine bisherigen Stationen werden geprüft…",
-    "Die Zutaten werden bereitgelegt…",
-    "Dein Ausbilder schreibt Notizen an den Rand…",
-    "Das Foto wird angerichtet…",
+/** Kleine Zeilen unter dem echten Fortschritt, damit das Warten nicht still ist. */
+const SIDE_LINES = [
+    "Deine bisherigen Stationen werden geprüft …",
+    "Nichts darf sich wiederholen …",
+    "Die Regeln deiner Welt werden eingehalten …",
+    "Die Zutaten werden bereitgelegt …",
+    "Dein Ausbilder spitzt den Bleistift …",
 ];
 
 /** Kreis, der sich von der angetippten Station aus über den Bildschirm legt – und beim Schließen dorthin zurückzieht. */
@@ -41,18 +43,64 @@ export function DiveLayer({ origin, radius, background }: { origin: Point; radiu
         transition={{ duration: 0.62, ease }} />;
 }
 
-export function StationView({ station, region, origin, radius, needsGeneration, onGenerated, onClose, onTaste, onSave }: {
-    station: Station; region: Region; origin: Point; radius: number; needsGeneration: boolean;
-    onGenerated: () => void; onClose: () => void; onTaste: () => void; onSave: () => void;
+/**
+ * Eine Station: Beim ersten Öffnen erzeugt die KI das Gericht (Fortschritt kommt vom Backend), danach zeigt sie
+ * die Lektion. Beim Zurückkehren ist alles sofort da.
+ */
+export function StationView({ station, region, origin, radius, onClose, onCook, onSave }: {
+    station: Station; region: Region; origin: Point; radius: number;
+    onClose: () => void; onCook: (stage: StageDetail) => Promise<void>; onSave: (stage: StageDetail) => Promise<boolean>;
 }) {
     const [scrolled, setScrolled] = useState(false);
+    const [detail, setDetail] = useState<StageDetail | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [round, setRound] = useState(0);
+    const lastPhase = useRef<string | null>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        let timer = 0;
+        async function load(first: boolean) {
+            try {
+                let stage = await reiseApi.stage(station.id);
+                if (first && stage.phase === "planned" && stage.state !== "locked") {
+                    await reiseApi.generate(station.id);
+                    stage = await reiseApi.stage(station.id);
+                }
+                if (cancelled) return;
+                if (lastPhase.current === "generating" && stage.phase === "ready") success();
+                if (stage.phase === "failed" && lastPhase.current !== "failed") warn();
+                lastPhase.current = stage.phase;
+                setDetail(stage);
+                setError(null);
+                if (stage.phase === "generating") timer = window.setTimeout(() => load(false), 1800);
+            } catch (caught) {
+                if (!cancelled) setError(caught instanceof Error ? caught.message : "Die Station konnte nicht geladen werden.");
+            }
+        }
+        load(true);
+        return () => { cancelled = true; window.clearTimeout(timer); };
+    }, [station.id, round]);
+
+    async function retry() {
+        tick();
+        try {
+            await reiseApi.generate(station.id);
+            setDetail(null);
+            setRound((value) => value + 1);
+        } catch (caught) {
+            setError(caught instanceof Error ? caught.message : "Das hat nicht geklappt.");
+        }
+    }
+
+    const ready = detail?.phase === "ready" && detail.lesson ? detail : null;
     return <motion.div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={station.title}>
         <DiveLayer origin={origin} radius={radius} background={`linear-gradient(to bottom, ${tint(region.tone, 40)}, var(--r-bg) 55%)`} />
         <motion.div className="absolute inset-0 overflow-y-auto overscroll-contain" onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 12)} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.28, duration: 0.3 } }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
             <AnimatePresence mode="wait">
-                {needsGeneration
-                    ? <Kitchen key="kitchen" station={station} onReady={onGenerated} onClose={onClose} />
-                    : <Lesson key="lesson" station={station} region={region} scrolled={scrolled} onClose={onClose} onTaste={onTaste} onSave={onSave} />}
+                {ready && ready.lesson
+                    ? <Lesson key="lesson" stage={ready} lesson={ready.lesson} region={region} scrolled={scrolled} onClose={onClose} onCook={onCook} onSave={onSave} />
+                    : <Kitchen key="kitchen" station={station} detail={detail} error={error ?? (detail?.phase === "failed" ? detail.error : null)} onRetry={retry} onClose={onClose} />}
             </AnimatePresence>
         </motion.div>
     </motion.div>;
@@ -65,45 +113,64 @@ function BackButton({ onClose }: { onClose: () => void }) {
     </button>;
 }
 
-/** Ladebildschirm, solange die KI das Gericht erzeugt (im Mockup gespielt). */
-function Kitchen({ station, onReady, onClose }: { station: Station; onReady: () => void; onClose: () => void }) {
+/** Ladebildschirm, solange die KI das Gericht erzeugt – oder der Fehlerfall mit „Erneut versuchen“. */
+function Kitchen({ station, detail, error, onRetry, onClose }: { station: Station; detail: StageDetail | null; error: string | null; onRetry: () => void; onClose: () => void }) {
     const reduceMotion = useReducedMotion();
     const [line, setLine] = useState(0);
     useEffect(() => {
-        const lines = window.setInterval(() => setLine((value) => Math.min(value + 1, LOADING_LINES.length - 1)), 850);
-        const done = window.setTimeout(() => { success(); onReady(); }, 4200);
-        return () => { window.clearInterval(lines); window.clearTimeout(done); };
-    }, [onReady]);
+        const lines = window.setInterval(() => setLine((value) => (value + 1) % SIDE_LINES.length), 2600);
+        return () => window.clearInterval(lines);
+    }, []);
+    const progress = detail?.progress || (detail ? "Die Küche wird vorbereitet …" : "Die Station wird geöffnet …");
 
     return <motion.div exit={{ opacity: 0, scale: 1.04, transition: { duration: 0.3 } }} className="flex min-h-full flex-col px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-10">
         <BackButton onClose={onClose} />
         <div className="flex flex-1 flex-col items-center justify-center text-center">
             <div className="relative grid h-40 w-40 place-items-center">
-                <motion.span aria-hidden="true" className="absolute inset-0 rounded-full bg-r-accent/25 blur-2xl" animate={reduceMotion ? undefined : { scale: [1, 1.15, 1] }} transition={{ duration: 2, repeat: Infinity }} />
+                <motion.span aria-hidden="true" className={`absolute inset-0 rounded-full blur-2xl ${error ? "bg-r-exam/20" : "bg-r-accent/25"}`} animate={reduceMotion || error ? undefined : { scale: [1, 1.15, 1] }} transition={{ duration: 2, repeat: Infinity }} />
                 <span className="relative grid h-28 w-28 place-items-center rounded-full border border-r-line bg-r-raised shadow-xl">
-                    <CookingPot size={52} strokeWidth={1.6} className="text-r-accent" aria-hidden="true" />
+                    <CookingPot size={52} strokeWidth={1.6} className={error ? "text-r-exam" : "text-r-accent"} aria-hidden="true" />
                 </span>
-                {!reduceMotion && [0, 1, 2].map((index) => <motion.span key={index} aria-hidden="true" className="absolute top-2 h-8 w-1.5 rounded-full bg-r-ink/30"
+                {!reduceMotion && !error && [0, 1, 2].map((index) => <motion.span key={index} aria-hidden="true" className="absolute top-2 h-8 w-1.5 rounded-full bg-r-ink/30"
                     style={{ left: `${40 + index * 10}%` }} animate={{ y: [10, -26], opacity: [0, 0.8, 0], scaleY: [0.6, 1.2] }}
                     transition={{ duration: 1.6, repeat: Infinity, delay: index * 0.45, ease: "easeOut" }} />)}
             </div>
-            <p className="mt-8 text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">Station {station.number} · {station.teaser}</p>
-            <div className="mt-3 h-14" aria-live="polite">
-                <AnimatePresence mode="wait">
-                    <motion.p key={line} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.3 }}
-                        className="font-display text-2xl leading-snug text-r-ink">{LOADING_LINES[line]}</motion.p>
-                </AnimatePresence>
-            </div>
-            <div className="mt-6 h-1.5 w-48 overflow-hidden rounded-full bg-r-line">
-                <motion.div className="h-full rounded-full bg-r-accent" initial={{ width: "4%" }} animate={{ width: "100%" }} transition={{ duration: 4.2, ease: "easeInOut" }} />
-            </div>
+            <p className="mt-8 text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">{station.kind === "exam" ? "Prüfung" : `Station ${station.number}`} · {station.teaser}</p>
+            {error
+                ? <>
+                    <p className="mt-3 font-display text-2xl leading-snug text-r-ink">Da ist etwas angebrannt.</p>
+                    <p className="mt-2 max-w-xs text-sm leading-6 text-r-muted">{error}</p>
+                    <button type="button" onClick={onRetry} className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-full bg-r-accent px-6 text-sm font-bold text-r-on-accent shadow-lg transition active:scale-95">
+                        <RotateCcw size={16} aria-hidden="true" />Erneut versuchen
+                    </button>
+                </>
+                : <>
+                    <div className="mt-3 min-h-16" aria-live="polite">
+                        <AnimatePresence mode="wait">
+                            <motion.p key={progress} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.3 }}
+                                className="max-w-xs font-display text-2xl leading-snug text-r-ink">{progress}</motion.p>
+                        </AnimatePresence>
+                    </div>
+                    <div className="mt-5 h-1.5 w-48 overflow-hidden rounded-full bg-r-line">
+                        <motion.div className="h-full w-1/3 rounded-full bg-r-accent" animate={reduceMotion ? undefined : { x: ["-100%", "300%"] }} transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }} />
+                    </div>
+                    <AnimatePresence mode="wait">
+                        <motion.p key={line} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-4 text-xs text-r-muted">{SIDE_LINES[line]}</motion.p>
+                    </AnimatePresence>
+                    <p className="mt-8 max-w-xs text-xs leading-5 text-r-muted/80">Das dauert etwa eine Minute. Du kannst zur Karte zurück – die Küche arbeitet weiter.</p>
+                </>}
         </div>
     </motion.div>;
 }
 
-function Lesson({ station, region, scrolled, onClose, onTaste, onSave }: { station: Station; region: Region; scrolled: boolean; onClose: () => void; onTaste: () => void; onSave: () => void }) {
-    const lesson = station.lesson ? LESSONS[station.lesson] : null;
+function Lesson({ stage, lesson, region, scrolled, onClose, onCook, onSave }: {
+    stage: StageDetail; lesson: LessonData; region: Region; scrolled: boolean;
+    onClose: () => void; onCook: (stage: StageDetail) => Promise<void>; onSave: (stage: StageDetail) => Promise<boolean>;
+}) {
+    const station = stage;
     const [cardsOn, setCardsOn] = useState(true);
+    const [busy, setBusy] = useState(false);
+    const [saved, setSaved] = useState(stage.saved);
     const [doneSteps, setDoneSteps] = useState<Set<number>>(new Set());
     const [term, setTerm] = useState<string | null>(null);
     const stars = stationStars(station);
@@ -114,61 +181,67 @@ function Lesson({ station, region, scrolled, onClose, onTaste, onSave }: { stati
         setDoneSteps((current) => { const next = new Set(current); if (next.has(index)) next.delete(index); else next.add(index); return next; });
     }
 
+    async function cook() {
+        setBusy(true);
+        try { await onCook(stage); } finally { setBusy(false); }
+    }
+
+    async function save() {
+        setBusy(true);
+        try { if (await onSave(stage)) setSaved(true); } finally { setBusy(false); }
+    }
+
     const reveal = (delay: number) => ({ initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: { delay, duration: 0.5, ease } });
 
     return <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto w-full max-w-2xl">
         <div className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 transition-[background-color,border-color,backdrop-filter] duration-300 ${scrolled ? "border-r-line bg-r-bg/85 backdrop-blur-xl" : "border-transparent"}`}>
             <BackButton onClose={onClose} />
-            <span className="truncate rounded-full border border-r-line bg-r-raised/80 px-3 py-1.5 text-xs font-semibold text-r-ink backdrop-blur">Region {region.number} · Station {station.number}</span>
-            {lesson
-                ? <button type="button" onClick={() => { tick(); setCardsOn((on) => !on); }} aria-pressed={cardsOn}
-                    className={`flex h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold backdrop-blur transition active:scale-95 ${cardsOn ? "border-transparent bg-r-accent text-r-on-accent" : "border-r-line bg-r-raised/80 text-r-muted"}`}>
-                    <Lightbulb size={15} aria-hidden="true" />Lernkarten
-                </button>
-                : <span className="w-11" />}
+            <span className="truncate rounded-full border border-r-line bg-r-raised/80 px-3 py-1.5 text-xs font-semibold text-r-ink backdrop-blur">Region {region.number} · {station.kind === "exam" ? "Prüfung" : `Station ${station.number}`}</span>
+            <button type="button" onClick={() => { tick(); setCardsOn((on) => !on); }} aria-pressed={cardsOn}
+                className={`flex h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold backdrop-blur transition active:scale-95 ${cardsOn ? "border-transparent bg-r-accent text-r-on-accent" : "border-r-line bg-r-raised/80 text-r-muted"}`}>
+                <Lightbulb size={15} aria-hidden="true" />Lernkarten
+            </button>
         </div>
 
         <div className="px-5 pb-40">
-            {/* Titelbild: im Mockup ein Teller mit Emoji, ab Phase 1 das generierte Foto */}
+            {/* Titelbild: das generierte Foto; fehlt es (Bild-KI nicht erreichbar), ein Teller mit Emoji */}
             <motion.div {...reveal(0.05)} className="relative mt-1 grid aspect-[4/3] place-items-center overflow-hidden rounded-[2rem] shadow-[0_30px_60px_-30px_rgba(0,0,0,0.7)]"
                 style={{ background: `radial-gradient(circle at 50% 40%, color-mix(in oklab, ${region.tone} 55%, white), color-mix(in oklab, ${region.tone} 55%, black))` }}>
-                <span className="grid h-[62%] place-items-center rounded-full bg-[radial-gradient(circle_at_50%_42%,#ffffff_0%,#f3efe6_58%,#d9d0bd_100%)] shadow-[0_20px_40px_-14px_rgba(0,0,0,0.55)]" style={{ aspectRatio: "1" }}>
-                    <span className="text-[5.5rem] leading-none drop-shadow-[0_6px_6px_rgba(0,0,0,0.2)]">{lesson?.emoji ?? station.emoji}</span>
-                </span>
-                {isDone && <span className="absolute top-4 right-4 rounded-full bg-black/35 px-2.5 py-1.5 backdrop-blur"><Stars count={stars} size={16} /></span>}
+                {stage.photo
+                    ? <img src={stage.photo} alt={lesson.title} className="absolute inset-0 h-full w-full object-cover" />
+                    : <span className="grid h-[62%] place-items-center rounded-full bg-[radial-gradient(circle_at_50%_42%,#ffffff_0%,#f3efe6_58%,#d9d0bd_100%)] shadow-[0_20px_40px_-14px_rgba(0,0,0,0.55)]" style={{ aspectRatio: "1" }}>
+                        <span className="text-[5.5rem] leading-none drop-shadow-[0_6px_6px_rgba(0,0,0,0.2)]">{lesson.emoji}</span>
+                    </span>}
+                {isDone && stars > 0 && <span className="absolute top-4 right-4 rounded-full bg-black/35 px-2.5 py-1.5 backdrop-blur"><Stars count={stars} size={16} /></span>}
             </motion.div>
 
             <motion.div {...reveal(0.12)}>
                 <p className="mt-6 text-[11px] font-semibold tracking-[0.2em] text-r-accent uppercase">{station.kind === "exam" ? "Prüfung" : station.teaser}</p>
-                <h1 className="mt-1 font-display text-[2.3rem] leading-[1.05] font-semibold tracking-[-0.01em] text-r-ink">{lesson?.title ?? station.title}</h1>
-                {lesson && <p className="mt-3 text-[15px] leading-7 text-r-muted">{lesson.description}</p>}
-                {lesson && <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-r-ink">
+                <h1 className="mt-1 font-display text-[2.3rem] leading-[1.05] font-semibold tracking-[-0.01em] text-r-ink">{lesson.title}</h1>
+                <p className="mt-3 text-[15px] leading-7 text-r-muted">{lesson.description}</p>
+                <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-r-ink">
                     {[[Clock, `${lesson.minutes} Min.`], [Flame, `${lesson.kcal} kcal`], [Dumbbell, `${lesson.protein} g Protein`], [ChefHat, lesson.difficulty]].map(([Icon, label]) => {
                         const ChipIcon = Icon as LucideIcon;
                         return <span key={label as string} className="flex items-center gap-1.5 rounded-full border border-r-line bg-r-surface px-3 py-1.5"><ChipIcon size={13} className="text-r-accent" aria-hidden="true" />{label as string}</span>;
                     })}
-                </div>}
+                </div>
             </motion.div>
 
-            {station.attempts.length > 0 && <motion.div {...reveal(0.18)}><Attempts attempts={station.attempts} tone={region.tone} /></motion.div>}
+            {station.attempts.length > 0 && <motion.div {...reveal(0.18)}><Attempts attempts={station.attempts} tone={region.tone} emoji={station.emoji} image={station.image} /></motion.div>}
 
             <motion.section {...reveal(0.22)} className="mt-6 rounded-[1.75rem] border border-r-line bg-r-surface p-5">
                 <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">{isDone ? "Hier hast du gelernt" : "Heute lernst du"}</p>
                 <ul className="mt-3 space-y-3">
-                    {(lesson?.goals ?? station.skills.map((skill) => ({ skill, text: SKILLS[skill] }))).map((goal) => <li key={goal.text} className="flex gap-3">
+                    {lesson.goals.map((goal) => <li key={goal.text} className="flex gap-3">
                         <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-r-accent/15 text-r-accent"><GraduationCap size={15} aria-hidden="true" /></span>
                         <span><span className="block text-[15px] leading-6 font-semibold text-r-ink">{goal.text}</span><span className="text-xs text-r-muted">{SKILLS[goal.skill]}</span></span>
                     </li>)}
                 </ul>
             </motion.section>
 
-            {!lesson && <p className="mt-6 rounded-[1.5rem] border border-dashed border-r-line px-5 py-4 text-sm leading-6 text-r-muted">
-                Im Mockup haben nur „Hähnchenbrust aus der Pfanne“ (Station 2) und „Ofenlachs“ (Station 9) eine komplette Lektion. Ab Phase 1 erzeugt die KI sie für jede Station.
-            </p>}
-
-            {lesson && <>
+            <>
                 <section className="mt-8">
-                    <h2 className="font-display text-2xl font-semibold text-r-ink">Zutaten</h2>
+                    <h2 className="flex items-baseline justify-between gap-3 font-display text-2xl font-semibold text-r-ink">Zutaten{lesson.servings && <span className="font-sans text-xs font-semibold text-r-muted">{lesson.servings === 1 ? "1 Portion" : `${lesson.servings} Portionen`}</span>}</h2>
                     <ul className="mt-3 divide-y divide-r-line rounded-[1.5rem] border border-r-line bg-r-surface px-4">
                         {lesson.ingredients.map((ingredient) => <li key={ingredient.name} className="py-3">
                             {ingredient.note
@@ -211,7 +284,7 @@ function Lesson({ station, region, scrolled, onClose, onTaste, onSave }: { stati
                     </ol>
                 </section>
 
-                <section className="mt-10">
+                {lesson.glossary.length > 0 && <section className="mt-10">
                     <h2 className="flex items-center gap-2 font-display text-2xl font-semibold text-r-ink"><BookMarked size={20} className="text-r-accent" aria-hidden="true" />Neu im Lexikon</h2>
                     <div className="mt-3 flex flex-wrap gap-2">
                         {lesson.glossary.map((entry) => <button key={entry.term} type="button" onClick={() => { tick(); setTerm(term === entry.term ? null : entry.term); }} aria-expanded={term === entry.term}
@@ -222,17 +295,28 @@ function Lesson({ station, region, scrolled, onClose, onTaste, onSave }: { stati
                             {lesson.glossary.find((entry) => entry.term === term)?.text}
                         </motion.p>}
                     </AnimatePresence>
-                </section>
-            </>}
+                </section>}
+            </>
         </div>
 
         <div className="fixed inset-x-0 bottom-0 z-20 bg-[linear-gradient(to_top,var(--r-bg)_60%,transparent)] px-5 pt-8 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <div className="mx-auto flex max-w-2xl gap-2">
-                {isDone && <button type="button" onClick={onSave} aria-label="Rezept speichern" className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-r-line bg-r-raised text-r-ink transition active:scale-90"><BookmarkPlus size={20} aria-hidden="true" /></button>}
-                <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={onTaste}
-                    className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full bg-r-accent px-6 text-[15px] font-bold text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)]">
-                    {isDone ? <><RotateCcw size={18} aria-hidden="true" />{stars < 3 ? "Für ★★★ nachkochen" : "Nochmal kochen"}</> : <><ChefHat size={19} aria-hidden="true" />Fertig gekocht · Zur Verkostung</>}
-                </motion.button>
+                {isDone
+                    ? <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={save} disabled={busy || saved}
+                        className={`flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-bold transition ${saved ? "border border-r-line bg-r-raised text-r-muted" : "bg-r-accent text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)]"}`}>
+                        {busy ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : saved ? <Check size={18} aria-hidden="true" /> : <BookmarkPlus size={18} aria-hidden="true" />}
+                        {saved ? "Im Kochbuch gespeichert" : "Rezept ins Kochbuch"}
+                    </motion.button>
+                    : <>
+                        <button type="button" onClick={save} disabled={busy || saved} aria-label={saved ? "Im Kochbuch gespeichert" : "Rezept ins Kochbuch"}
+                            className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-r-line bg-r-raised text-r-ink transition active:scale-90 disabled:text-r-muted">
+                            {saved ? <Check size={20} aria-hidden="true" /> : <BookmarkPlus size={20} aria-hidden="true" />}
+                        </button>
+                        <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={cook} disabled={busy}
+                            className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full bg-r-accent px-6 text-[15px] font-bold text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)]">
+                            {busy ? <LoaderCircle size={19} className="animate-spin" aria-hidden="true" /> : <ChefHat size={19} aria-hidden="true" />}Fertig gekocht
+                        </motion.button>
+                    </>}
             </div>
         </div>
     </motion.div>;
@@ -252,16 +336,17 @@ function LessonCardView({ card }: { card: LessonCard }) {
     </motion.div>;
 }
 
-/** Jede Abgabe einer Station – für Vervollständiger: Wie bin ich besser geworden? */
-function Attempts({ attempts, tone }: { attempts: Attempt[]; tone: string }) {
-    const best = attempts.reduce((top, attempt) => Math.max(top, attempt.score), 0);
-    const points = attempts.map((attempt, index) => ({ x: attempts.length === 1 ? 50 : 8 + (index / (attempts.length - 1)) * 84, y: 44 - (attempt.score / 100) * 38 }));
+/** Jede Abgabe einer Station – für Vervollständiger: Wie bin ich besser geworden? (Scores gibt es ab Phase 2.) */
+function Attempts({ attempts, tone, emoji, image }: { attempts: Attempt[]; tone: string; emoji: string; image: string | null }) {
+    const scored = attempts.flatMap((attempt, index) => attempt.score === null ? [] : [{ index, score: attempt.score }]);
+    const best = scored.reduce((top, attempt) => Math.max(top, attempt.score), 0);
+    const points = scored.map((attempt, position) => ({ x: scored.length === 1 ? 50 : 8 + (position / (scored.length - 1)) * 84, y: 44 - (attempt.score / 100) * 38 }));
     return <section className="mt-6">
         <div className="flex items-end justify-between gap-3">
             <h2 className="font-display text-2xl font-semibold text-r-ink">Deine Versuche</h2>
-            <span className="flex items-center gap-2 text-xs font-semibold text-r-muted">Bestwert <span className="text-base text-r-ink tabular-nums">{best}</span><Stars count={starsFor(best)} size={12} /></span>
+            {scored.length > 0 && <span className="flex items-center gap-2 text-xs font-semibold text-r-muted">Bestwert <span className="text-base text-r-ink tabular-nums">{best}</span><Stars count={starsFor(best)} size={12} /></span>}
         </div>
-        {attempts.length > 1 && <div className="relative mt-3 h-12" aria-hidden="true">
+        {scored.length > 1 && <div className="relative mt-3 h-12" aria-hidden="true">
             <svg viewBox="0 0 100 48" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
                 {[50, 70, 88].map((threshold) => <line key={threshold} x1="0" x2="100" y1={44 - (threshold / 100) * 38} y2={44 - (threshold / 100) * 38} stroke="var(--r-line)" strokeWidth="1" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />)}
                 <motion.polyline points={points.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="var(--r-accent)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round"
@@ -272,18 +357,19 @@ function Attempts({ attempts, tone }: { attempts: Attempt[]; tone: string }) {
         </div>}
         <div className="-mx-5 mt-3 flex snap-x gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
             {attempts.map((attempt, index) => {
-                const isBest = attempt.score === best;
+                const isBest = attempt.score !== null && attempt.score === best;
                 return <article key={attempt.id} className={`w-44 shrink-0 snap-start rounded-[1.4rem] border p-2.5 ${isBest ? "border-r-gold/60 bg-r-gold/10" : "border-r-line bg-r-surface"}`}>
-                    <div className="relative grid aspect-square place-items-center rounded-2xl" style={{ background: tint(tone, 30) }}>
-                        <span className={`text-5xl ${index < attempts.length - 1 && !isBest ? "opacity-70 grayscale-[0.4]" : ""}`}>{attempt.emoji}</span>
+                    <div className="relative grid aspect-square place-items-center overflow-hidden rounded-2xl" style={{ background: tint(tone, 30) }}>
+                        {image ? <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <span className="text-5xl">{emoji}</span>}
                         {isBest && <span className="absolute top-2 left-2 rounded-full bg-r-gold px-2 py-0.5 text-[10px] font-bold text-[#3a2a00]">BESTWERT</span>}
                     </div>
-                    <p className="mt-2 text-[11px] font-semibold text-r-muted">Versuch {index + 1} · {attempt.date}</p>
-                    <p className="flex items-center justify-between"><span className="text-xl font-bold text-r-ink tabular-nums">{attempt.score}</span><Stars count={starsFor(attempt.score)} size={12} /></p>
-                    <p className="mt-1 line-clamp-3 text-xs leading-5 text-r-muted">{attempt.note}</p>
+                    <p className="mt-2 text-[11px] font-semibold text-r-muted">Versuch {index + 1} · {shortDate(attempt.date)}</p>
+                    {attempt.score === null
+                        ? <p className="flex items-center gap-1.5 text-sm font-semibold text-r-ink"><Check size={14} className="text-r-accent" aria-hidden="true" />Gekocht</p>
+                        : <p className="flex items-center justify-between"><span className="text-xl font-bold text-r-ink tabular-nums">{attempt.score}</span><Stars count={starsFor(attempt.score)} size={12} /></p>}
+                    {attempt.note && <p className="mt-1 line-clamp-3 text-xs leading-5 text-r-muted">{attempt.note}</p>}
                 </article>;
             })}
         </div>
     </section>;
 }
-
