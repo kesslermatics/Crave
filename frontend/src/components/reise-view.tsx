@@ -3,11 +3,12 @@
 
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { Check, ChevronDown, LoaderCircle, Plus, RotateCcw, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, LoaderCircle, Plus, RotateCcw, Sparkles, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
 
 import { dive, success, tick, warn } from "@/lib/haptics";
-import { Chef, EXAM_JURY, KitchenProfile, Region, SkillInfo, StageDetail, Station, World, WorldSummary, examType, juryName, rankLabel, worldStars, xpProgress } from "@/lib/reise";
+import { Chef, EXAM_JURY, KitchenProfile, Region, SkillInfo, StageDetail, Station, World, WorldSummary, examType, juryName, rankLabel, stationLabel, worldStars, xpProgress } from "@/lib/reise";
 import { SubmissionInput, reiseApi } from "@/lib/reise-api";
+import { Certificates, GearGrid, LexiconView, SkillNet, WishForm } from "@/components/reise-collection";
 import { KitchenProfileForm, WorldCreator } from "@/components/reise-create";
 import { ExamIntro } from "@/components/reise-exam";
 import { Point, ReiseMap } from "@/components/reise-map";
@@ -53,7 +54,8 @@ export function ReiseView() {
     const [arrivedFrom, setArrivedFrom] = useState<string | null>(null);
     const [shaking, setShaking] = useState<string | null>(null);
     const [layer, setLayer] = useState<Layer | null>(null);
-    const [sheet, setSheet] = useState<"worlds" | "profile" | null>(null);
+    const [sheet, setSheet] = useState<"worlds" | "profile" | "lexicon" | "wish" | null>(null);
+    const [sparkle, setSparkle] = useState<string | null>(null);
     const [deleting, setDeleting] = useState<string | null>(null);
     const { toast, show, hide } = useToast(4000);
     const pushed = useRef(false);
@@ -64,6 +66,8 @@ export function ReiseView() {
     const stars = shownWorld ? worldStars(shownWorld) : null;
     const allStations = shownWorld ? shownWorld.regions.flatMap((region) => region.stations.map((station) => ({ station, region }))) : [];
     const currentStation = allStations.find(({ station }) => station.state === "current")?.station ?? null;
+    const wishTarget = shownWorld?.wish?.left && shownWorld.wish.target ? allStations.find(({ station }) => station.id === shownWorld.wish?.target)?.station ?? null : null;
+    const latestGear = profile?.gear.length ? profile.gear[profile.gear.length - 1].key : null;
 
     const loadAll = useCallback(() => {
         Promise.all([reiseApi.profile(), reiseApi.worlds()])
@@ -97,7 +101,7 @@ export function ReiseView() {
     // Solange die KI im Hintergrund arbeitet (Region planen, Icon malen, Station kochen, Prüfung bewerten), die Karte nachladen.
     // Eine Prüfung schaltet erst mit dem Urteil weiter – das soll auch ankommen, wenn man die Verkostung vorher schließt.
     // Solange eine Ebene offen ist, wartet das, damit Tor und Koch sichtbar weiterziehen.
-    const busy = Boolean(shownWorld && (shownWorld.planning || shownWorld.icon_pending || allStations.some(({ station }) =>
+    const busy = Boolean(shownWorld && (shownWorld.planning || shownWorld.icon_pending || shownWorld.regions.some((region) => region.landmark.pending) || allStations.some(({ station }) =>
         station.phase === "generating" || (!layer && station.kind === "exam" && station.attempts.some((attempt) => attempt.phase === "judging")))));
     useEffect(() => {
         if (!busy || !worldId) return;
@@ -220,6 +224,18 @@ export function ReiseView() {
         }
     }
 
+    /** Der Wunsch ist eingeplant: Die Station funkelt auf der Karte. */
+    function wished(next: World) {
+        const target = shownWorld?.wish?.target ?? null;
+        setWorld(next);
+        setWorlds((list) => list?.map((item) => item.id === next.id ? summarize(next) : item) ?? list);
+        setSheet(null);
+        setSparkle(target);
+        window.setTimeout(() => setSparkle(null), 2600);
+        const station = next.regions.flatMap((region) => region.stations).find((item) => item.id === target);
+        show(station ? `Dein Wunsch: ${station.title}` : "Dein Wunsch ist eingeplant.");
+    }
+
     function openCreator() {
         tick();
         setSheet(null);
@@ -252,9 +268,13 @@ export function ReiseView() {
                                 <ChevronDown size={16} className="shrink-0 text-r-muted" aria-hidden="true" />
                             </button>
                             : <span className="px-1 font-display text-xl font-semibold">Reise</span>}
-                        {stars && stars.earned > 0 && <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-r-surface px-2.5 py-1.5 text-xs font-bold tabular-nums" aria-label={`${stars.earned} von ${stars.total} Sternen in dieser Welt`}>
-                            <Star size={13} className="fill-r-gold text-r-gold" aria-hidden="true" />{stars.earned}/{stars.total}
-                        </span>}
+                        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                            {stars && stars.earned > 0 && <span className="flex items-center gap-1 rounded-full bg-r-surface px-2.5 py-1.5 text-xs font-bold tabular-nums" aria-label={`${stars.earned} von ${stars.total} Sternen in dieser Welt`}>
+                                <Star size={13} className="fill-r-gold text-r-gold" aria-hidden="true" />{stars.earned}/{stars.total}
+                            </span>}
+                            {worlds?.length ? <button type="button" onClick={() => { tick(); setSheet("lexicon"); }} aria-label="Lexikon"
+                                className="grid h-9 w-9 place-items-center rounded-full bg-r-surface text-r-ink transition active:scale-90"><BookOpen size={17} aria-hidden="true" /></button> : null}
+                        </div>
                     </div>
                     <button type="button" onClick={() => { if (profile) { tick(); setSheet("profile"); } }} className="mt-2 flex w-full items-center gap-3 rounded-2xl text-left transition active:scale-[0.99]" aria-label="Deine Figur und dein Küchenprofil">
                         <Avatar profile={profile} size={40} />
@@ -290,10 +310,22 @@ export function ReiseView() {
                                         <span className="flex items-center gap-1.5 rounded-full bg-r-accent/15 px-2.5 py-1 text-[11px] font-semibold text-r-accent"><UtensilsCrossed size={12} aria-hidden="true" />Jede Station: {shownWorld.meal}</span>
                                         {shownWorld.rules.map((rule) => <span key={rule} className="rounded-full border border-r-line px-2.5 py-1 text-[11px] font-semibold text-r-muted">{rule}</span>)}
                                     </div>
+                                    <AnimatePresence initial={false}>
+                                        {wishTarget && <motion.button key="wish" type="button" onClick={() => { tick(); setSheet("wish"); }}
+                                            initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
+                                            className="relative mt-3 flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-r-gold/50 bg-r-gold/10 px-4 py-3 text-left transition active:scale-[0.98]">
+                                            <Sparkles size={18} className="shrink-0 text-r-gold" aria-hidden="true" />
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block text-sm font-semibold text-r-ink">Wunsch-Station frei</span>
+                                                <span className="block text-xs text-r-muted">Wähl selbst, was du als {stationLabel(wishTarget)} kochst.</span>
+                                            </span>
+                                            <ChevronDown size={16} className="shrink-0 -rotate-90 text-r-gold" aria-hidden="true" />
+                                        </motion.button>}
+                                    </AnimatePresence>
                                 </div>
                                 <div className="mx-auto max-w-2xl pb-[calc(5rem+env(safe-area-inset-bottom))]">
                                     <motion.div key={shownWorld.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, ease }}>
-                                        <ReiseMap world={shownWorld} rankIndex={progress.index} chef={chef} arrivedFrom={arrivedFrom} shaking={shaking} onOpen={onOpen} onRetryPlan={retryPlan} />
+                                        <ReiseMap world={shownWorld} rankIndex={progress.index} chef={chef} gear={latestGear} arrivedFrom={arrivedFrom} shaking={shaking} sparkle={sparkle} onOpen={onOpen} onRetryPlan={retryPlan} />
                                     </motion.div>
                                 </div>
                             </>}
@@ -355,7 +387,18 @@ export function ReiseView() {
                     {progress.blocked && progress.next && <p className="mt-4 rounded-2xl border border-r-gold/40 bg-r-gold/10 px-4 py-3 text-sm leading-6 text-r-ink">
                         Die XP für {rankLabel(progress.next)} hast du. Es fehlt nur noch die {progress.next.exam}: Deine nächste Regionsprüfung – egal in welcher Welt – wird dazu.
                     </p>}
+                    <GearGrid gear={profile.gear} />
+                    <Certificates certificates={profile.certificates} />
                     <Skills skills={profile.skills} />
+                    <section className="mt-7">
+                        <h3 className="font-display text-xl font-semibold">Freischaltungen</h3>
+                        <p className={`mt-2 flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm leading-6 ${profile.wishes ? "border-r-gold/40 bg-r-gold/10 text-r-ink" : "border-r-line bg-r-surface text-r-muted"}`}>
+                            <Sparkles size={17} className={`mt-1 shrink-0 ${profile.wishes ? "text-r-gold" : "text-r-muted"}`} aria-hidden="true" />
+                            <span><span className="font-semibold">Wunsch-Stationen</span> · {profile.wishes
+                                ? `${profile.wishes === 1 ? "Eine Station" : "Zwei Stationen"} pro Region wählst du selbst.${profile.wishes === 1 ? " Ab der Meisterprüfung zwei." : ""}`
+                                : "Ab der Gesellenprüfung wählst du pro Region eine Station selbst."}</span>
+                        </p>
+                    </section>
                     <h3 className="mt-7 font-display text-xl font-semibold">Küchenprofil</h3>
                     <p className="text-xs leading-5 text-r-muted">Gilt für alle Welten. Die KI hält sich bei jedem Gericht daran.</p>
                     <KitchenProfileForm initial={profile} submitLabel="Speichern" onSubmit={async (input) => {
@@ -364,6 +407,10 @@ export function ReiseView() {
                         setSheet(null);
                         show("Küchenprofil gespeichert.");
                     }} />
+                </Sheet>}
+                {sheet === "lexicon" && <Sheet key="lexicon" title="Lexikon" onClose={() => setSheet(null)}><LexiconView /></Sheet>}
+                {sheet === "wish" && shownWorld && wishTarget && <Sheet key="wish" title="Wunsch-Station" onClose={() => setSheet(null)}>
+                    <WishForm world={shownWorld} stationLabel={stationLabel(wishTarget)} onWished={wished} />
                 </Sheet>}
             </AnimatePresence>
 
@@ -390,6 +437,7 @@ function Skills({ skills }: { skills: SkillInfo[] }) {
         {skills.length === 0
             ? <p className="mt-1 text-xs leading-5 text-r-muted">Noch keine. Jede Verkostung bewertet die Fähigkeiten der Station – so wachsen die Stufen.</p>
             : <>
+                <SkillNet skills={skills} />
                 <p className="text-xs leading-5 text-r-muted">Stufe 1–10 steigt mit jeder Station. Die Form ist dein Schnitt der letzten drei Bewertungen.</p>
                 <ul className="mt-3 space-y-2">
                     {skills.map((skill) => {

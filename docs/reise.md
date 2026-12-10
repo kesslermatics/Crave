@@ -1,6 +1,6 @@
 # Reise – Kochen lernen als Spiel
 
-Stand: 10.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1–3 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`). Phase 1 und 2 wurden mit den echten Modellen durchgespielt; die Prüfungen (Phase 3) im Browser mit einer Fake-KI und ihre Prompts einmal mit den echten Modellen.
+Stand: 10.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1–4 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`). Phase 1 und 2 wurden mit den echten Modellen durchgespielt; Phase 3 und 4 im Browser mit einer Fake-KI und ihre neuen Prompts einmal mit den echten Modellen.
 
 ## Idee
 
@@ -62,6 +62,8 @@ Gilt für alle Welten und wird nie doppelt gefragt:
 
 - **Welt-Icons** generiert die KI beim Erschaffen, im einheitlichen Stil statt generischer Emojis.
 - **Koch-Avatar:** zwei feste Serien mit je einem Bild pro Rang, Koch und Köchin (`frontend/public/reise/avatars/m|f/rank-0…12.webp`), einmal erzeugt mit `backend/scripts/reise_avatars.py`. Die Figur ist bewusst kein Porträt, sondern ein einfaches, allgemeines Koch-Icon wie eine Spielfigur (Punktaugen, im Ton-Look der Welt-Icons). Pro Figur entsteht zuerst die Küchenhilfe; sie liegt ungeschnitten in `backend/scripts/reise_avatar_templates/` und ist die Vorlage für jeden weiteren Rang, damit es dieselbe Figur bleibt: Streifen für die Lehrjahre, wachsende Mütze, Halstuch, Medaille, goldene Sterne. Die Köchin wurde mit dem Koch als Stil-Vorlage gezeichnet. Zur Laufzeit wird kein Avatar generiert. Prompts, Kosten und wie neue Figuren oder Ränge dazukommen: `docs/reise-avatare.md`.
+- **Wahrzeichen:** Jede Region hat ein Wahrzeichen (Name und Motiv plant die KI mit der Region), das als kleines Ton-Diorama über dem Regions-Banner steht. Das Bild entsteht direkt nach der Planung, ein Bildaufruf pro Region (ca. 3,4 Cent). Bis es da ist, zeigt das Banner das Emoji der Region mit Schimmer. Regionen aus der Zeit vor Phase 4 bekommen ihr Bild nachträglich, wenn man die Welt öffnet (Name und Motiv fehlen dort, das Bild entsteht aus Name und Thema der Region). Status in `learn_regions.landmark_phase`: none → pending → ready oder failed.
+- **Ausrüstung:** 8 feste Bilder in `frontend/public/reise/gear/`, einmal erzeugt mit `backend/scripts/reise_gear.py` (siehe `docs/reise-avatare.md`).
 - **Gerichte** zeigen ihr generiertes Bild als Teller auf der Karte.
 - **Schwebende Zutaten:** Jede Station hat 1–2 Schlüsselzutaten als Emoji, die versetzt neben ihr schweben (Ingwer-Gericht → 🫚). Die Hintergrund-Deko einer Region ist kleiner und leicht unscharf, damit die Zutaten davor stehen.
 
@@ -123,7 +125,30 @@ So ist es gebaut (Phase 3):
 - **Gesellenprüfung (Warenkorb):** Du bekommst Zutaten, planst das Gericht selbst und kochst es. Bewertet werden Plan und Ergebnis. Danach wird die Jury zum Küchenchef.
 - **Meisterprüfung:** ein Zwei-Gänge-Menü aus dem Warenkorb, mit Zeitplan.
 - **Inspektor (★/★★/★★★):** Unangekündigt wird eine der nächsten 5 Stationen streng bewertet. Welche es war, erfährst du erst danach. ★★ braucht 2 Besuche, ★★★ braucht 3, jeweils mit mindestens 85 Punkten.
-- Belohnungen: Urkunde (Gesellen- oder Meisterbrief mit dem Prüfungsfoto), Avatar-Ausrüstung und Freischaltungen (z. B. Wunsch-Stationen). Seit Phase 3 steht die Urkunde im Ergebnis der Prüfung; die Sammlung im Profil kommt mit Phase 4.
+- Belohnungen: Urkunde (Gesellen- oder Meisterbrief mit dem Prüfungsfoto), Avatar-Ausrüstung und Freischaltungen (Wunsch-Stationen). Siehe „Sammeln“.
+
+## Sammeln
+
+So ist es gebaut (Phase 4):
+
+- **Ausrüstung:** 8 Gegenstände zu festen Meilensteinen (`GEAR` in `backend/app/reise.py` und `lib/reise.ts`, gleiche Schlüssel und Reihenfolge). Der Server vergibt sie nach jeder Bewertung und beim Öffnen des Profils (`sync_gear`, Datum pro Gegenstand in `learn_profiles.gear`). Neue Ausrüstung erscheint in der Verkostung; der Koch auf der Karte trägt das zuletzt verdiente Stück als kleines Abzeichen.
+
+  | Gegenstand | Meilenstein |
+  |---|---|
+  | Schürze | 5 Gerichte gekocht |
+  | Eigenes Kochmesser | erste Prüfung bestanden |
+  | Goldener Schneebesen | erstes Gold-Siegel |
+  | Goldene Kelle | erste perfekte Region |
+  | Kupferpfanne | Gesellenprüfung |
+  | Reisekoffer | Siegel in zwei Welten |
+  | Rezeptbuch | 50 Gerichte gekocht |
+  | Damastmesser | Meisterprüfung |
+
+- **Urkunden:** Gesellen- und Meisterbrief werden beim Bestehen im Profil gespeichert (`learn_profiles.certificates`: Rang, Titel, Datum, Punkte, Prüfungsfoto, Welt, Region). Das Profil zeigt sie mit Siegel; noch fehlende Urkunden stehen gesperrt mit ihrer Bedingung da.
+- **Lexikon:** Buch-Knopf in der Kopfzeile. Sammelt über alle Welten die Fachbegriffe (Glossar der Lektionen) und die neuen Zutaten (Zutaten-Notizen) aller fertigen Stationen, ohne Dopplungen, mit Suche, nach Buchstaben sortiert und mit der Station, aus der der Eintrag stammt.
+- **Fähigkeiten-Netz:** Netzdiagramm der 16 Fähigkeiten (Stufe 0–10) über der Liste im Profil; Antippen eines Namens zeigt Stufe und Form.
+- **Perfekte Regionen:** Haben alle Stationen einer Region drei Sterne und ist das Siegel golden, wird die Region golden: Band und Banner in Gold, Glitzern, „Perfekt“-Chip. Im Moment, in dem es passiert, gibt es eine Karte in der Verkostung und einen Funkenregen am Banner.
+- **Wunsch-Stationen:** Ab der Gesellenprüfung darf man sich pro Region eine Station wünschen, ab der Meisterprüfung zwei. Der Wunsch ersetzt die nächste noch nicht generierte Station der aktuellen Region (`role = "wunsch"`). Die KI prüft ihn gegen Format, Weltregeln und Küchenprofil, passt das Gericht an (z. B. leichter) oder lehnt freundlich mit Vorschlag ab; Allergien sind hart. Im Test mit den echten Modellen hat sie passende Wünsche angepasst, Kuchen in einer Mittagessen-Welt, Allergie-Konflikte und eine eingeschleuste Anweisung abgelehnt. Die Station leuchtet danach golden auf der Karte.
 
 ## Phasen
 
@@ -131,5 +156,5 @@ So ist es gebaut (Phase 3):
 1. **Fundament & Generierung** (gebaut, am 10.12.2026 mit den echten Modellen durchgespielt): Tabellen (`learn_worlds`, `learn_regions`, `learn_stages`, `learn_attempts`, `learn_profiles`), Küchenprofil, Welt erschaffen (Eingabe → KI-Prüfung → Rückfragen → Steckbrief mit Welt-Icon), Regionsplanung, Station generieren (erst Koch, dann Ausbilder und Bild parallel, im Hintergrund mit Fortschritt), Prüfung der Weltregeln, Schutz vor Wiederholungen, Karte und Lektion an echte Daten anschließen, Rezept speichern. `WORLD_ACCENTS` steht auch in `backend/app/reise.py` und muss mit `lib/reise.ts` gleich bleiben.
 2. **Verkostung, Sterne & XP** (gebaut, am 10.12.2026 mit den echten Modellen durchgespielt): Abgabe, Jury, Sterne, XP, Fähigkeiten (Stufe und Form), Versuche pro Station, beim Nachkochen Hinweise aus dem letzten Versuch, neues Porträt bei jedem Rang-Aufstieg (feste Bilder, siehe „Bilder und Deko“). Bis Phase 3 wurde die Regionsprüfung wie eine Station bewertet; solche alten, noch offenen Prüfungen bereitet der Server beim Start neu als echte Prüfung vor.
 3. **Prüfungen** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Regionsprüfung mit Theorie, Nachhilfe und Nachprüfung, Tor-Animation, Siegel, Gesellen- und Meisterprüfung, Jury-Wechsel. Details unter „Prüfungen“.
-4. **Immersion & Sammeln:** Wahrzeichen-Bilder pro Region, Avatar-Ausrüstung, Profil mit Fähigkeiten-Netz, Lexikon und Urkunden, perfekte Regionen in Gold.
+4. **Immersion & Sammeln** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Wahrzeichen-Bilder pro Region, Avatar-Ausrüstung, Profil mit Fähigkeiten-Netz, Lexikon und Urkunden, perfekte Regionen in Gold, Wunsch-Stationen. Details unter „Sammeln“.
 5. **Sterne-Ära & Feinschliff:** Inspektor, nächste Station vorgenerieren, „Anderes Gericht“, Zutaten auf die Einkaufsliste, Welten archivieren.

@@ -98,6 +98,19 @@ Wird die Vorlage (Rang 0) neu gemalt, müssen alle anderen Ränge dieser Figur m
 
 Ränge stehen an drei Stellen, alle in derselben Reihenfolge: `RANKS` in `frontend/src/lib/reise.ts`, `RANK_XP` in `backend/app/reise.py` und `RANK_LOOKS` im Skript. Danach den neuen Rang für jede Figur erzeugen (`--chef m --ranks 13` und `--chef f --ranks 13`).
 
+## Ausrüstung
+
+Die 8 Ausrüstungs-Bilder (`frontend/public/reise/gear/<schlüssel>.webp`, 256 px) entstehen mit `backend/scripts/reise_gear.py` im selben Stil wie die Figuren (`STYLE` aus `reise_avatars.py`). Die Schürze wird zuerst ohne Vorlage gemalt und liegt ungeschnitten in `backend/scripts/reise_avatar_templates/gear.webp`; alle anderen Gegenstände bekommen sie als Stil-Vorlage. Die Motive stehen in `ITEMS` im Skript, Schlüssel und Reihenfolge wie `GEAR` in `backend/app/reise.py` und `frontend/src/lib/reise.ts`.
+
+```bash
+OPENROUTER_API_KEY=... python backend/scripts/reise_gear.py                  # alle
+OPENROUTER_API_KEY=... python backend/scripts/reise_gear.py --items pfanne    # einzelne neu
+```
+
+Kosten: 8 Bilder und ein neu gemalter Schneebesen, zusammen ca. 0,30 $. Gelernt: Die Vorlage überträgt auch ihren Hintergrund. Der erste Schneebesen hatte deshalb ein braunes Quadrat hinter sich; „standing upright on its own, nothing behind it“ hat es behoben.
+
+Neuer Gegenstand: Eintrag in `ITEMS`, in `GEAR` (Backend, mit Meilenstein in `earned_gear`) und in `GEAR` (Frontend, mit Name, Ziel und Text), dann `--items <schlüssel>`.
+
 ## Was wir gelernt haben
 
 - Ein detailliertes Porträt wirkte zu sehr wie eine bestimmte Person. Gewollt ist eine allgemeine Spielfigur wie im ersten Mockup: Punktaugen, runder Kopf, Ton-Look wie die Welt-Icons. Eine flache Vektor-Variante wurde verglichen und verworfen.

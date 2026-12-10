@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 
 import { success, tick, warn } from "@/lib/haptics";
-import { Attempt, Chef, EXAM_JURY, EXAM_TITLES, Lesson as LessonData, LessonCard, LessonCardKind, Region, SKILLS, Station, StageDetail, TastingResult, examType, juryName, lastTip, stationStars } from "@/lib/reise";
+import { Attempt, Chef, EXAM_JURY, Lesson as LessonData, LessonCard, LessonCardKind, Region, SKILLS, Station, StageDetail, TastingResult, juryName, lastTip, stationLabel, stationStars } from "@/lib/reise";
 import { SubmissionInput, reiseApi } from "@/lib/reise-api";
 import { ExamView } from "@/components/reise-exam";
 import { Submit } from "@/components/reise-submit";
@@ -147,7 +147,7 @@ function Kitchen({ station, detail, error, onRetry, onClose }: { station: Statio
                     style={{ left: `${40 + index * 10}%` }} animate={{ y: [10, -26], opacity: [0, 0.8, 0], scaleY: [0.6, 1.2] }}
                     transition={{ duration: 1.6, repeat: Infinity, delay: index * 0.45, ease: "easeOut" }} />)}
             </div>
-            <p className="mt-8 text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">{station.kind === "exam" ? station.retake ? "Nachprüfung" : EXAM_TITLES[examType(station.role)] : station.role === "nachhilfe" ? "Nachhilfe" : `Station ${station.number}`} · {station.teaser}</p>
+            <p className="mt-8 text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">{stationLabel(station)} · {station.teaser}</p>
             {error
                 ? <>
                     <p className="mt-3 font-display text-2xl leading-snug text-r-ink">Da ist etwas angebrannt.</p>
@@ -210,7 +210,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
     return <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto w-full max-w-2xl">
         <div className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 transition-[background-color,border-color,backdrop-filter] duration-300 ${scrolled ? "border-r-line bg-r-bg/85 backdrop-blur-xl" : "border-transparent"}`}>
             <BackButton onClose={onClose} />
-            <span className="truncate rounded-full border border-r-line bg-r-raised/80 px-3 py-1.5 text-xs font-semibold text-r-ink backdrop-blur">Region {region.number} · {station.role === "nachhilfe" ? "Nachhilfe" : `Station ${station.number}`}</span>
+            <span className="truncate rounded-full border border-r-line bg-r-raised/80 px-3 py-1.5 text-xs font-semibold text-r-ink backdrop-blur">Region {region.number} · {stationLabel(station)}</span>
             <button type="button" onClick={() => { tick(); setCardsOn((on) => !on); }} aria-pressed={cardsOn}
                 className={`flex h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold backdrop-blur transition active:scale-95 ${cardsOn ? "border-transparent bg-r-accent text-r-on-accent" : "border-r-line bg-r-raised/80 text-r-muted"}`}>
                 <Lightbulb size={15} aria-hidden="true" />Lernkarten

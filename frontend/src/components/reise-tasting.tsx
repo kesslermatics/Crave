@@ -8,6 +8,7 @@ import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
 import { AttemptDetail, Chef, ExamResult, GOLD_SEAL, Rank, TastingResult, avatarSrc, rankLabel, starsFor, weightedScore, xpProgress } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
 import { Burst, ChefPortrait, CountUp, CyclingLine, Seal, XpBar, ease, tint } from "@/components/reise-ui";
+import { Rewards } from "@/components/reise-collection";
 
 /** Header der Verkostung: die Jury und – solange sie probiert – drei hüpfende Punkte. */
 function JuryRow({ name, exam, decided, failed = false }: { name: string; exam: boolean; decided: boolean; failed?: boolean }) {
@@ -332,6 +333,8 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                     </motion.li>)}
                 </ul>}
             </motion.div>}
+
+            {shown(idx.xp) && !replay && <Rewards gear={result.gear ?? []} perfectRegion={result.perfect_region ?? null} />}
 
             {step >= total && <motion.button data-follow {...animateIn} type="button" whileTap={{ scale: 0.97 }} onClick={onDone}
                 className={`mt-6 min-h-14 w-full rounded-full text-[15px] font-bold shadow-lg ${exam && !passed ? "bg-r-exam text-white" : "bg-r-accent text-r-on-accent"}`}>

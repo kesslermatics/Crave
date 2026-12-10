@@ -288,6 +288,10 @@ class LearnProfile(Base):
     skills: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     # Rank indices whose big exam was passed (Gesellen-, Meisterprüfung, Inspektor); those titles need it on top of the XP.
     cleared_ranks: Mapped[list[int]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # Earned equipment (GEAR in backend/app/reise.py): key → ISO date. Stays even if the world it came from is deleted.
+    gear: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Gesellen- and Meisterbrief: rank, date, score, the exam photo (thumbnail), world and region – kept here for good.
+    certificates: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -337,6 +341,12 @@ class LearnRegion(Base):
     exam_passed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Best score of a passed exam: the seal of the region, golden from 90 ("mit Auszeichnung").
     exam_score: Mapped[int | None] = mapped_column(Integer)
+    # The landmark of the region: German name, English motif for the picture, the picture (clay diorama on the banner).
+    landmark: Mapped[str] = mapped_column(String(80), nullable=False, default="", server_default="")
+    landmark_motif: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    landmark_data: Mapped[str | None] = mapped_column(Text)
+    # none (not started; regions from before phase 4 get theirs when the world is opened) -> pending -> ready, or failed
+    landmark_phase: Mapped[str] = mapped_column(String(8), nullable=False, default="none", server_default="none")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -351,7 +361,7 @@ class LearnStage(Base):
     region_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("learn_regions.id", ondelete="CASCADE"), nullable=False, index=True)
     number: Mapped[int] = mapped_column(Integer, nullable=False)
     kind: Mapped[str] = mapped_column(String(8), nullable=False, default="station")
-    # Stations: None or "nachhilfe" (after a failed exam). Exams: "region", "geselle" or "meister" – decided when the
+    # Stations: None, "nachhilfe" (after a failed exam) or "wunsch" (a dish the person asked for, from the Gesellenprüfung on). Exams: "region", "geselle" or "meister" – decided when the
     # exam is generated (a big exam takes the place of the next region exam once the XP reach its rank).
     role: Mapped[str | None] = mapped_column(String(12))
     # An exam after a failed one (Nachprüfung).

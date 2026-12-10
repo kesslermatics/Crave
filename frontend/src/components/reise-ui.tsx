@@ -119,16 +119,16 @@ export function HoldButton({ children, onComplete, duration = 1.5, className = "
 }
 
 /** Konfetti aus festen Winkeln (keine Zufallswerte im Render). */
-export function Burst({ colors, count = 22, distance = 160 }: { colors: string[]; count?: number; distance?: number }) {
+export function Burst({ colors, count = 22, distance = 160, delay = 0 }: { colors: string[]; count?: number; distance?: number; delay?: number }) {
     return <span className="pointer-events-none absolute top-1/2 left-1/2" aria-hidden="true">
         {Array.from({ length: count }, (_, index) => {
             const angle = (index / count) * Math.PI * 2 + (index % 3) * 0.2;
             const reach = distance * (0.55 + ((index * 37) % 10) / 22);
             return <motion.span key={index} className={`absolute block ${index % 2 ? "h-2.5 w-1.5 rounded-sm" : "h-2 w-2 rounded-full"}`}
                 style={{ background: colors[index % colors.length] }}
-                initial={{ x: 0, y: 0, opacity: 1, rotate: 0, scale: 0.6 }}
-                animate={{ x: Math.cos(angle) * reach, y: Math.sin(angle) * reach + 40, opacity: 0, rotate: index * 40, scale: 1 }}
-                transition={{ duration: 1.3, ease: [0.15, 0.7, 0.3, 1] }} />;
+                initial={{ x: 0, y: 0, opacity: delay ? 0 : 1, rotate: 0, scale: 0.6 }}
+                animate={{ x: Math.cos(angle) * reach, y: Math.sin(angle) * reach + 40, opacity: delay ? [0, 1, 0] : 0, rotate: index * 40, scale: 1 }}
+                transition={{ duration: 1.3, delay, ease: [0.15, 0.7, 0.3, 1] }} />;
         })}
     </span>;
 }

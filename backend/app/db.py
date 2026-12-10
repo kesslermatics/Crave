@@ -94,6 +94,12 @@ async def initialize_database() -> None:
             await connection.execute(text(f"ALTER TABLE learn_stages ADD COLUMN IF NOT EXISTS {column}"))
         await connection.execute(text("ALTER TABLE learn_regions ADD COLUMN IF NOT EXISTS exam_score INTEGER"))
         await connection.execute(text("ALTER TABLE learn_attempts ADD COLUMN IF NOT EXISTS second_image TEXT"))
+        # Reise phase 4: equipment, certificates and landmarks.
+        for column in ("gear JSONB NOT NULL DEFAULT '{}'::jsonb", "certificates JSONB NOT NULL DEFAULT '[]'::jsonb"):
+            await connection.execute(text(f"ALTER TABLE learn_profiles ADD COLUMN IF NOT EXISTS {column}"))
+        for column in ("landmark VARCHAR(80) NOT NULL DEFAULT ''", "landmark_motif TEXT NOT NULL DEFAULT ''", "landmark_data TEXT",
+                       "landmark_phase VARCHAR(8) NOT NULL DEFAULT 'none'"):
+            await connection.execute(text(f"ALTER TABLE learn_regions ADD COLUMN IF NOT EXISTS {column}"))
 
     await extend_recipe_type_enum()
     await backfill_thumbnails()

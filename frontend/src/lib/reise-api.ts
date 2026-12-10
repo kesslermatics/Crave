@@ -1,5 +1,5 @@
 import { eventApi as api } from "@/lib/events";
-import { AttemptDetail, ExamInfo, KitchenProfile, StageDetail, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
+import { AttemptDetail, ExamInfo, KitchenProfile, Lexicon, StageDetail, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
 
 export type WorldAnswer = { id: string; question: string; answer: string | string[]; profile: "equipment" | null; options: string[] };
 export type ProfileInput = Pick<KitchenProfile, "allergies" | "dislikes" | "equipment" | "missing_equipment" | "chef">;
@@ -32,4 +32,7 @@ export const reiseApi = {
     /** Große Prüfungen: den Plan einmal abgeben. */
     plan: (id: string, plan: string) => api<ExamInfo>(`/reise/stages/${id}/plan`, { method: "POST", body: { plan } }),
     save: (id: string) => api<{ id: string; already_saved: boolean }>(`/reise/stages/${id}/save`, { method: "POST" }),
+    /** Wunsch-Station: Die KI passt das Gericht in die Welt ein (oder sagt, warum es nicht passt) und gibt die Welt zurück. */
+    wish: (worldId: string, text: string) => api<World>(`/reise/worlds/${worldId}/wish`, { method: "POST", body: { text } }),
+    lexicon: () => api<Lexicon>("/reise/lexicon"),
 };

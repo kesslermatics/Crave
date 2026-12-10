@@ -109,8 +109,9 @@ export type Station = {
     float: string[];
     /** Vorschaubild des generierten Gerichts (Teller auf der Karte). */
     image: string | null;
-    /** Prüfung: region, geselle oder meister (bei noch nicht vorbereiteten Prüfungen die erwartete). Station: null oder „nachhilfe“. */
-    role: ExamType | "nachhilfe" | null;
+    /** Prüfung: region, geselle oder meister (bei noch nicht vorbereiteten Prüfungen die erwartete).
+     *  Station: null, „nachhilfe“ (nach einer nicht bestandenen Prüfung) oder „wunsch“ (selbst gewähltes Gericht). */
+    role: ExamType | "nachhilfe" | "wunsch" | null;
     /** Nachprüfung nach einer nicht bestandenen Prüfung. */
     retake: boolean;
 };
@@ -118,6 +119,8 @@ export type Region = {
     id: string; number: number; name: string; theme: string; emoji: string; tone: string; decor: string[]; exam_quote: string; stations: Station[];
     /** Prüfung bestanden: Siegel der Region, das Tor zur nächsten ist offen. exam_score ist der Bestwert (Gold ab GOLD_SEAL). */
     exam_passed: boolean; exam_score: number | null;
+    /** Das Wahrzeichen: ein Ton-Diorama auf dem Banner der Region. pending, solange es gemalt wird. */
+    landmark: { name: string; image: string | null; pending: boolean };
 };
 export type WorldSummary = {
     id: string; name: string; emoji: string; icon: string | null; icon_pending: boolean;
@@ -134,6 +137,9 @@ export type World = WorldSummary & {
     regions: Region[];
     /** Nächste, noch unentdeckte Region – liegt im Nebel. */
     upcoming: { number: number; emoji: string };
+    /** Wunsch-Stationen (ab der Gesellenprüfung): wie viele pro Region, wie viele in der aktuellen noch frei sind und
+     *  welche Station dein Wunsch würde. null vor der Gesellenprüfung. */
+    wish: { allowed: number; left: number; target: string | null } | null;
 };
 
 export type LessonCardKind = "warum" | "tipp" | "fehler" | "erkennen" | "wissen" | "zusatz" | "foto" | "letztes";
@@ -189,10 +195,38 @@ export type StageDetail = Station & { progress: string; error: string | null; fo
 /** Eine trainierte Fähigkeit: Stufe (steigt nur), XP zur nächsten Stufe und Form (Schnitt der letzten 3 Bewertungen). */
 export type SkillInfo = { key: SkillKey; name: string; level: number; xp: number; floor: number; next: number | null; form: number | null; weak: boolean };
 
+/** Gesellen- oder Meisterbrief: mit Datum, Score und dem Prüfungsfoto. Ältere Ränge ohne gespeicherte Urkunde kommen ohne Foto. */
+export type Certificate = { rank: number; title: string; date: string | null; score: number | null; photo: string | null; world: string | null; region: string | null };
+
 export type KitchenProfile = {
     xp: number; cleared: number[]; configured: boolean; allergies: string[]; dislikes: string[]; equipment: string[]; missing_equipment: string[];
     chef: Chef; skills: SkillInfo[];
+    /** Verdiente Ausrüstung, älteste zuerst. */
+    gear: { key: GearKey; date: string }[];
+    certificates: Certificate[];
+    /** Wunsch-Stationen pro Region (0 vor der Gesellenprüfung). */
+    wishes: number;
 };
+
+/** Ausrüstung: feste Gegenstände an Meilensteinen (gleiche Schlüssel und Reihenfolge wie GEAR in backend/app/reise.py).
+ *  Die Bilder liegen in public/reise/gear, einmal gemalt mit backend/scripts/reise_gear.py. */
+export const GEAR = [
+    { key: "schuerze", name: "Schürze", goal: "5 Gerichte gekocht", text: "Ab jetzt kochst du nicht mehr in Straßenkleidung." },
+    { key: "messer", name: "Eigenes Kochmesser", goal: "Erste Prüfung bestanden", text: "Wer eine Prüfung besteht, bekommt sein eigenes Messer." },
+    { key: "schneebesen", name: "Goldener Schneebesen", goal: "Erstes Gold-Siegel", text: "Für eine Prüfung mit Auszeichnung." },
+    { key: "kelle", name: "Goldene Kelle", goal: "Erste perfekte Region", text: "Jede Station mit drei Sternen und das Siegel in Gold." },
+    { key: "pfanne", name: "Kupferpfanne", goal: "Gesellenprüfung bestanden", text: "Das Werkzeug eines Gesellen." },
+    { key: "koffer", name: "Reisekoffer", goal: "Siegel in zwei Welten", text: "Du kochst nicht nur in einer Welt zu Hause." },
+    { key: "rezeptbuch", name: "Rezeptbuch", goal: "50 Gerichte gekocht", text: "Fünfzig Gerichte – dein eigenes Buch füllt sich." },
+    { key: "damast", name: "Damastmesser", goal: "Meisterprüfung bestanden", text: "Ein Messer für Meister." },
+] as const;
+export type GearKey = (typeof GEAR)[number]["key"];
+export const gearSrc = (key: GearKey) => `/reise/gear/${key}.webp`;
+export const gearItem = (key: GearKey) => GEAR.find((item) => item.key === key) ?? GEAR[0];
+
+/** Das Lexikon: alle Begriffe und neuen Zutaten aus den Lektionen, über alle Welten. */
+export type LexiconEntry = { term: string; text: string; station: string; emoji: string; world: string; stage_id: string };
+export type Lexicon = { terms: LexiconEntry[]; ingredients: LexiconEntry[] };
 
 /** Kriterium der Jury mit Gewicht; der Score (0–100) ist der gewichtete Schnitt × 10. */
 export type Criterion = { key?: string; name: string; weight: number; score: number; comment: string };
@@ -218,6 +252,8 @@ export type TastingResult = {
     score?: number; xp_before?: number; best_before?: number | null; step_photos?: number;
     /** Nur bei Prüfungen. */
     exam?: ExamResult | null;
+    /** Ausrüstung, die mit diesem Versuch dazukam, und die Region, die damit perfekt wurde. */
+    gear?: GearKey[]; perfect_region?: string | null;
 };
 export type AttemptDetail = { id: string; stage_id: string; phase: Attempt["phase"]; error: string | null; photo: string | null; result: TastingResult | null };
 
@@ -252,6 +288,15 @@ export const shortDate = (iso: string) => new Date(iso).toLocaleDateString("de-D
 
 /** Ein Versuch der Prüfung wurde bestanden. */
 export const examPassed = (station: Station) => station.attempts.some((attempt) => attempt.passed);
+
+/** Beschriftung einer Station auf Karte und in der Station. */
+export const stationLabel = (station: Station) =>
+    station.kind === "exam" ? station.retake ? "Nachprüfung" : EXAM_TITLES[examType(station.role)]
+        : station.role === "nachhilfe" ? "Nachhilfe" : station.role === "wunsch" ? "Wunsch-Station" : `Station ${station.number}`;
+
+/** Perfekte Region: jede Station mit drei Sternen und das Siegel in Gold. */
+export const regionPerfect = (region: Region) =>
+    (region.exam_score ?? 0) >= GOLD_SEAL && region.stations.filter((station) => station.kind === "station").every((station) => stationStars(station) === 3);
 
 export function worldStars(world: World) {
     const stations = world.regions.flatMap((region) => region.stations.filter((station) => station.kind === "station"));

@@ -1,11 +1,14 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element -- generierte Wahrzeichen (Data-URLs) und feste Ausrüstungs-Bilder */
+
 import { MouseEvent, useEffect, useMemo, useRef, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
-import { Award, Flag, Lock, RotateCcw, ScrollText, Sparkles, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { Award, Crown, Flag, Lock, RotateCcw, ScrollText, Sparkles, X } from "lucide-react";
 
 import { celebrate, pop } from "@/lib/haptics";
-import { Chef, EXAM_TITLES, GOLD_SEAL, Region, Station, World, examPassed, examType, shortDate, stationStars } from "@/lib/reise";
+import { Chef, EXAM_TITLES, GOLD_SEAL, GearKey, Region, Station, World, examPassed, examType, gearItem, gearSrc, regionPerfect, shortDate, stationLabel, stationStars } from "@/lib/reise";
+import { ShineSweep } from "@/components/reise-collection";
 import { Burst, ChefPortrait, CyclingLine, Plate, Point, Seal, Stars, ease, tint } from "@/components/reise-ui";
 
 export type { Point };
@@ -13,7 +16,12 @@ export type { Point };
 type MapNode = { station: Station; region: Region; x: number; y: number; size: number; order: number };
 
 const STEP = 118;
-const REGION_HEAD = 236;
+/** Platz für Banner und Wahrzeichen am Anfang jeder Region; die Mitte des Banners liegt BANNER über dem Regionsbeginn. */
+const REGION_HEAD = 390;
+const BANNER = 120;
+/** Das Wahrzeichen steht auf dem Banner und ragt LANDMARK_OVERLAP Pixel hinein. */
+const LANDMARK = 140;
+const LANDMARK_OVERLAP = 40;
 const BOTTOM = 150;
 const FOG = 360;
 /** Das Tor über der letzten Prüfung einer Region: Abstand zur Prüfung und zusätzlicher Platz bis zur nächsten Region. */
@@ -32,7 +40,7 @@ function layout(world: World, width: number) {
     let order = 0;
     for (const region of world.regions) {
         const from = up;
-        heads.push({ region, up: up + 100 });
+        heads.push({ region, up: up + BANNER });
         up += REGION_HEAD;
         for (const station of region.stations) {
             const exam = station.kind === "exam";
@@ -87,13 +95,17 @@ function smoothPath(points: Point[]) {
 /** Feste Pseudo-Zufallszahl 0–1 – Deko soll bei jedem Render gleich liegen. */
 const seeded = (seed: number) => { const value = Math.sin(seed * 12.9898) * 43758.5453; return value - Math.floor(value); };
 
-export function ReiseMap({ world, rankIndex, chef, arrivedFrom, shaking, onOpen, onRetryPlan }: {
+export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, sparkle, onOpen, onRetryPlan }: {
     world: World;
     /** Rang der Person: bestimmt das Porträt des Kochs auf der Karte. */
     rankIndex: number; chef: Chef;
+    /** Die zuletzt verdiente Ausrüstung: trägt der Koch als kleines Abzeichen. */
+    gear: GearKey | null;
     /** Station, von der der Avatar gerade herüberhüpft (nach einer Abgabe). */
     arrivedFrom: string | null;
     shaking: string | null;
+    /** Station, die gerade zur Wunsch-Station wurde: funkelt einmal. */
+    sparkle: string | null;
     onOpen: (station: Station, region: Region, origin: Point) => void;
     onRetryPlan: () => void;
 }) {
@@ -126,6 +138,14 @@ export function ReiseMap({ world, rankIndex, chef, arrivedFrom, shaking, onOpen,
         window.scrollTo({ top: Math.max(0, top - window.innerHeight * (before ? 0.5 : 0.55)), behavior: first ? "instant" : "smooth" });
     }, [map, world.id]);
 
+    // Eine neue Wunsch-Station: dorthin fahren, dann funkelt sie.
+    useEffect(() => {
+        const node = sparkle ? map.nodes.find((item) => item.station.id === sparkle) : null;
+        if (!node || !ref.current) return;
+        const top = ref.current.getBoundingClientRect().top + window.scrollY + node.y;
+        window.scrollTo({ top: Math.max(0, top - window.innerHeight * 0.5), behavior: "smooth" });
+    }, [sparkle, map]);
+
     // Ohne aktuelle Station (die nächste Region wird gerade geplant) wartet der Koch auf der letzten.
     const current = map.nodes[map.currentIndex] ?? map.nodes[map.nodes.length - 1] ?? null;
     const previous = map.currentIndex > 0 ? map.nodes[map.currentIndex - 1] : null;
@@ -140,10 +160,20 @@ export function ReiseMap({ world, rankIndex, chef, arrivedFrom, shaking, onOpen,
 
     return <div ref={ref} className="relative w-full overflow-hidden" style={{ height: map.height }}>
         {/* Landschaft pro Region */}
-        {map.bands.map(({ region, top, bottom }) => <div key={region.id} aria-hidden="true" className="absolute inset-x-0" style={{
+        {map.bands.map(({ region, top, bottom }) => {
+            // Eine perfekte Region (alle Stationen drei Sterne, Gold-Siegel) liegt in goldenem Licht.
+            const perfect = regionPerfect(region);
+            const tone = perfect ? `color-mix(in oklab, ${region.tone} 35%, var(--r-gold))` : region.tone;
+            return <div key={region.id} aria-hidden="true" className="absolute inset-x-0 transition-[background] duration-1000" style={{
             top, height: bottom - top,
-            background: `linear-gradient(to bottom, transparent, ${tint(region.tone, 18)} 14%, ${tint(region.tone, 22)} 60%, ${tint(region.tone, 14)} 92%, transparent)`,
+            background: `linear-gradient(to bottom, transparent, ${tint(tone, 18)} 14%, ${tint(tone, 22)} 60%, ${tint(tone, 14)} 92%, transparent)`,
         }}>
+            {perfect && !reduceMotion && Array.from({ length: 6 }, (_, index) => {
+                const seed = region.number * 17 + index;
+                return <motion.span key={`twinkle-${index}`} className="absolute text-xs text-r-gold select-none"
+                    style={{ left: `${seeded(seed) < 0.5 ? 4 + seeded(seed + 1) * 12 : 84 + seeded(seed + 1) * 12}%`, top: `${10 + seeded(seed + 2) * 80}%` }}
+                    animate={{ opacity: [0, 0.9, 0], scale: [0.6, 1.1, 0.6] }} transition={{ duration: 2.4, repeat: Infinity, delay: seeded(seed + 3) * 3, ease: "easeInOut" }}>✦</motion.span>;
+            })}
             {/* Hintergrund-Deko: klein und leicht unscharf, damit die Zutaten der Stationen davor stehen */}
             {Array.from({ length: 7 }, (_, index) => {
                 const seed = region.number * 31 + index;
@@ -154,7 +184,8 @@ export function ReiseMap({ world, rankIndex, chef, arrivedFrom, shaking, onOpen,
                     {region.decor[index % region.decor.length]}
                 </motion.span>;
             })}
-        </div>)}
+        </div>;
+        })}
 
         {/* Lichtkegel um die aktuelle Station */}
         {current && <div aria-hidden="true" className="absolute h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-40 blur-2xl"
@@ -177,38 +208,15 @@ export function ReiseMap({ world, rankIndex, chef, arrivedFrom, shaking, onOpen,
             <span className="text-[11px] text-r-muted">Hier begann deine Reise</span>
         </div>
 
-        {/* Regions-Banner */}
-        {map.heads.map(({ region, y }) => {
-            const stars = region.stations.reduce((sum, station) => sum + (station.kind === "station" ? stationStars(station) : 0), 0);
-            const total = region.stations.filter((station) => station.kind === "station").length * 3;
-            return <motion.div key={region.id} className="absolute left-1/2 w-[min(88%,380px)] -translate-x-1/2 -translate-y-1/2" style={{ top: y }}
-                initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.6, ease }}>
-                <div className="relative overflow-hidden rounded-[1.75rem] border border-r-line p-4 shadow-[0_18px_40px_-24px_rgba(0,0,0,0.6)] backdrop-blur-md" style={{ background: tint(region.tone, 34) }}>
-                    <div className="flex items-center gap-4">
-                        <span className="grid h-[4.5rem] w-[4.5rem] shrink-0 place-items-center rounded-[1.35rem] text-[2.6rem] shadow-[inset_0_-6px_12px_rgba(0,0,0,0.25)]"
-                            style={{ background: `radial-gradient(circle at 50% 30%, color-mix(in oklab, ${region.tone} 75%, white), color-mix(in oklab, ${region.tone} 70%, black))` }}>{region.emoji}</span>
-                        <div className="min-w-0">
-                            <p className="text-[10px] font-semibold tracking-[0.2em] text-r-muted uppercase">Region {region.number}</p>
-                            <p className="font-display text-[1.6rem] leading-tight font-semibold text-r-ink">{region.name}</p>
-                            <p className="mt-0.5 text-xs leading-5 text-r-muted">{region.theme}</p>
-                        </div>
-                    </div>
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-r-line pt-3 text-xs font-semibold text-r-ink">
-                        <span className="flex items-center gap-1.5"><Stars count={stars === total ? 3 : stars >= total * 0.66 ? 2 : stars > 0 ? 1 : 0} size={12} /><span className="tabular-nums">{stars}/{total}</span></span>
-                        {region.exam_passed
-                            ? <span className="flex items-center gap-1.5 rounded-full bg-r-gold/20 py-0.5 pr-2.5 pl-0.5 text-r-gold"><Seal emoji={region.emoji} gold={(region.exam_score ?? 0) >= GOLD_SEAL} size={22} />{(region.exam_score ?? 0) >= GOLD_SEAL ? "Gold-Siegel" : "Siegel"}</span>
-                            : <span className="text-r-muted">Prüfung offen</span>}
-                    </div>
-                </div>
-            </motion.div>;
-        })}
+        {/* Regions-Banner mit Wahrzeichen */}
+        {map.heads.map(({ region, y }) => <RegionBanner key={region.id} region={region} y={y} />)}
 
         {/* Tore zwischen den Regionen: zu, bis die Prüfung bestanden ist – dann schwingen sie auf. */}
         {map.gates.map(({ region, y }) => <Gate key={region.id} y={y} open={region.exam_passed} gold={(region.exam_score ?? 0) >= GOLD_SEAL} />)}
 
         {/* Stationen */}
         {map.nodes.map((node) => <StationNode key={node.station.id} node={node} center={width / 2} shaking={shaking === node.station.id}
-            onClick={(event) => open(event, node)} />)}
+            sparkle={sparkle === node.station.id} onClick={(event) => open(event, node)} />)}
 
         {/* Avatar: hüpft von der letzten Station auf die aktuelle */}
         {current && <motion.div key={`${world.id}-${current.station.id}`} className="pointer-events-none absolute z-20" style={{ left: current.x - 26, top: current.y - current.size / 2 - 66 }}
@@ -216,8 +224,9 @@ export function ReiseMap({ world, rankIndex, chef, arrivedFrom, shaking, onOpen,
             animate={{ x: [dx, dx / 2, 0], y: [dy, dy / 2 - 70, 0], opacity: 1 }}
             transition={{ duration: arrivedFrom ? 1.1 : 0.9, delay: arrivedFrom ? 0.5 : 0.7, ease: "easeInOut", times: [0, 0.5, 1] }}
             onAnimationComplete={() => { if (arrivedFrom) pop(); }}>
-            <motion.div animate={reduceMotion ? undefined : { y: [0, -5, 0] }} transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}>
-                <ChefPortrait rank={rankIndex} chef={chef} size={52} className="mt-6 border-[3px] border-r-accent shadow-[0_10px_24px_-8px_rgba(0,0,0,0.7)]" />
+            <motion.div className="relative mt-6" animate={reduceMotion ? undefined : { y: [0, -5, 0] }} transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}>
+                <ChefPortrait rank={rankIndex} chef={chef} size={52} className="border-[3px] border-r-accent shadow-[0_10px_24px_-8px_rgba(0,0,0,0.7)]" />
+                {gear && <img src={gearSrc(gear)} alt={gearItem(gear).name} className="absolute -right-2.5 -bottom-1 h-7 w-7 rounded-full border-2 border-r-gold/80 object-cover shadow-md" />}
             </motion.div>
         </motion.div>}
 
@@ -276,6 +285,69 @@ function PlanningDots() {
     </div>;
 }
 
+/** Banner am Anfang einer Region, ihr Wahrzeichen steht obendrauf. Eine perfekte Region (jede Station drei Sterne,
+ *  Gold-Siegel) wird golden – wird sie es, während die Karte offen ist, gibt es ein Feuerwerk. */
+function RegionBanner({ region, y }: { region: Region; y: number }) {
+    const reduceMotion = useReducedMotion();
+    const perfect = regionPerfect(region);
+    const gold = (region.exam_score ?? 0) >= GOLD_SEAL;
+    const stars = region.stations.reduce((sum, station) => sum + (station.kind === "station" ? stationStars(station) : 0), 0);
+    const total = region.stations.filter((station) => station.kind === "station").length * 3;
+    const was = useRef(perfect);
+    const timer = useRef(0);
+    const [burst, setBurst] = useState(false);
+    useEffect(() => {
+        // Erst nach der Verkostung, die gerade über der Karte verschwindet.
+        if (perfect && !was.current && !reduceMotion) timer.current = window.setTimeout(() => { celebrate(); setBurst(true); }, 1100);
+        was.current = perfect;
+    }, [perfect, reduceMotion]);
+    useEffect(() => () => window.clearTimeout(timer.current), []);
+
+    return <motion.div className="absolute left-1/2 w-[min(88%,380px)] -translate-x-1/2 -translate-y-1/2" style={{ top: y }}
+        initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.6, ease }}>
+        <Landmark region={region} perfect={perfect} />
+        <div className={`relative overflow-hidden rounded-[1.75rem] border px-4 pb-4 text-center shadow-[0_18px_40px_-24px_rgba(0,0,0,0.6)] backdrop-blur-md transition-colors duration-700 ${perfect ? "border-r-gold/70" : "border-r-line"}`}
+            style={{ paddingTop: LANDMARK_OVERLAP + 10, background: tint(perfect ? `color-mix(in oklab, ${region.tone} 30%, var(--r-gold))` : region.tone, perfect ? 30 : 34) }}>
+            {perfect && <ShineSweep />}
+            {perfect && <span className="absolute top-3 right-3 flex items-center gap-1 rounded-full bg-r-gold px-2 py-0.5 text-[10px] font-bold text-[#3a2a00] shadow-md"><Crown size={11} aria-hidden="true" />Perfekt</span>}
+            <p className="text-[10px] font-semibold tracking-[0.2em] text-r-muted uppercase">Region {region.number}</p>
+            <p className="font-display text-[1.6rem] leading-tight font-semibold text-r-ink">{region.name}</p>
+            <p className="mx-auto mt-0.5 max-w-[19rem] text-xs leading-5 text-r-muted">{region.theme}</p>
+            {region.landmark.name && <p className="mt-1 text-[11px] text-r-muted/80 italic">Wahrzeichen: {region.landmark.name}</p>}
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-r-line pt-3 text-xs font-semibold text-r-ink">
+                <span className="flex items-center gap-1.5"><Stars count={stars === total ? 3 : stars >= total * 0.66 ? 2 : stars > 0 ? 1 : 0} size={12} /><span className="tabular-nums">{stars}/{total}</span></span>
+                {region.exam_passed
+                    ? <span className="flex items-center gap-1.5 rounded-full bg-r-gold/20 py-0.5 pr-2.5 pl-0.5 text-r-gold"><Seal emoji={region.emoji} gold={gold} size={22} />{gold ? "Gold-Siegel" : "Siegel"}</span>
+                    : <span className="text-r-muted">Prüfung offen</span>}
+            </div>
+        </div>
+        {burst && <span className="absolute top-1/2 left-1/2"><Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={30} distance={190} /></span>}
+    </motion.div>;
+}
+
+/** Das Wahrzeichen: ein Ton-Diorama, das zum Rand hin in die Landschaft übergeht. Solange es gemalt wird, schimmert
+ *  das Emoji der Region; schlägt das Bild fehl, bleibt das Emoji. */
+function Landmark({ region, perfect }: { region: Region; perfect: boolean }) {
+    const reduceMotion = useReducedMotion();
+    const { image, name, pending } = region.landmark;
+    const fade = "radial-gradient(closest-side, black 70%, transparent 100%)";
+    return <motion.div className="pointer-events-none absolute left-1/2 z-[1] -ml-[70px]" style={{ width: LANDMARK, height: LANDMARK, bottom: `calc(100% - ${LANDMARK_OVERLAP}px)` }}
+        animate={reduceMotion ? undefined : { y: [0, -4, 0] }} transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}>
+        <span aria-hidden="true" className="absolute inset-5 rounded-full opacity-60 blur-2xl transition-[background] duration-1000"
+            style={{ background: `radial-gradient(circle, ${perfect ? "var(--r-gold)" : region.tone}, transparent 70%)` }} />
+        <AnimatePresence mode="wait" initial={false}>
+            {image
+                ? <motion.img key="image" src={image} alt={name ? `Wahrzeichen: ${name}` : ""} draggable={false}
+                    className="relative h-full w-full object-cover" style={{ maskImage: fade, WebkitMaskImage: fade }}
+                    initial={{ opacity: 0, scale: 0.5, y: 24 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: "spring", stiffness: 220, damping: 15 }} />
+                : <motion.span key="emoji" exit={{ opacity: 0, scale: 0.6 }} className="absolute inset-x-0 bottom-3 mx-auto grid h-24 w-24 place-items-center rounded-[1.6rem] text-[3rem] shadow-[inset_0_-6px_12px_rgba(0,0,0,0.25)]"
+                    style={{ background: `radial-gradient(circle at 50% 30%, color-mix(in oklab, ${region.tone} 75%, white), color-mix(in oklab, ${region.tone} 70%, black))` }}>
+                    <span className={pending ? "animate-shimmer" : ""}>{region.emoji}</span>
+                </motion.span>}
+        </AnimatePresence>
+    </motion.div>;
+}
+
 /** Tor über der Prüfung einer Region. Zu: zwei Flügel mit Schloss. Wird die Prüfung bestanden, während die Karte
  *  offen ist, schwingen die Flügel auf (beim Laden steht ein offenes Tor einfach offen). */
 function Gate({ y, open, gold }: { y: number; open: boolean; gold: boolean }) {
@@ -311,7 +383,7 @@ function Gate({ y, open, gold }: { y: number; open: boolean; gold: boolean }) {
     </div>;
 }
 
-function StationNode({ node, center, shaking, onClick }: { node: MapNode; center: number; shaking: boolean; onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
+function StationNode({ node, center, shaking, sparkle, onClick }: { node: MapNode; center: number; shaking: boolean; sparkle: boolean; onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
     const reduceMotion = useReducedMotion();
     const { station, x, y, size } = node;
     const generated = station.phase === "ready";
@@ -320,6 +392,7 @@ function StationNode({ node, center, shaking, onClick }: { node: MapNode; center
     const stars = stationStars(station);
     const isCurrent = station.state === "current";
     const locked = station.state === "locked";
+    const wish = station.role === "wunsch";
 
     // Prüfung: bestanden ist sie ein Wachssiegel der Region, nicht bestanden ein gedämpfter Rhombus mit Kreuz.
     const passed = exam && examPassed(station);
@@ -336,7 +409,9 @@ function StationNode({ node, center, shaking, onClick }: { node: MapNode; center
             </span>
         </span>
         : locked
-            ? <span className="grid h-full w-full place-items-center rounded-full border-2 border-dashed border-r-muted/35 bg-r-raised"><Lock size={18} className="text-r-muted/70" /></span>
+            ? wish
+                ? <span className="grid h-full w-full place-items-center rounded-full border-2 border-dashed border-r-gold/60 bg-[radial-gradient(circle,color-mix(in_oklab,var(--r-gold)_18%,var(--r-raised)),var(--r-raised))]"><Sparkles size={20} className="text-r-gold" /></span>
+                : <span className="grid h-full w-full place-items-center rounded-full border-2 border-dashed border-r-muted/35 bg-r-raised"><Lock size={18} className="text-r-muted/70" /></span>
             : <span className="block h-full w-full rounded-full bg-r-accent p-[3px] shadow-[0_10px_26px_-10px_var(--r-accent)]">
                 {isCurrent && !generated
                     ? <span className="grid h-full w-full place-items-center rounded-full bg-[radial-gradient(circle_at_50%_40%,color-mix(in_oklab,var(--r-accent)_35%,var(--r-raised)),var(--r-raised))]">
@@ -351,11 +426,13 @@ function StationNode({ node, center, shaking, onClick }: { node: MapNode; center
         {isCurrent && !reduceMotion && [0, 1].map((ring) => <motion.span key={ring} aria-hidden="true" className="absolute inset-0 rounded-full border-2 border-r-accent"
             animate={{ scale: [1, 1.7], opacity: [0.7, 0] }} transition={{ duration: 2, repeat: Infinity, delay: ring, ease: "easeOut" }} />)}
         <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.9 }}
-            animate={shaking ? { x: [0, -9, 8, -6, 4, 0] } : { x: 0 }} transition={shaking ? { duration: 0.4 } : { type: "spring", stiffness: 500, damping: 25 }}
-            aria-label={`${exam ? station.retake ? "Nachprüfung" : EXAM_TITLES[examType(station.role)] : station.role === "nachhilfe" ? "Nachhilfe" : `Station ${station.number}`}: ${locked ? station.teaser : station.title}${locked ? " (gesperrt)" : ""}${passed ? ", bestanden" : failed ? ", nicht bestanden" : ""}${stars ? `, ${stars} Sterne` : ""}`}
+            animate={shaking ? { x: [0, -9, 8, -6, 4, 0] } : sparkle && !reduceMotion ? { scale: [1, 1.25, 1] } : { x: 0 }}
+            transition={shaking ? { duration: 0.4 } : sparkle ? { duration: 0.6, delay: 0.7, ease: "easeOut" } : { type: "spring", stiffness: 500, damping: 25 }}
+            aria-label={`${stationLabel(station)}: ${locked && !wish ? station.teaser : station.title}${locked ? " (gesperrt)" : ""}${passed ? ", bestanden" : failed ? ", nicht bestanden" : ""}${stars ? `, ${stars} Sterne` : ""}`}
             className="relative block h-full w-full rounded-full focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-r-accent/50">
             {face}
         </motion.button>
+        {sparkle && !reduceMotion && <Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={22} distance={110} delay={0.7} />}
 
         {/* Schlüsselzutaten schweben versetzt neben dem Teller – auf der Seite ohne Beschriftung */}
         {!exam && !locked && (!isCurrent || generated) && station.float?.slice(0, 2).map((emoji, index) => {
@@ -379,8 +456,8 @@ function StationNode({ node, center, shaking, onClick }: { node: MapNode; center
                 <span className="mt-1 block text-xs font-semibold text-r-ink">{station.title.replace(/^Prüfung: /, "")}</span>
             </span>
             : <span className={`pointer-events-none absolute top-1/2 w-32 -translate-y-1/2 ${labelLeft ? "right-[calc(100%+14px)] text-right" : "left-[calc(100%+14px)] text-left"}`}>
-                <span className={`block text-[10px] font-semibold tracking-[0.16em] uppercase ${station.role === "nachhilfe" ? "text-r-exam" : "text-r-muted"}`}>{station.role === "nachhilfe" ? "Nachhilfe" : `Station ${station.number}`}</span>
-                <span className={`line-clamp-3 text-[13px] leading-tight font-semibold ${locked ? "text-r-muted" : "text-r-ink"}`}>{locked ? station.teaser : isCurrent && !generated ? "Neues Gericht" : station.title}</span>
+                <span className={`block text-[10px] font-semibold tracking-[0.16em] uppercase ${station.role === "nachhilfe" ? "text-r-exam" : wish ? "text-r-gold" : "text-r-muted"}`}>{stationLabel(station)}</span>
+                <span className={`line-clamp-3 text-[13px] leading-tight font-semibold ${locked && !wish ? "text-r-muted" : "text-r-ink"}`}>{wish || (!locked && (!isCurrent || generated)) ? station.title : locked ? station.teaser : "Neues Gericht"}</span>
                 {isCurrent && <span className="mt-1 inline-block rounded-full bg-r-accent px-2 py-0.5 text-[10px] font-bold text-r-on-accent">{generated ? "Jetzt kochen" : station.teaser}</span>}
             </span>}
     </motion.div>;
