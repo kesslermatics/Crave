@@ -76,6 +76,16 @@
   }
 }
 
+/* Reise, Kartenstil „Gewürzroute“: das Schiff segelt den erreichten Weg entlang (offset-path). */
+@keyframes reise-sail {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
 html {
   scroll-behavior: smooth;
   /* iOS must not inflate text sizes on rotation */

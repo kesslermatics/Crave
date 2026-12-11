@@ -5,21 +5,27 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
     BookMarked, BookmarkPlus, Camera, Check, ChefHat, Clock, CookingPot, Dumbbell, Eye, Flame, FlaskConical, GraduationCap,
-    History, Lightbulb, LoaderCircle, LucideIcon, RotateCcw, Sparkles, TriangleAlert,
+    History, Lightbulb, LoaderCircle, LucideIcon, RotateCcw, Shuffle, Sparkles, TriangleAlert,
 } from "lucide-react";
 
 import { success, tick, warn } from "@/lib/haptics";
-import { Attempt, Chef, EXAM_JURY, Lesson as LessonData, LessonCard, LessonCardKind, Region, SKILLS, Station, StageDetail, StationVisit, TastingResult, juryName, lastTip, specialLabel, stationLabel, stationStars } from "@/lib/reise";
+import { Attempt, ChatMessage, Chef, EXAM_JURY, Lesson as LessonData, LessonCard, LessonCardKind, PRICES, Region, SKILLS, Station, StageDetail, StationVisit, TastingResult, World, juryName, lastTip, specialLabel, stationLabel, stationStars } from "@/lib/reise";
 import { SubmissionInput, reiseApi } from "@/lib/reise-api";
 import { ExamView } from "@/components/reise-exam";
 import { Submit } from "@/components/reise-submit";
 import { TastingLoader } from "@/components/reise-tasting";
 import { FridgeCheck, VisitBanner, VisitEntrance } from "@/components/reise-visit";
 import { Attempts, BackButton, CyclingLine, DiveLayer, IngredientList, Point, Stars, ease, tint } from "@/components/reise-ui";
+import { ChatButton, ChatSheet } from "@/components/reise-chat";
+import { Price, useSaffron } from "@/components/reise-saffron";
 
 /** Was die Station von der Reise-Ansicht braucht, um Abgabe und Verkostung zu zeigen. */
 export type StationContext = {
     recipeType: string; cleared: number[]; chef: Chef;
+    /** Rang der Person (für den Koch beim Einspruch). */
+    rank: number;
+    /** Phase 7: Die Welt hat sich geändert (Station getauscht), das Profil muss nachladen (Safran). */
+    onWorld: (world: World) => void; onProfile: () => void;
     /** Abgabe hochladen; danach übernimmt die Reise-Ansicht mit der Verkostung. Wirft bei Fehlern. */
     onSubmit: (stage: StageDetail, input: SubmissionInput) => Promise<void>;
     onJudged: (result: TastingResult) => void;
@@ -142,11 +148,14 @@ export function StationView({ station, region, origin, radius, context, onClose,
                 {ready && ready.exam
                     ? <ExamView key="exam" stage={ready} exam={ready.exam} region={region} scrolled={scrolled} context={context} onClose={onClose} onSave={onSave}
                         onWatch={(attempt) => { tick(); setWatching({ attempt, replay: attempt.phase === "judged" }); }}
-                        onChanged={(next) => setDetail((current) => current ? { ...current, exam: next } : current)} />
+                        onChanged={(next) => setDetail((current) => current ? { ...current, exam: next } : current)}
+                        onChat={(chat) => setDetail((current) => current ? { ...current, chat } : current)} />
                     : ready && ready.lesson
                     ? <Lesson key="lesson" stage={ready} lesson={ready.lesson} region={region} scrolled={scrolled} context={context} onClose={onClose} onSave={onSave}
                         onWatch={(attempt) => { tick(); setWatching({ attempt, replay: attempt.phase === "judged" }); }}
-                        onReplayVisit={(visit) => { tick(); setEntrance(visit); }} />
+                        onReplayVisit={(visit) => { tick(); setEntrance(visit); }}
+                        onChat={(chat) => setDetail((current) => current ? { ...current, chat } : current)}
+                        onSwapped={() => { setDetail(null); setRound((value) => value + 1); }} />
                     : waiting
                     ? <FridgeCheck key="fridge" visit={waiting} onClose={onClose} onFridge={(photo) => fridge({ fridge: photo })} onSkip={() => fridge({ skip: true })} />
                     : <Kitchen key="kitchen" station={station} detail={detail} error={error ?? (detail?.phase === "failed" ? detail.error : null)} onRetry={retry} onClose={onClose} />}
@@ -156,6 +165,7 @@ export function StationView({ station, region, origin, radius, context, onClose,
         <AnimatePresence>
             {watching && <TastingLoader key={watching.attempt.id} attemptId={watching.attempt.id} photo={watching.attempt.photo} tone={exam ? "var(--r-exam)" : region.tone}
                 jury={exam ? EXAM_JURY : juryName(context.cleared)} exam={exam} cleared={context.cleared} chef={context.chef}
+                objectable={!exam && detail?.attempts[detail.attempts.length - 1]?.id === watching.attempt.id}
                 replay={watching.replay} onJudged={watching.replay ? undefined : context.onJudged}
                 onDone={() => { setWatching(null); reiseApi.stage(station.id).then(setDetail).catch(() => {}); }} />}
         </AnimatePresence>
@@ -208,10 +218,14 @@ function Kitchen({ station, detail, error, onRetry, onClose }: { station: Statio
     </motion.div>;
 }
 
-function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onWatch, onReplayVisit }: {
+function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onWatch, onReplayVisit, onChat, onSwapped }: {
     stage: StageDetail; lesson: LessonData; region: Region; scrolled: boolean; context: StationContext;
     onClose: () => void; onSave: (stage: StageDetail) => Promise<boolean>; onWatch: (attempt: Attempt) => void; onReplayVisit: (visit: StationVisit) => void;
+    onChat: (chat: ChatMessage[]) => void; onSwapped: () => void;
 }) {
+    const [chatOpen, setChatOpen] = useState(false);
+    // Station tauschen (Phase 7): eine normale Station, noch nicht gekocht, einmal pro Region.
+    const swappable = stage.kind === "station" && stage.role === null && stage.state === "current" && stage.attempts.length === 0 && !region.swapped;
     const station = stage;
     const [cardsOn, setCardsOn] = useState(true);
     const [busy, setBusy] = useState(false);
@@ -278,6 +292,8 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
             </motion.div>
 
             {stage.visit && <motion.div {...reveal(0.16)}><VisitBanner visit={stage.visit} onReplay={() => stage.visit && onReplayVisit(stage.visit)} /></motion.div>}
+
+            {swappable && <motion.div {...reveal(0.17)}><SwapOffer stageId={stage.id} onSwapped={(world) => { context.onWorld(world); context.onProfile(); onSwapped(); }} notify={context.notify} /></motion.div>}
 
             {station.attempts.length > 0 && <motion.div {...reveal(0.18)}><Attempts attempts={station.attempts} tone={region.tone} emoji={station.emoji} image={station.image} onWatch={onWatch} /></motion.div>}
 
@@ -347,6 +363,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
                     className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-r-line bg-r-raised text-r-ink transition active:scale-90 disabled:text-r-muted">
                     {busy ? <LoaderCircle size={20} className="animate-spin" aria-hidden="true" /> : saved ? <Check size={20} aria-hidden="true" /> : <BookmarkPlus size={20} aria-hidden="true" />}
                 </button>
+                <ChatButton count={stage.chat?.length ?? 0} onClick={() => setChatOpen(true)} />
                 <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={cook}
                     className={`flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-bold transition ${isDone && !judging ? "border border-r-accent/60 bg-r-raised text-r-ink" : "bg-r-accent text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)]"}`}>
                     {judging ? <><LoaderCircle size={19} className="animate-spin" aria-hidden="true" />Die Jury probiert …</>
@@ -357,11 +374,48 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
         </div>
 
         <AnimatePresence>
+            {chatOpen && <ChatSheet key="chat" stageId={stage.id} jury={juryName(context.cleared)} dish={lesson.title} messages={stage.chat ?? []} onMessages={onChat} onClose={() => setChatOpen(false)} />}
+        </AnimatePresence>
+
+        <AnimatePresence>
             {submitting && <Submit key="submit" title={lesson.title} minutesHint={lesson.minutes} recipeType={context.recipeType} visit={stage.visit ?? null} onClose={() => setSubmitting(false)}
                 photoHints={lesson.steps.flatMap((step) => step.cards.filter((card) => card.kind === "foto").map((card) => card.text))}
                 onSubmit={async (input) => { await context.onSubmit(stage, input); setSubmitting(false); }} />}
         </AnimatePresence>
     </motion.div>;
+}
+
+/** „Gefällt dir das Gericht nicht?“ – gegen ein anderes mit demselben Lernziel tauschen, einmal pro Region. */
+function SwapOffer({ stageId, onSwapped, notify }: { stageId: string; onSwapped: (world: World) => void; notify: (message: string) => void }) {
+    const saffron = useSaffron();
+    const [state, setState] = useState<"idle" | "confirm" | "busy">("idle");
+    const missing = Math.max(0, PRICES.tausch - (saffron.shown ?? 0));
+    async function press() {
+        if (missing || state === "busy") return;
+        if (state === "idle") { tick(); setState("confirm"); return; }
+        setState("busy");
+        try {
+            const world = await reiseApi.swap(stageId);
+            success();
+            saffron.spend(PRICES.tausch, (saffron.shown ?? PRICES.tausch) - PRICES.tausch);
+            notify("Getauscht – der Koch stellt ein neues Gericht zusammen.");
+            onSwapped(world);
+        } catch (error) {
+            warn();
+            notify(error instanceof Error ? error.message : "Das hat nicht geklappt.");
+            setState("idle");
+        }
+    }
+    return <div className="mt-5 rounded-2xl border border-dashed border-r-line px-4 py-3">
+        <p className="flex items-center gap-2 text-sm font-semibold text-r-ink"><Shuffle size={16} className="shrink-0 text-r-muted" aria-hidden="true" />Gefällt dir das Gericht nicht?</p>
+        <div className="mt-1 flex items-center gap-3">
+        <span className="min-w-0 flex-1 text-xs leading-5 text-r-muted">Einmal pro Region gegen ein anderes tauschen – das Lernziel bleibt.</span>
+        <button type="button" onClick={press} disabled={missing > 0 || state === "busy"} data-buy="Tauschen"
+            className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:opacity-45 ${state === "confirm" ? "bg-r-gold text-[#3a2a00]" : "border border-r-line bg-r-raised text-r-ink"}`}>
+            {state === "busy" ? <LoaderCircle size={14} className="animate-spin" aria-hidden="true" /> : state === "confirm" ? <>Tauschen? <Price amount={PRICES.tausch} /></> : missing ? <>Fehlen <Price amount={missing} /></> : <>Tauschen · <Price amount={PRICES.tausch} /></>}
+        </button>
+        </div>
+    </div>;
 }
 
 function LessonCardView({ card }: { card: LessonCard }) {

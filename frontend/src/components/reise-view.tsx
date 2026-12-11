@@ -16,6 +16,8 @@ import { StationContext, StationView } from "@/components/reise-station";
 import { TastingLoader } from "@/components/reise-tasting";
 import { Guestbook } from "@/components/reise-visit";
 import { ThemeForm } from "@/components/reise-theme";
+import { SaffronBar, SaffronIcon, SaffronProvider, useSaffron } from "@/components/reise-saffron";
+import { Shop } from "@/components/reise-shop";
 import { ChefPortrait, XpBar, cssVars, ease } from "@/components/reise-ui";
 import { Toast, useToast } from "@/components/toast";
 
@@ -42,13 +44,21 @@ function summarize(world: World): WorldSummary {
     return {
         id: world.id, name: world.name, emoji: world.emoji, icon: world.icon, icon_pending: world.icon_pending,
         meal: world.meal, recipe_type: world.recipe_type, tagline: world.tagline, rules: world.rules, accent: world.accent,
-        started: world.started, planning: world.planning, plan_error: world.plan_error, theme: world.theme, archived: world.archived,
+        started: world.started, planning: world.planning, plan_error: world.plan_error, theme: world.theme, archived: world.archived, skin: world.skin,
         region: region ? { number: region.number, name: region.name } : null, done,
     };
 }
 
+/** Die Reise mit ihrer Safran-Leiste: Fliegende Fäden aus Verkostung, Einspruch und Geschenk landen dort. */
 export function ReiseView() {
+    return <SaffronProvider><ReiseApp /></SaffronProvider>;
+}
+
+function ReiseApp() {
+    const saffron = useSaffron();
     const [profile, setProfile] = useState<KitchenProfile | null>(null);
+    const [gift, setGift] = useState(0);
+    const [wishExtra, setWishExtra] = useState(false);
     const [worlds, setWorlds] = useState<WorldSummary[] | null>(null);
     const [worldId, setWorldId] = useState<string | null>(null);
     const [world, setWorld] = useState<World | null>(null);
@@ -56,7 +66,7 @@ export function ReiseView() {
     const [arrivedFrom, setArrivedFrom] = useState<string | null>(null);
     const [shaking, setShaking] = useState<string | null>(null);
     const [layer, setLayer] = useState<Layer | null>(null);
-    const [sheet, setSheet] = useState<"worlds" | "profile" | "lexicon" | "wish" | "theme" | null>(null);
+    const [sheet, setSheet] = useState<"worlds" | "profile" | "lexicon" | "wish" | "theme" | "shop" | null>(null);
     const [archiveOpen, setArchiveOpen] = useState(false);
     const [sparkle, setSparkle] = useState<string | null>(null);
     const [deleting, setDeleting] = useState<string | null>(null);
@@ -73,12 +83,16 @@ export function ReiseView() {
     const allStations = shownWorld ? shownWorld.regions.flatMap((region) => region.stations.map((station) => ({ station, region }))) : [];
     const currentStation = allStations.find(({ station }) => station.state === "current")?.station ?? null;
     const wishTarget = shownWorld?.wish?.left && shownWorld.wish.target ? allStations.find(({ station }) => station.id === shownWorld.wish?.target)?.station ?? null : null;
+    // Extra-Wunsch aus dem Laden: dieselbe Zielstation, auch wenn kein freier Wunsch mehr da ist.
+    const wishSheetTarget = shownWorld?.wish?.target ? allStations.find(({ station }) => station.id === shownWorld.wish?.target)?.station ?? null : null;
     const latestGear = profile?.gear.length ? profile.gear[profile.gear.length - 1].key : null;
 
     const loadAll = useCallback(() => {
         Promise.all([reiseApi.profile(), reiseApi.worlds()])
             .then(([nextProfile, list]) => {
                 setProfile(nextProfile);
+                // Safran für alles, was schon vor dem Laden gekocht war: einmal als Geschenk zum Einsammeln.
+                if (nextProfile.gift) setGift(nextProfile.gift);
                 setWorlds(list);
                 setLoadError(null);
                 const stored = localStorage.getItem(WORLD_KEY);
@@ -98,6 +112,12 @@ export function ReiseView() {
     }, []);
 
     useEffect(() => { loadAll(); }, [loadAll]);
+
+    // Der Stand vom Server; die Leiste zieht nach, sobald keine Fäden mehr fliegen und keine Verkostung sie festhält.
+    const { sync } = saffron;
+    const serverSaffron = profile?.saffron ?? null;
+    const gifting = gift > 0;
+    useEffect(() => { if (serverSaffron !== null) sync(gifting ? serverSaffron - gift : serverSaffron); }, [serverSaffron, gifting, gift, sync]);
 
     useEffect(() => {
         if (!worldId) return;
@@ -292,7 +312,11 @@ export function ReiseView() {
 
     const open = layer && (layer.kind === "station" || layer.kind === "exam") ? allStations.find((item) => item.station.id === layer.stationId) ?? null : null;
     const chef = profile?.chef ?? "m";
-    const stationContext: StationContext = { recipeType: shownWorld?.recipe_type ?? "meal", cleared, chef, onSubmit: submit, onJudged: judged, notify: show };
+    const stationContext: StationContext = {
+        recipeType: shownWorld?.recipe_type ?? "meal", cleared, chef, rank: progress.index, onSubmit: submit, onJudged: judged, notify: show,
+        onWorld: (next) => { setWorld(next); setWorlds((list) => list?.map((item) => item.id === next.id ? summarize(next) : item) ?? list); },
+        onProfile: () => { reiseApi.profile().then(setProfile).catch(() => {}); },
+    };
     const accent = shownWorld?.accent ?? worlds?.find((item) => item.id === worldId)?.accent ?? "#f0b429";
 
     return <MotionConfig reducedMotion="user">
@@ -316,18 +340,23 @@ export function ReiseView() {
                                 className="grid h-9 w-9 place-items-center rounded-full bg-r-surface text-r-ink transition active:scale-90"><BookOpen size={17} aria-hidden="true" /></button> : null}
                         </div>
                     </div>
-                    <button type="button" onClick={() => { if (profile) { tick(); setSheet("profile"); } }} className="mt-2 flex w-full items-center gap-3 rounded-2xl text-left transition active:scale-[0.99]" aria-label="Deine Figur und dein Küchenprofil">
+                    <div className="mt-2 flex items-center gap-3">
+                    <button type="button" onClick={() => { if (profile) { tick(); setSheet("profile"); } }} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl text-left transition active:scale-[0.99]" aria-label="Deine Figur und dein Küchenprofil">
                         <Avatar profile={profile} size={40} />
                         <div className="min-w-0 flex-1">
                             <div className="flex items-baseline justify-between gap-2">
                                 <AnimatePresence mode="wait" initial={false}>
                                     <motion.span key={progress.index} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="truncate text-sm font-semibold">{rankLabel(progress.rank)}</motion.span>
                                 </AnimatePresence>
-                                <span className="shrink-0 text-xs text-r-muted tabular-nums">{(profile?.xp ?? 0).toLocaleString("de-DE")}{progress.next && ` / ${progress.next.xp.toLocaleString("de-DE")}`} XP</span>
                             </div>
                             <XpBar ratio={progress.ratio} className="mt-1.5 h-1.5" />
+                            {/* Die XP klein unter dem Balken: Der Rang hat oben die ganze Breite, daneben steht der Safran. */}
+                            <span className="mt-1 block text-right text-[10px] leading-none text-r-muted tabular-nums">{(profile?.xp ?? 0).toLocaleString("de-DE")}{progress.next && ` / ${progress.next.xp.toLocaleString("de-DE")}`} XP</span>
                         </div>
                     </button>
+                    {/* Safran neben Rang und XP: ein Antippen öffnet den Laden. */}
+                    {profile && <SaffronBar onClick={() => { tick(); setSheet("shop"); }} className="shrink-0" />}
+                    </div>
                 </div>
             </header>
 
@@ -402,7 +431,7 @@ export function ReiseView() {
                     regionNumber={open.region.number} regionName={open.region.name} quote={open.region.exam_quote}
                     onClose={closeLayer} onStart={() => setLayer({ kind: "station", stationId: layer.stationId, origin: screenCenter(), radius: coverRadius(screenCenter()) })} />}
                 {layer?.kind === "tasting" && <TastingLoader key={`tasting-${layer.attemptId}`} attemptId={layer.attemptId} photo={layer.photo} tone={layer.tone}
-                    jury={layer.exam ? EXAM_JURY : juryName(cleared)} exam={layer.exam} cleared={cleared} chef={chef}
+                    jury={layer.exam ? EXAM_JURY : juryName(cleared)} exam={layer.exam} cleared={cleared} chef={chef} objectable={!layer.exam}
                     onJudged={judged} onDone={() => tastingDone(layer.stationId, layer.first)} />}
                 {layer?.kind === "create" && profile && <WorldCreator key="create" profile={profile} onProfileSaved={setProfile} onClose={closeLayer} onCreated={created} />}
             </AnimatePresence>
@@ -512,15 +541,49 @@ export function ReiseView() {
                 {sheet === "theme" && shownWorld && <Sheet key="theme" title="Thema der Welt" onClose={() => setSheet(null)}>
                     <ThemeForm world={shownWorld} onChanged={themed} />
                 </Sheet>}
-                {sheet === "wish" && shownWorld && wishTarget && <Sheet key="wish" title="Wunsch-Station" onClose={() => setSheet(null)}>
-                    <WishForm world={shownWorld} stationLabel={stationLabel(wishTarget)} onWished={wished} />
+                {sheet === "wish" && shownWorld && wishSheetTarget && <Sheet key="wish" title={wishExtra ? "Extra-Wunsch-Station" : "Wunsch-Station"} onClose={() => setSheet(null)}>
+                    <WishForm world={shownWorld} stationLabel={stationLabel(wishSheetTarget)} extra={wishExtra} onWished={(next) => {
+                        if (wishExtra) reiseApi.profile().then((fresh) => { saffron.spend(150, fresh.saffron); setProfile(fresh); }).catch(() => {});
+                        setWishExtra(false);
+                        wished(next);
+                    }} />
                 </Sheet>}
+                {sheet === "shop" && profile && <Sheet key="shop" title="Laden" onClose={() => setSheet(null)}>
+                    <Shop profile={profile} world={shownWorld} onProfile={setProfile} notify={show}
+                        onWorld={(next) => { setWorld(next); setWorlds((list) => list?.map((item) => item.id === next.id ? summarize(next) : item) ?? list); }}
+                        onWish={() => { setWishExtra(!shownWorld?.wish?.left); setSheet("wish"); }} />
+                </Sheet>}
+            </AnimatePresence>
+
+            <AnimatePresence>
+                {gift > 0 && <GiftCard key="gift" amount={gift} onCollect={(from) => { saffron.fly(from, gift, (profile?.saffron ?? gift)); setGift(0); }} />}
             </AnimatePresence>
 
             {/* Über Station und Blättern (z-60/65), damit „Auf der Einkaufsliste“ oder „Gespeichert“ dort auch zu sehen ist. */}
             <div className="relative z-[70]"><Toast toast={toast} onDismiss={hide} lifted={layer !== null} /></div>
         </main>
     </MotionConfig>;
+}
+
+/** Safran für den bisherigen Fortschritt: einmal, beim ersten Öffnen nach Phase 7. Einsammeln lässt die Fäden fliegen. */
+function GiftCard({ amount, onCollect }: { amount: number; onCollect: (from: Element) => void }) {
+    const button = useRef<HTMLButtonElement>(null);
+    return <motion.div className="fixed inset-0 z-[85] grid place-items-center bg-black/60 px-6 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <motion.div role="dialog" aria-modal="true" aria-label="Safran für deinen Fortschritt" initial={{ scale: 0.85, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 320, damping: 22 }}
+            className="w-full max-w-sm rounded-[2rem] border border-[#ff6a24]/40 bg-[radial-gradient(circle_at_50%_0%,rgba(255,106,36,0.28),transparent_60%),var(--r-raised)] p-6 text-center shadow-2xl">
+            <motion.span className="mx-auto grid h-24 w-24 place-items-center rounded-full bg-[linear-gradient(135deg,rgba(216,52,28,0.4),rgba(255,122,47,0.15))]"
+                animate={{ rotate: [0, -6, 6, -3, 0], scale: [1, 1.06, 1] }} transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 1.2 }}>
+                <SaffronIcon size={60} />
+            </motion.span>
+            <p className="mt-4 text-[11px] font-semibold tracking-[0.24em] text-r-muted uppercase">Neu in der Reise</p>
+            <p className="font-display text-3xl leading-tight font-semibold text-r-ink">Safran</p>
+            <p className="mt-2 text-sm leading-6 text-r-muted">Die Währung der Reise: Du verdienst sie mit Sternen, Prüfungen, Siegeln und Besuchen – und gibst sie im Laden aus. Für alles, was du schon gekocht hast:</p>
+            <p className="mt-3 flex items-center justify-center gap-2 font-display text-5xl font-semibold text-r-ink tabular-nums"><SaffronIcon size={34} />+{amount}</p>
+            <button ref={button} type="button" onClick={() => { if (button.current) onCollect(button.current); }}
+                className="mt-6 min-h-14 w-full rounded-full bg-[linear-gradient(135deg,#c72e1a,#ff7a2f)] text-[15px] font-bold text-white shadow-[0_14px_34px_-12px_#ff6a24] transition active:scale-[0.98]">Einsammeln</button>
+        </motion.div>
+    </motion.div>;
 }
 
 /** Das generierte Welt-Icon; solange es gemalt wird, das Emoji mit sanftem Schimmern. */

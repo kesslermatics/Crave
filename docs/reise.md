@@ -1,6 +1,6 @@
 # Reise – Kochen lernen als Spiel
 
-Stand: 11.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1–6 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`). Phase 1 und 2 wurden mit den echten Modellen durchgespielt; Phase 3–6 im Browser mit einer Fake-KI und ihre neuen Prompts einmal mit den echten Modellen.
+Stand: 11.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1–7 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`). Phase 1 und 2 wurden mit den echten Modellen durchgespielt; Phase 3–6 im Browser mit einer Fake-KI und ihre neuen Prompts einmal mit den echten Modellen; Phase 7 bisher nur mit der Fake-KI.
 
 ## Idee
 
@@ -230,6 +230,43 @@ Regeln:
 - Auf der Karte trägt eine solche Station oben das Emoji von Thema oder Feiertag, in der Lektion steht „Gericht zu Weihnachten“ bzw. „Thema: Advent“. Das Emoji der Station folgt dem fertigen Gericht.
 - **Technik:** `learn_worlds.theme` (Name, Emoji, Satz für den Koch), `learn_worlds.holidays` (welche Feiertage die Welt schon hatte, z. B. `weihnachten-2026`), `learn_stages.special` (festgelegt in `POST /reise/stages/{id}/generate`, beim Wiederholen nach einem Fehler bleibt es). Thema setzen und herausnehmen über `PUT`/`DELETE /reise/worlds/{id}/theme`.
 
+## Safran und Laden
+
+Safran ist die Währung der Reise (Phase 7). Die Preise sind bewusst hoch, damit sich nichts stapelt und Safran nie wertlos wird; später kommt das Restaurant (Phase 9) als großer Verbraucher dazu. Werte: `SAFFRON_*`, `PRICES` und `SKINS` in `backend/app/reise.py`, gleich in `frontend/src/lib/reise.ts`.
+
+**Verdienen** (mit jedem Urteil der Jury, Posten für Posten in der Verkostung):
+
+| Wofür | Safran |
+|---|---|
+| 1 / 2 / 3 Sterne einer Station oder Prüfung | 5 / 10 / 20 – nach dem besten Ergebnis, beim Nachkochen nur die Verbesserung (wie die XP) |
+| Regionsprüfung zum ersten Mal bestanden | 30 (Gesellenprüfung 100, Meisterprüfung 200) |
+| Erstes Gold-Siegel einer Region | 30 |
+| Region wird perfekt | 50 |
+| Besuch hat ein Urteil gesprochen | 10 (Ramsay 40) |
+| Sterne-Inspektion bestanden | 100 |
+
+Was vor Phase 7 schon gekocht war, wird einmal nachgezahlt (nach denselben Regeln) und erscheint beim ersten Öffnen als Geschenk zum Einsammeln. Wer Safran bekommt, sieht die Fäden aus der Quelle springen und in die Safran-Leiste fliegen (oben neben Rang und XP, in der Verkostung eine eigene); die Leiste zählt mit jedem Faden hoch. Antippen der Leiste öffnet den Laden.
+
+**Laden** (alles, was eine KI braucht, wird erst abgebucht, wenn es geklappt hat; ein Bild, das nicht gemalt werden kann, wird erstattet):
+
+| Was | Safran | Wo |
+|---|---|---|
+| 50:50-Joker | 40 | Bei einer offenen Theoriefrage: zwei falsche Antworten (bei drei Antworten eine) verschwinden |
+| Einspruch! | 60 | Nach der Verkostung einer Station (letzter Versuch, nicht beim Inspektor, nicht bei Prüfungen). Die Jury prüft mit Begründung und optionalem Beweisfoto neu: Der Score kann steigen (dann XP und Safran der besseren Sterne) oder fallen (Sterne sinken, schon Bezahltes bleibt). Einmal pro Versuch; Szene im Objection-Stil |
+| Zeitungskritik | 80 | Nach einer Verkostung: Der Kritiker schreibt über das Gericht, die Kritik steht im Zeitungsarchiv (einmal pro Versuch) |
+| Welt-Icon / Wahrzeichen neu malen | je 100 | Laden, mit optionalem Wunsch |
+| Gast einladen | 120 (Ramsay 400) | Laden: Gäste, die schon einmal da waren, und immer Ramsay. Er kommt zur nächsten Station, die geöffnet wird (egal welche Welt), wartet dort wie ein angekündigter Besuch und urteilt in der Verkostung |
+| Extra-Wunsch-Station | 150 | Laden: ein Wunsch über die freien hinaus, auch vor der Gesellenprüfung |
+| Trainingsstation | 150 | Laden: eine Extra-Station für eine frei gewählte Fähigkeit, direkt vor der aktuellen Station |
+| Station tauschen | 200 | In der Lektion, solange die Station nicht gekocht ist: ein anderes Gericht mit demselben Lernziel, einmal pro Region |
+| Kartenstil | 300 (Sterne-Ära 600, erst mit dem ersten Stern) | Laden: Schatzkarte, Gewürzroute, Kreidetafel, Winternacht, Sterne-Ära – einmal gekauft, in jeder Welt wählbar |
+
+Bewusst nicht im Laden: Prüfungen überspringen oder Sterne kaufen.
+
+**Chat der Station** (kostenlos): Bei jeder Station ein Chat mit dem Ausbilder bzw. Küchenchef zu genau diesem Gericht (Ersatz, Mengen, Technik, wenn etwas schiefgeht), gern mit Foto. Er kennt Rezept, Lernkarten, die Regeln der Welt, das Küchenprofil und einen angekündigten Besuch. In Prüfungen erst nach der Abgabe, die Musterlösung erst nach dem Bestehen. Der Verlauf bleibt an der Station (`learn_stages.chat`, die letzten 40 Nachrichten).
+
+**Technik:** `learn_profiles.saffron` und `.shop` (gekaufte Kartenstile, Einladung, ob alter Fortschritt schon nachgezahlt ist), `learn_worlds.skin`, `learn_stages.swapped` und `.chat`, `learn_attempts.saffron`, `.objection` und `.review`. Jede Sperre auf eine Zeile liest sie frisch aus der Datenbank (`populate_existing`), damit zwei gleichzeitige Aufrufe (Doppeltippen, eine Jury, die währenddessen fertig wird) nichts überschreiben.
+
 ## Phasen
 
 0. **Look & Feel** ✅: Karte, Eintauchen, Lektion, Verkostungs-Show (scrollt mit), Prüfungs-Intro, Stempel, Rang-Aufstieg, Haptik und schwebende Zutaten als Mockup mit Testdaten. Die Testdaten sind inzwischen durch echte ersetzt; die letzte Vorschau (✨-Menü für die Prüfung) ist mit Phase 3 entfallen.
@@ -239,9 +276,9 @@ Regeln:
 4. **Immersion & Sammeln** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Wahrzeichen-Bilder pro Region, Avatar-Ausrüstung, Profil mit Fähigkeiten-Netz, Lexikon und Urkunden, perfekte Regionen in Gold, Wunsch-Stationen. Details unter „Sammeln“.
 5. **Besuche & Sterne-Ära** (gebaut, mit Fake-KI im Browser durchgespielt, Besuchs-Prompts einmal mit den echten Modellen): Inspektor mit den Sterne-Rängen, alle Besuche mit Vollbild-Auftritt, Gästebuch und Zeitungsarchiv, Jury-Figuren und Rang-Aufstieg im Vollbild. Details unter „Besuche“.
 6. **Welt-Themen & Feiertage** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts mit den echten Modellen getestet und nachgeschärft): Pro Welt ein Thema mit KI-Prüfung, das neue Gerichte prägt, bis man es herausnimmt; ein Feiertagskalender, der pro Welt und Feiertag ein Gericht festlich macht. Stationen werden deshalb weiter erst beim Öffnen generiert und nicht vorab. Details unter „Themen und Feiertage“.
-7. **Währung & Shop:** Münzen für gute Gerichte und ein Shop, z. B. um eine Station gegen ein anderes Gericht zu tauschen. Tauschen soll selten bleiben, denn die Reise soll gerade auch Neues beibringen.
+7. **Safran & Laden** (gebaut, mit Fake-KI im Browser durchgespielt): Safran als Währung mit Flug in die Leiste, Laden mit Kartenstilen, Gästen, Trainings- und Extra-Wunsch-Stationen, Neu malen, dazu unterwegs 50:50-Joker, Einspruch, Zeitungskritik und Station tauschen; kostenloser Chat pro Station. Details unter „Safran und Laden“.
 8. **Der Rivale:** eine feste Figur, die immer wieder dasselbe Gericht kocht (KI-Bild). Die Jury vergleicht beide Teller, und über die ganze Reise läuft eine Bilanz. Er wächst mit dir und kommentiert deine Fortschritte. Dazu Duelle mit Freunden: Beide kochen dasselbe Gericht, und die Jury entscheidet.
-9. **Dein Restaurant:** Gerichte mit 90+ setzt ein Scout auf deine eigene Speisekarte. Das Restaurant verdient passiv Münzen (Phase 7), abhängig von Karte und Ruf; der Ruf macht seltene Gäste wahrscheinlicher.
+9. **Dein Restaurant:** Gerichte mit 90+ setzt ein Scout auf deine eigene Speisekarte. Das Restaurant verdient passiv Safran (Phase 7), abhängig von Karte und Ruf; der Ruf macht seltene Gäste wahrscheinlicher.
 
 Zwischendurch, unabhängig von den Phasen (beide gebaut am 11.12.2026):
 

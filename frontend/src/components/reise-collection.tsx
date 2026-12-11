@@ -6,8 +6,9 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Award, BookMarked, Crown, Lock, LoaderCircle, Search, Sparkles, X } from "lucide-react";
 
 import { celebrate, pop, success, tick, warn } from "@/lib/haptics";
-import { Certificate, GEAR, GearKey, KitchenProfile, Lexicon, LexiconEntry, RANKS, SKILLS, SkillInfo, SkillKey, World, gearItem, gearSrc, shortDate } from "@/lib/reise";
+import { Certificate, GEAR, GearKey, KitchenProfile, Lexicon, LexiconEntry, PRICES, RANKS, SKILLS, SkillInfo, SkillKey, World, gearItem, gearSrc, shortDate } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
+import { SaffronIcon } from "@/components/reise-saffron";
 import { Burst, CyclingLine, ease } from "@/components/reise-ui";
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Das hat nicht geklappt. Bitte versuche es erneut.";
@@ -301,7 +302,11 @@ const WISH_LINES = [
 ];
 
 /** Wunsch-Station: ein Gericht frei wählen. Die KI passt es in die Welt ein oder sagt freundlich, warum es nicht passt. */
-export function WishForm({ world, stationLabel, onWished }: { world: World; stationLabel: string; onWished: (world: World) => void }) {
+export function WishForm({ world, stationLabel, onWished, extra = false }: {
+    world: World; stationLabel: string; onWished: (world: World) => void;
+    /** Phase 7: ein Extra-Wunsch aus dem Laden, bezahlt mit Safran – abgebucht erst, wenn das Gericht passt. */
+    extra?: boolean;
+}) {
     const [text, setText] = useState("");
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
@@ -314,7 +319,7 @@ export function WishForm({ world, stationLabel, onWished }: { world: World; stat
         setBusy(true);
         setProblem(null);
         try {
-            const next = await reiseApi.wish(world.id, text.trim());
+            const next = await reiseApi.wish(world.id, text.trim(), extra);
             success();
             onWished(next);
         } catch (error) {
@@ -326,7 +331,8 @@ export function WishForm({ world, stationLabel, onWished }: { world: World; stat
 
     return <form onSubmit={submit}>
         <p className="text-sm leading-6 text-r-muted">
-            Seit der Gesellenprüfung darfst du dir {allowed === 1 ? "eine Station pro Region" : `${allowed} Stationen pro Region`} selbst wünschen.
+            {extra ? <>Ein Extra-Wunsch für <span className="inline-flex items-center gap-1 font-semibold text-r-ink"><SaffronIcon size={14} />{PRICES.wunsch} Safran</span> – abgebucht erst, wenn dein Gericht in die Welt passt. </>
+                : `Seit der Gesellenprüfung darfst du dir ${allowed === 1 ? "eine Station pro Region" : `${allowed} Stationen pro Region`} selbst wünschen. `}
             Dein Gericht wird zur <span className="font-semibold text-r-ink">{stationLabel}</span> – passend zu „{world.name}“: {world.meal}{world.rules.length ? `, ${world.rules.join(", ")}` : ""}.
         </p>
         <label className="mt-4 block">

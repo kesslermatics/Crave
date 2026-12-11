@@ -9,8 +9,10 @@ import {
 } from "lucide-react";
 
 import { success, tick, warn } from "@/lib/haptics";
-import { Attempt, EXAM_TITLES, ExamInfo, ExamQuestion, ExamType, GOLD_SEAL, Region, StageDetail, bestScore, examType } from "@/lib/reise";
+import { Attempt, ChatMessage, EXAM_TITLES, ExamInfo, ExamQuestion, ExamType, GOLD_SEAL, PRICES, Region, StageDetail, bestScore, examType, juryName } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
+import { ChatButton, ChatSheet } from "@/components/reise-chat";
+import { Price, useSaffron } from "@/components/reise-saffron";
 import { Submit } from "@/components/reise-submit";
 import type { StationContext } from "@/components/reise-station";
 import { Attempts, BackButton, DiveLayer, HoldButton, IngredientList, Point, Seal, ease, tint } from "@/components/reise-ui";
@@ -134,11 +136,15 @@ function useExamTimer(stageId: string) {
  * Die Prüfung: erst die Theorie (eine Frage nach der anderen, sofort aufgelöst), dann die Aufgabe ohne Anleitung,
  * bei großen Prüfungen der eigene Plan, dann die Uhr. Nach dem Bestehen gibt es die Musterlösung.
  */
-export function ExamView({ stage, exam, region, scrolled, context, onClose, onSave, onWatch, onChanged }: {
+export function ExamView({ stage, exam, region, scrolled, context, onClose, onSave, onWatch, onChanged, onChat }: {
     stage: StageDetail; exam: ExamInfo; region: Region; scrolled: boolean; context: StationContext;
     onClose: () => void; onSave: (stage: StageDetail) => Promise<boolean>; onWatch: (attempt: Attempt) => void; onChanged: (exam: ExamInfo) => void;
+    onChat: (chat: ChatMessage[]) => void;
 }) {
     const type = examType(exam.type);
+    // Der Chat der Station öffnet in der Prüfung erst nach der Abgabe (Phase 7).
+    const [chatOpen, setChatOpen] = useState(false);
+    const canChat = stage.attempts.some((attempt) => attempt.phase !== "judging");
     const timer = useExamTimer(stage.id);
     const [submitting, setSubmitting] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -248,6 +254,7 @@ export function ExamView({ stage, exam, region, scrolled, context, onClose, onSa
 
         <div className="fixed inset-x-0 bottom-0 z-20 bg-[linear-gradient(to_top,var(--r-bg)_60%,transparent)] px-5 pt-8 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <div className="mx-auto flex max-w-2xl gap-2">
+                {canChat && <ChatButton count={stage.chat?.length ?? 0} onClick={() => setChatOpen(true)} />}
                 {exam.solution && <button type="button" onClick={save} disabled={saving || saved} aria-label={saved ? "Im Kochbuch gespeichert" : "Musterlösung ins Kochbuch"}
                     className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-r-line bg-r-raised text-r-ink transition active:scale-90 disabled:text-r-muted">
                     {saving ? <LoaderCircle size={20} className="animate-spin" aria-hidden="true" /> : saved ? <Check size={20} aria-hidden="true" /> : <BookmarkPlus size={20} aria-hidden="true" />}
@@ -258,6 +265,10 @@ export function ExamView({ stage, exam, region, scrolled, context, onClose, onSa
                 </motion.button>
             </div>
         </div>
+
+        <AnimatePresence>
+            {chatOpen && <ChatSheet key="chat" stageId={stage.id} jury={juryName(context.cleared)} dish={exam.solution?.title ?? region.name} messages={stage.chat ?? []} onMessages={onChat} onClose={() => setChatOpen(false)} />}
+        </AnimatePresence>
 
         <AnimatePresence>
             {submitting && <Submit key="submit" title={exam.retake ? `Nachprüfung · ${region.name}` : `${EXAM_TITLES[type]} · ${region.name}`} photoHints={exam.photos} minutesHint={exam.minutes} recipeType={context.recipeType}
@@ -297,6 +308,26 @@ function Theory({ stageId, questions, onChanged }: { stageId: string; questions:
     const right = questions.filter((question) => question.given !== null && question.given === question.answer).length;
     const done = open === -1;
 
+    const saffron = useSaffron();
+    const [joker, setJoker] = useState<"idle" | "confirm" | "busy">("idle");
+    async function fiftyFifty(index: number) {
+        if (joker === "busy") return;
+        if (joker === "idle") { tick(); setJoker("confirm"); return; }
+        setJoker("busy");
+        setError("");
+        try {
+            const next = await reiseApi.joker(stageId, index);
+            success();
+            saffron.spend(PRICES.joker, (saffron.shown ?? PRICES.joker) - PRICES.joker);
+            onChanged(next);
+        } catch (caught) {
+            warn();
+            setError(caught instanceof Error ? caught.message : "Das hat nicht geklappt.");
+        } finally {
+            setJoker("idle");
+        }
+    }
+
     async function answer(index: number, choice: number) {
         if (busy !== null) return;
         tick();
@@ -329,6 +360,11 @@ function Theory({ stageId, questions, onChanged }: { stageId: string; questions:
                     <div className="mt-4 grid gap-2" role="group" aria-label={`Antworten zu Frage ${shown + 1}`}>
                         {question.options.map((option, index) => {
                             const answered = question.given !== null;
+                            // 50:50: weggejokerte Antworten bleiben als leere Zeile stehen, damit nichts springt.
+                            if (question.hidden?.includes(index)) return <motion.span key={index} initial={{ opacity: 1 }} animate={{ opacity: 0.35 }}
+                                className="flex min-h-14 items-center gap-3 rounded-2xl border border-dashed border-r-line px-4 py-3 text-[15px] text-r-muted line-through decoration-r-muted/60">
+                                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-r-raised text-xs font-bold">{LETTERS[index]}</span>{option}
+                            </motion.span>;
                             const isRight = answered && index === question.answer;
                             const isWrong = answered && index === question.given && index !== question.answer;
                             return <motion.button key={index} type="button" disabled={answered || busy !== null} onClick={() => answer(shown, index)}
@@ -341,6 +377,11 @@ function Theory({ stageId, questions, onChanged }: { stageId: string; questions:
                             </motion.button>;
                         })}
                     </div>
+                    {question.given === null && !question.hidden?.length && <button type="button" onClick={() => fiftyFifty(shown)} disabled={joker === "busy" || (saffron.shown ?? 0) < PRICES.joker}
+                        className={`mt-3 flex min-h-11 items-center gap-2 rounded-full px-4 text-xs font-bold transition active:scale-95 disabled:opacity-40 ${joker === "confirm" ? "bg-r-gold text-[#3a2a00]" : "border border-r-line bg-r-raised text-r-ink"}`}>
+                        {joker === "busy" ? <LoaderCircle size={14} className="animate-spin" aria-hidden="true" /> : <span className="rounded bg-r-ink/10 px-1 font-black">50:50</span>}
+                        {joker === "confirm" ? <>Zwei falsche Antworten weg? <Price amount={PRICES.joker} /></> : <>Joker · <Price amount={PRICES.joker} /></>}
+                    </button>}
                     {question.given !== null && <motion.div initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-3">
                         <p className={`rounded-2xl px-4 py-3 text-sm leading-6 text-r-ink ${question.given === question.answer ? "bg-emerald-500/10" : "bg-r-exam/10"}`}>
                             <span className="font-semibold">{question.given === question.answer ? "Richtig. " : "Leider nicht. "}</span>{question.explanation}

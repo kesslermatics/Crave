@@ -52,7 +52,7 @@ export function ShoutBurst({ text, color }: { text: string; color: string }) {
 }
 
 /** Konzentrationslinien wie im Manga: von außen zur Mitte, die Mitte bleibt frei. */
-function SpeedLines({ live }: { live: boolean }) {
+export function SpeedLines({ live }: { live: boolean }) {
     const lines = useMemo(() => Array.from({ length: 56 }, (_, index) => {
         const angle = (index / 56) * Math.PI * 2 + ((index * 17) % 7) / 40;
         const inner = 58 + ((index * 29) % 34);
@@ -186,7 +186,7 @@ export function VisitCard({ visit, compact = false }: { visit: VisitResult; comp
         <div className="flex items-center gap-3">
             <VisitorIcon visitKey={visit.key} size={compact ? 40 : 52} className="ring-2" />
             <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-bold tracking-[0.2em] uppercase" style={{ color: `color-mix(in oklab, ${who.color} 75%, var(--r-ink))` }}>{visit.announced ? "Besuch" : "Überraschungsbesuch"}</p>
+                <p className="text-[10px] font-bold tracking-[0.2em] uppercase" style={{ color: `color-mix(in oklab, ${who.color} 75%, var(--r-ink))` }}>{visit.commissioned ? "Bestellte Kritik" : visit.invited ? "Von dir eingeladen" : visit.announced ? "Besuch" : "Überraschungsbesuch"}</p>
                 <p className="font-display text-lg leading-tight font-semibold text-r-ink">{who.name}</p>
             </div>
             {visit.rating !== null && <span className="shrink-0 text-right">
@@ -268,7 +268,7 @@ export function VisitBanner({ visit, onReplay }: { visit: StationVisit; onReplay
                 <VisitorIcon visitKey={visit.key} size={60} className="ring-2" />
             </button>
             <div className="min-w-0">
-                <p className="text-[10px] font-bold tracking-[0.2em] uppercase" style={{ color: `color-mix(in oklab, ${who.color} 75%, var(--r-ink))` }}>Besuch angekündigt</p>
+                <p className="text-[10px] font-bold tracking-[0.2em] uppercase" style={{ color: `color-mix(in oklab, ${who.color} 75%, var(--r-ink))` }}>{visit.invited ? "Von dir eingeladen" : "Besuch angekündigt"}</p>
                 <p className="font-display text-xl leading-tight font-semibold text-r-ink">{who.name}</p>
                 <p className="mt-1 text-sm leading-6 text-r-ink">„{visit.intro}“</p>
             </div>
@@ -399,7 +399,7 @@ export function Guestbook({ inspections, showInspections }: { inspections: numbe
             </ul>
             <AnimatePresence initial={false}>
                 {open && <motion.ul key={open} initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease }} className="mt-3 space-y-2 overflow-hidden">
-                    {opened.map((entry) => <li key={entry.attempt_id}>
+                    {opened.map((entry) => <li key={`${entry.attempt_id}-${entry.commissioned ? "kritik" : "besuch"}`}>
                         <p className="mb-1.5 flex items-center gap-2 text-xs text-r-muted">
                             {entry.photo && <img src={entry.photo} alt="" className="h-7 w-7 rounded-lg object-cover" />}
                             <span className="min-w-0 truncate">{shortDate(entry.date)} · {entry.emoji} {entry.station} · {entry.world}</span>
@@ -411,13 +411,13 @@ export function Guestbook({ inspections, showInspections }: { inspections: numbe
             {news.length > 0 && <>
                 <h3 className="mt-7 flex items-center gap-2 font-display text-xl font-semibold"><Newspaper size={18} className="text-r-accent" aria-hidden="true" />Zeitungsarchiv</h3>
                 <ul className="mt-3 space-y-3">
-                    {news.map((entry, index) => <li key={entry.attempt_id} className={`rounded-md bg-[#f4ecdc] px-4 py-3 text-[#2a1f14] shadow-[0_8px_18px_-10px_rgba(0,0,0,0.7)] ${index % 2 ? "rotate-[0.6deg]" : "-rotate-[0.5deg]"}`}>
+                    {news.map((entry, index) => <li key={`${entry.attempt_id}-${entry.commissioned ? "kritik" : "besuch"}`} className={`rounded-md bg-[#f4ecdc] px-4 py-3 text-[#2a1f14] shadow-[0_8px_18px_-10px_rgba(0,0,0,0.7)] ${index % 2 ? "rotate-[0.6deg]" : "-rotate-[0.5deg]"}`}>
                         <p className="flex items-center justify-between gap-2 border-b border-[#2a1f14]/20 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase opacity-70">
                             <span>Crave Kurier</span><span>{new Date(entry.date).toLocaleDateString("de-DE")}</span>
                         </p>
                         <p className="mt-1.5 font-display text-lg leading-snug font-bold">{NEWS[entry.key]?.(entry)}</p>
                         <p className="mt-1 line-clamp-3 text-sm leading-5 opacity-80">{entry.key === "inspektor" ? entry.line : entry.text || entry.line}</p>
-                        <p className="mt-1.5 text-[11px] font-semibold opacity-60">{visitor(entry.key).name} · {entry.station}{entry.score !== null ? ` · ${entry.score} Punkte` : ""}</p>
+                        <p className="mt-1.5 text-[11px] font-semibold opacity-60">{visitor(entry.key).name}{entry.commissioned ? " (bestellt)" : ""} · {entry.station}{entry.score !== null ? ` · ${entry.score} Punkte` : ""}</p>
                     </li>)}
                 </ul>
             </>}

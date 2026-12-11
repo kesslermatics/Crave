@@ -1,5 +1,5 @@
 import { eventApi as api } from "@/lib/events";
-import { AttemptDetail, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, StageDetail, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
+import { AttemptDetail, ChatMessage, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, SkillKey, SkinKey, StageDetail, VisitKey, VisitResult, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
 
 export type WorldAnswer = { id: string; question: string; answer: string | string[]; profile: "equipment" | null; options: string[] };
 export type ProfileInput = Pick<KitchenProfile, "allergies" | "dislikes" | "equipment" | "missing_equipment" | "chef">;
@@ -34,8 +34,9 @@ export const reiseApi = {
     /** Große Prüfungen: den Plan einmal abgeben. */
     plan: (id: string, plan: string) => api<ExamInfo>(`/reise/stages/${id}/plan`, { method: "POST", body: { plan } }),
     save: (id: string) => api<{ id: string; already_saved: boolean }>(`/reise/stages/${id}/save`, { method: "POST" }),
-    /** Wunsch-Station: Die KI passt das Gericht in die Welt ein (oder sagt, warum es nicht passt) und gibt die Welt zurück. */
-    wish: (worldId: string, text: string) => api<World>(`/reise/worlds/${worldId}/wish`, { method: "POST", body: { text } }),
+    /** Wunsch-Station: Die KI passt das Gericht in die Welt ein (oder sagt, warum es nicht passt) und gibt die Welt zurück.
+     *  extra: ein Wunsch über die freien hinaus, bezahlt mit Safran (erst, wenn er passt). */
+    wish: (worldId: string, text: string, extra = false) => api<World>(`/reise/worlds/${worldId}/wish`, { method: "POST", body: { text, extra } }),
     /** Welt-Thema: Die KI prüft, ob es zur Welt passt (sonst Fehler mit Begründung), und gibt die Welt zurück. */
     setTheme: (worldId: string, text: string) => api<World>(`/reise/worlds/${worldId}/theme`, { method: "PUT", body: { text } }),
     clearTheme: (worldId: string) => api<World>(`/reise/worlds/${worldId}/theme`, { method: "DELETE" }),
@@ -43,4 +44,18 @@ export const reiseApi = {
     lexicon: () => api<Lexicon>("/reise/lexicon"),
     /** Alle Besuche bisher, neueste zuerst (Gästebuch und Zeitungsarchiv). */
     guestbook: () => api<{ visits: GuestbookEntry[] }>("/reise/guestbook"),
+
+    /* Phase 7: Safran und Laden. Alles, was Safran kostet, wird erst abgebucht, wenn es geklappt hat. */
+    buySkin: (skin: SkinKey) => api<KitchenProfile>("/reise/shop/skins", { method: "POST", body: { skin } }),
+    setSkin: (worldId: string, skin: SkinKey | null) => api<{ id: string; skin: SkinKey | null }>(`/reise/worlds/${worldId}/skin`, { method: "PUT", body: { skin } }),
+    guests: () => api<{ guests: VisitKey[] }>("/reise/shop/guests"),
+    invite: (guest: VisitKey) => api<KitchenProfile>("/reise/shop/invite", { method: "POST", body: { guest } }),
+    training: (worldId: string, skill: SkillKey) => api<World>(`/reise/worlds/${worldId}/training`, { method: "POST", body: { skill } }),
+    swap: (stageId: string) => api<World>(`/reise/stages/${stageId}/swap`, { method: "POST" }),
+    joker: (stageId: string, question: number) => api<ExamInfo>(`/reise/stages/${stageId}/joker`, { method: "POST", body: { question } }),
+    objection: (attemptId: string, text: string, photo?: string | null) => api<AttemptDetail & { saffron: number }>(`/reise/attempts/${attemptId}/objection`, { method: "POST", body: { text, photo: photo ?? null } }),
+    review: (attemptId: string) => api<{ review: VisitResult; saffron: number }>(`/reise/attempts/${attemptId}/review`, { method: "POST" }),
+    repaint: (worldId: string, target: "icon" | "landmark", hint: string, regionId?: string) =>
+        api<World>(`/reise/worlds/${worldId}/repaint`, { method: "POST", body: { target, hint, region_id: regionId ?? null } }),
+    chat: (stageId: string, text: string, photo?: string | null) => api<{ chat: ChatMessage[] }>(`/reise/stages/${stageId}/chat`, { method: "POST", body: { text, photo: photo ?? null } }),
 };

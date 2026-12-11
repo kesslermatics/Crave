@@ -91,6 +91,8 @@ export type Attempt = {
     passed?: boolean | null;
     /** Wer bei diesem Versuch zu Besuch war (Phase 5). */
     visit?: VisitKey | null;
+    /** Phase 7: Einspruch eingelegt, Zeitungskritik bestellt. */
+    objection?: boolean; review?: boolean;
 };
 export type StationState = "done" | "current" | "locked";
 /** planned → generating → ready (oder failed): Die KI erzeugt eine Station erst, wenn man sie öffnet. */
@@ -112,14 +114,17 @@ export type Station = {
     /** Vorschaubild des generierten Gerichts (Teller auf der Karte). */
     image: string | null;
     /** Prüfung: region, geselle oder meister (bei noch nicht vorbereiteten Prüfungen die erwartete).
-     *  Station: null, „nachhilfe“ (nach einer nicht bestandenen Prüfung) oder „wunsch“ (selbst gewähltes Gericht). */
-    role: ExamType | "nachhilfe" | "wunsch" | null;
+     *  Station: null, „nachhilfe“ (nach einer nicht bestandenen Prüfung), „wunsch“ (selbst gewähltes Gericht) oder
+     *  „training“ (im Laden gekaufte Trainingsstation für eine Fähigkeit). */
+    role: ExamType | "nachhilfe" | "wunsch" | "training" | null;
     /** Nachprüfung nach einer nicht bestandenen Prüfung. */
     retake: boolean;
     /** Ein angekündigter Besuch, der noch auf die Abgabe wartet (Überraschungsgäste stehen hier nie). */
     visit?: StationVisit | null;
     /** Das Gericht wurde für das Welt-Thema oder einen Feiertag gekocht (Phase 6). */
     special?: StationSpecial | null;
+    /** Im Laden getauscht (Phase 7). */
+    swapped?: boolean;
 };
 export type Region = {
     id: string; number: number; name: string; theme: string; emoji: string; tone: string; decor: string[]; exam_quote: string; stations: Station[];
@@ -127,6 +132,8 @@ export type Region = {
     exam_passed: boolean; exam_score: number | null;
     /** Das Wahrzeichen: ein Ton-Diorama auf dem Banner der Region. pending, solange es gemalt wird. */
     landmark: { name: string; image: string | null; pending: boolean };
+    /** In dieser Region wurde schon eine Station getauscht (einmal pro Region). */
+    swapped?: boolean;
 };
 export type WorldSummary = {
     id: string; name: string; emoji: string; icon: string | null; icon_pending: boolean;
@@ -142,6 +149,8 @@ export type WorldSummary = {
     theme: WorldTheme | null;
     /** Archivierte Welten stehen nicht mehr in der Auswahl; Sterne, XP und Fortschritt bleiben. */
     archived: boolean;
+    /** Kartenstil aus dem Laden (Phase 7); null ist die normale Karte. */
+    skin: SkinKey | null;
 };
 export type WorldTheme = { label: string; emoji: string; note: string };
 /** Wofür eine Station gekocht wurde: das Welt-Thema oder ein Feiertag (je Welt ein Gericht pro Feiertag). */
@@ -154,8 +163,8 @@ export type World = WorldSummary & {
     regions: Region[];
     /** Nächste, noch unentdeckte Region – liegt im Nebel. */
     upcoming: { number: number; emoji: string };
-    /** Wunsch-Stationen (ab der Gesellenprüfung): wie viele pro Region, wie viele in der aktuellen noch frei sind und
-     *  welche Station dein Wunsch würde. null vor der Gesellenprüfung. */
+    /** Wunsch-Stationen: wie viele pro Region frei sind (0 vor der Gesellenprüfung), wie viele in der aktuellen noch
+     *  frei sind und welche Station dein Wunsch würde. Darüber hinaus gibt es Extra-Wünsche im Laden. */
     wish: { allowed: number; left: number; target: string | null } | null;
     holiday: OpenHoliday | null;
 };
@@ -189,7 +198,9 @@ export const stationStars = (station: Station) => scores(station).length ? stars
 export const lastTip = (station: Station) => [...station.attempts].reverse().find((attempt) => attempt.phase === "judged" && attempt.tip)?.tip ?? null;
 
 /** Eine Theorie-Frage. Die Auflösung (answer, explanation) kommt erst mit der eigenen Antwort. */
-export type ExamQuestion = { text: string; options: string[]; source: string; given: number | null; answer?: number; explanation?: string };
+export type ExamQuestion = { text: string; options: string[]; source: string; given: number | null; answer?: number; explanation?: string;
+    /** 50:50-Joker (Phase 7): diese falschen Antworten sind weg. */
+    hidden?: number[] };
 /** Die Prüfung, wie die App sie zeigt. Die Musterlösung (nur Regionsprüfung) gibt es erst nach dem Bestehen. */
 export type ExamInfo = {
     type: ExamType; retake: boolean; task: string; goal: string; hints: string[];
@@ -208,7 +219,10 @@ export type ExamInfo = {
     solution: { title: string; description: string; steps: string[]; minutes: number; kcal: number; protein: number; servings: number } | null;
 };
 
-export type StageDetail = Station & { progress: string; error: string | null; focus: string; photo: string | null; lesson: Lesson | null; exam: ExamInfo | null; saved: boolean };
+export type StageDetail = Station & { progress: string; error: string | null; focus: string; photo: string | null; lesson: Lesson | null; exam: ExamInfo | null; saved: boolean;
+    /** Der Chat der Station (Phase 7). */
+    chat?: ChatMessage[] };
+export type ChatMessage = { role: "user" | "chef"; text: string; photo: string | null; at: string };
 
 /** Eine trainierte Fähigkeit: Stufe (steigt nur), XP zur nächsten Stufe und Form (Schnitt der letzten 3 Bewertungen). */
 export type SkillInfo = { key: SkillKey; name: string; level: number; xp: number; floor: number; next: number | null; form: number | null; weak: boolean };
@@ -226,6 +240,9 @@ export type KitchenProfile = {
     wishes: number;
     /** Bestandene Inspektionen (0–3): jede gibt einen Sterne-Rang frei. */
     inspections: number;
+    /** Phase 7: Safran, die einmalige Gutschrift für alten Fortschritt (nur in der Antwort, die sie gebucht hat),
+     *  gekaufte Kartenstile und ein eingeladener Gast, der zur nächsten Station kommt. */
+    saffron: number; gift?: number; skins: SkinKey[]; invite: VisitKey | null;
 };
 
 /** Ausrüstung: feste Gegenstände an Meilensteinen (gleiche Schlüssel und Reihenfolge wie GEAR in backend/app/reise.py).
@@ -276,8 +293,19 @@ export type TastingResult = {
     gear?: GearKey[]; perfect_region?: string | null;
     /** Wer zu Besuch war und was er sagt (Phase 5); beim Inspektor bewertet er selbst und vergibt die Sterne-Ränge. */
     visit?: VisitResult | null;
+    /** Safran aus diesem Urteil (Phase 7): Posten, Summe und der Stand davor. */
+    saffron?: { items: SaffronItem[]; total: number; before: number } | null;
 };
-export type AttemptDetail = { id: string; stage_id: string; phase: Attempt["phase"]; error: string | null; photo: string | null; result: TastingResult | null };
+export type SaffronItem = { key: string; label: string; amount: number };
+/** Einspruch gegen ein Urteil: was die Person schrieb, was die Jury antwortet, Score vorher und nachher. */
+export type Objection = {
+    text: string; reply: string; before: number; after: number; stars_before: number; stars_after: number; xp: number;
+    saffron: { items: SaffronItem[]; total: number }; photo: boolean; price: number; date: string;
+};
+export type AttemptDetail = {
+    id: string; stage_id: string; phase: Attempt["phase"]; error: string | null; photo: string | null; result: TastingResult | null;
+    objection?: Objection | null; review?: VisitResult | null;
+};
 
 export const weightedScore = (criteria: Criterion[]) =>
     Math.round(criteria.reduce((sum, c) => sum + c.score * c.weight, 0) / criteria.reduce((sum, c) => sum + c.weight, 0) * 10);
@@ -314,7 +342,7 @@ export const examPassed = (station: Station) => station.attempts.some((attempt) 
 /** Beschriftung einer Station auf Karte und in der Station. */
 export const stationLabel = (station: Station) =>
     station.kind === "exam" ? station.retake ? "Nachprüfung" : EXAM_TITLES[examType(station.role)]
-        : station.role === "nachhilfe" ? "Nachhilfe" : station.role === "wunsch" ? "Wunsch-Station" : `Station ${station.number}`;
+        : station.role === "nachhilfe" ? "Nachhilfe" : station.role === "wunsch" ? "Wunsch-Station" : station.role === "training" ? "Training" : `Station ${station.number}`;
 
 /** Perfekte Region: jede Station mit drei Sternen und das Siegel in Gold. */
 export const regionPerfect = (region: Region) =>
@@ -379,13 +407,42 @@ export type VisitTask = {
     photos?: string[]; request?: string; ingredient?: string; month?: string; minutes?: number; question?: string;
     title?: string; date?: string; photo?: string; waiting?: boolean;
 };
-export type StationVisit = { key: VisitKey; intro: string; task: VisitTask };
+export type StationVisit = { key: VisitKey; intro: string; task: VisitTask; invited?: boolean };
 /** Das Urteil eines Besuchs in der Verkostung. Beim Inspektor: bestanden, wie viele Inspektionen, welcher Stern. */
 export type VisitResult = {
     key: VisitKey; shout: string; line: string; text: string; rating: number | null; announced: boolean; bonus_xp: number;
     headline?: string; pairing?: string; guests?: { name: string; score: number; text: string }[]; likes?: number;
     badge?: "gruen" | "gelb" | "rot"; minutes?: number | null; in_time?: boolean; task?: string | null; question?: string | null;
     passed?: boolean; passes?: number; needed?: number; pass_score?: number; star_rank?: number | null;
+    /** Phase 7: im Laden bestellte Kritik, eingeladener Gast. */
+    commissioned?: boolean; invited?: boolean;
 };
 /** Ein Eintrag im Gästebuch: der Besuch mit Gericht, Foto und Datum. */
-export type GuestbookEntry = VisitResult & { attempt_id: string; date: string; photo: string | null; stage_id: string; station: string; emoji: string; world: string; score: number | null };
+export type GuestbookEntry = VisitResult & { attempt_id: string; date: string; photo: string | null; stage_id: string; station: string; emoji: string; world: string; score: number | null;
+    /** Eine im Laden bestellte Zeitungskritik (Phase 7). */
+    commissioned?: boolean };
+
+/* ---------------------------------------------------------------- Safran und Laden (Phase 7) */
+
+/** Was Safran bringt (gleiche Werte wie SAFFRON_* in backend/app/reise.py). Sterne zählen nach dem besten Ergebnis einer Station. */
+export const SAFFRON_EARN: { label: string; amount: string }[] = [
+    { label: "1 / 2 / 3 Sterne", amount: "5 / 10 / 20" },
+    { label: "Regionsprüfung bestanden", amount: "30" },
+    { label: "Gesellen- / Meisterprüfung", amount: "100 / 200" },
+    { label: "Gold-Siegel", amount: "30" },
+    { label: "Perfekte Region", amount: "50" },
+    { label: "Besuch (Ramsay)", amount: "10 (40)" },
+    { label: "Sterne-Inspektion bestanden", amount: "100" },
+];
+/** Preise im Laden (gleiche Werte wie PRICES und SKINS in backend/app/reise.py). */
+export const PRICES = {
+    joker: 40, einspruch: 60, kritik: 80, icon: 100, wahrzeichen: 100, gast: 120, ramsay: 400, wunsch: 150, training: 150, tausch: 200,
+} as const;
+export type SkinKey = "schatzkarte" | "gewuerzroute" | "kreidetafel" | "winternacht" | "sterne";
+export const SKINS: { key: SkinKey; name: string; text: string; price: number; rank?: number }[] = [
+    { key: "schatzkarte", name: "Schatzkarte", text: "Vergilbtes Pergament, Tusche und ein rot gestrichelter Weg zum Schatz.", price: 300 },
+    { key: "gewuerzroute", name: "Gewürzroute", text: "Eine Seekarte: Wellen, Kompass – und ein Schiff segelt deinen Weg entlang.", price: 300 },
+    { key: "kreidetafel", name: "Kreidetafel", text: "Wie die Tafel im Bistro: alles mit Kreide gezeichnet.", price: 300 },
+    { key: "winternacht", name: "Winternacht", text: "Schnee fällt, der Mond scheint, der Weg leuchtet wie Laternen.", price: 300 },
+    { key: "sterne", name: "Sterne-Ära", text: "Schwarz und Gold, funkelnde Sterne. Erst mit dem ersten Stern.", price: 600, rank: 10 },
+];

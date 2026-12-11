@@ -295,6 +295,11 @@ class LearnProfile(Base):
     # Visits (phase 5): cooldown (stations until the next visit may come), since_inspector (stations since the inspector's
     # last visit) and passes (inspections with 85+, one per star rank).
     visits: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Safran (phase 7): the currency of the Reise, earned with stars, exams, seals, perfect regions and visits, spent in the shop.
+    saffron: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # Shop state: {"skins": [owned map styles], "invite": a guest invited to the next station, "credited": progress from
+    # before phase 7 paid out}.
+    shop: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -329,6 +334,8 @@ class LearnWorld(Base):
     holidays: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     # Archived worlds leave the world picker; stars, XP and progress stay and the world can come back any time.
     archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # Phase 7: the map style bought in the shop (SKINS in backend/app/reise.py); None is the normal map.
+    skin: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -403,6 +410,10 @@ class LearnStage(Base):
     # Phase 6: the world theme or holiday this dish was made for ({"kind": "theme" | "holiday", "key", "label", "emoji", "note"}),
     # fixed when the station is generated.
     special: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    # Phase 7: the planned dish this station replaced (Station tauschen, once per region), and the station chat
+    # ([{"role": "user" | "chef", "text", "photo", "at"}]).
+    swapped: Mapped[str | None] = mapped_column(String(200))
+    chat: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -432,4 +443,8 @@ class LearnAttempt(Base):
     second_image: Mapped[str | None] = mapped_column(Text)
     # Photos an announced visit asked for (Lebensmittelkontrolle, Tellerwäscher).
     visit_images: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # Phase 7: Safran this attempt earned, an objection against the verdict (Einspruch) and a commissioned review (Zeitungskritik).
+    saffron: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    objection: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    review: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

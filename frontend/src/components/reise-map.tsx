@@ -9,7 +9,8 @@ import { Award, Crown, Flag, Lock, RotateCcw, ScrollText, Sparkles, X } from "lu
 import { celebrate, pop } from "@/lib/haptics";
 import { Chef, EXAM_TITLES, GOLD_SEAL, GearKey, Region, Station, World, examPassed, examType, gearItem, gearSrc, regionPerfect, shortDate, specialLabel, stationLabel, stationStars, visitorSrc } from "@/lib/reise";
 import { ShineSweep } from "@/components/reise-collection";
-import { Burst, ChefPortrait, CyclingLine, Plate, Point, Seal, Stars, ease, tint } from "@/components/reise-ui";
+import { Burst, ChefPortrait, CyclingLine, Plate, Point, Seal, Stars, cssVars, ease, tint } from "@/components/reise-ui";
+import { SKIN_STYLES, SkinBackdrop, SkinRoad } from "@/components/reise-skins";
 
 export type { Point };
 
@@ -158,7 +159,14 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
         onOpen(node.station, node.region, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
     }
 
-    return <div ref={ref} className="relative w-full overflow-hidden" style={{ height: map.height }}>
+    // Kartenstil aus dem Laden (Phase 7): eigene Farben nur für die Karte, Hintergrund, Deko und Weg.
+    const skin = world.skin ? SKIN_STYLES[world.skin] ?? null : null;
+    const bands = skin?.bands ?? 1;
+    const allPath = smoothPath(map.points);
+    const donePath = smoothPath(map.donePoints);
+    // Die Regionen tönen durchscheinend: Auf der normalen Karte sieht das aus wie vorher, auf einem Kartenstil bleibt dessen Fläche sichtbar.
+    const wash = (tone: string, percent: number) => `color-mix(in oklab, ${tone} ${percent * bands}%, transparent)`;
+    return <div ref={ref} className="relative w-full overflow-hidden" style={{ height: map.height, ...(skin ? { ...cssVars(skin.vars), background: skin.background } : {}) }}>
         {/* Landschaft pro Region */}
         {map.bands.map(({ region, top, bottom }) => {
             // Eine perfekte Region (alle Stationen drei Sterne, Gold-Siegel) liegt in goldenem Licht.
@@ -166,7 +174,7 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
             const tone = perfect ? `color-mix(in oklab, ${region.tone} 35%, var(--r-gold))` : region.tone;
             return <div key={region.id} aria-hidden="true" className="absolute inset-x-0 transition-[background] duration-1000" style={{
             top, height: bottom - top,
-            background: `linear-gradient(to bottom, transparent, ${tint(tone, 18)} 14%, ${tint(tone, 22)} 60%, ${tint(tone, 14)} 92%, transparent)`,
+            background: `linear-gradient(to bottom, transparent, ${wash(tone, 18)} 14%, ${wash(tone, 22)} 60%, ${wash(tone, 14)} 92%, transparent)`,
         }}>
             {perfect && !reduceMotion && Array.from({ length: 6 }, (_, index) => {
                 const seed = region.number * 17 + index;
@@ -179,7 +187,7 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
                 const seed = region.number * 31 + index;
                 const left = seeded(seed) < 0.5 ? 2 + seeded(seed + 1) * 9 : 87 + seeded(seed + 1) * 9;
                 return <motion.span key={index} className="absolute text-lg opacity-30 blur-[1px] select-none"
-                    style={{ left: `${left}%`, top: `${8 + seeded(seed + 2) * 84}%`, rotate: `${(seeded(seed + 3) - 0.5) * 40}deg` }}
+                    style={{ left: `${left}%`, top: `${8 + seeded(seed + 2) * 84}%`, rotate: `${(seeded(seed + 3) - 0.5) * 40}deg`, ...skin?.decor }}
                     animate={reduceMotion ? undefined : { y: [0, -6, 0] }} transition={{ duration: 3 + seeded(seed + 4) * 3, repeat: Infinity, ease: "easeInOut" }}>
                     {region.decor[index % region.decor.length]}
                 </motion.span>;
@@ -187,17 +195,36 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
         </div>;
         })}
 
+        {/* Deko des Kartenstils über den Regionen, unter Weg und Stationen */}
+        {skin && world.skin && <SkinBackdrop skin={world.skin} height={map.height} width={width} path={donePath} startY={map.startY} />}
+
         {/* Lichtkegel um die aktuelle Station */}
         {current && <div aria-hidden="true" className="absolute h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-40 blur-2xl"
             style={{ left: current.x, top: current.y, background: "radial-gradient(circle, var(--r-accent) 0%, transparent 65%)" }} />}
 
         {/* Der Weg: Straße, gepunktete Zukunft, leuchtender Teil bis zur aktuellen Station */}
         <svg className="absolute inset-0" width={width} height={map.height} aria-hidden="true">
-            <path d={smoothPath(map.points)} fill="none" stroke="var(--r-line)" strokeWidth={16} strokeLinecap="round" />
-            <path d={smoothPath(map.points)} fill="none" stroke="var(--r-muted)" strokeOpacity={0.45} strokeWidth={3} strokeDasharray="1 13" strokeLinecap="round" />
-            <motion.path key={`${world.id}-${map.currentIndex}`} d={smoothPath(map.donePoints)} fill="none" stroke="var(--r-accent)" strokeWidth={6} strokeLinecap="round"
-                style={{ filter: "drop-shadow(0 0 6px var(--r-accent))" }}
-                initial={{ pathLength: reduceMotion ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.6, ease }} />
+            {skin
+                ? <>
+                    <SkinRoad style={skin} all={allPath} />
+                    {/* Gestrichelte Wege lassen sich nicht über pathLength zeichnen (das nutzt selbst die Strichelung): sie blenden ein. */}
+                    {skin.done.dash
+                        ? <motion.path key={`${world.id}-${map.currentIndex}`} d={donePath} fill="none" stroke={skin.done.color} strokeWidth={skin.done.width} strokeDasharray={skin.done.dash} strokeLinecap="round"
+                            initial={{ opacity: reduceMotion ? 1 : 0 }} animate={{ opacity: 1 }} transition={{ duration: 1.2, ease }} />
+                        : <motion.path key={`${world.id}-${map.currentIndex}`} d={donePath} fill="none" stroke={skin.done.color} strokeWidth={skin.done.width} strokeLinecap="round"
+                            filter={skin.chalk ? "url(#reise-chalk)" : undefined} style={skin.done.glow ? { filter: `drop-shadow(0 0 6px ${skin.done.glow})` } : undefined}
+                            initial={{ pathLength: reduceMotion ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.6, ease }} />}
+                    {/* Von Hand gezeichnet: ein zweiter, dünner und leicht versetzter Strich. */}
+                    {skin.sketch && <path d={donePath} transform="translate(1.6 -1.2)" fill="none" stroke={skin.done.color} strokeOpacity={0.45} strokeWidth={Math.max(1.5, skin.done.width - 2.5)}
+                        strokeDasharray={skin.done.dash ? "22 5 6 9" : "40 4 12 6"} strokeLinecap="round" />}
+                </>
+                : <>
+                    <path d={allPath} fill="none" stroke="var(--r-line)" strokeWidth={16} strokeLinecap="round" />
+                    <path d={allPath} fill="none" stroke="var(--r-muted)" strokeOpacity={0.45} strokeWidth={3} strokeDasharray="1 13" strokeLinecap="round" />
+                    <motion.path key={`${world.id}-${map.currentIndex}`} d={donePath} fill="none" stroke="var(--r-accent)" strokeWidth={6} strokeLinecap="round"
+                        style={{ filter: "drop-shadow(0 0 6px var(--r-accent))" }}
+                        initial={{ pathLength: reduceMotion ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.6, ease }} />
+                </>}
         </svg>
 
         {/* Start */}
@@ -229,6 +256,13 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
                 {gear && <img src={gearSrc(gear)} alt={gearItem(gear).name} className="absolute -right-2.5 -bottom-1 h-7 w-7 rounded-full border-2 border-r-gold/80 object-cover shadow-md" />}
             </motion.div>
         </motion.div>}
+
+        {/* Ein Kartenstil liegt wie ein Blatt auf der dunklen Reise: oben weich in den Seitenhintergrund (Pergament: gerissener Rand). */}
+        {world.skin === "schatzkarte"
+            ? <svg aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-[1]" width={width} height={16} viewBox={`0 0 ${width} 16`} preserveAspectRatio="none">
+                <path d={`M0 0 H${width} V6 ${Array.from({ length: Math.ceil(width / 14) }, (_, index) => `L${width - index * 14 - 7} ${6 + seeded(index + 5) * 9} L${width - index * 14 - 14} ${4 + seeded(index + 9) * 5}`).join(" ")} L0 6 Z`} fill="#15110d" />
+            </svg>
+            : skin && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-20 bg-[linear-gradient(#15110d,transparent)]" />}
 
         {/* Nebel über der nächsten, unentdeckten Region */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[560px]" style={{ background: "linear-gradient(to bottom, var(--r-bg) 34%, color-mix(in oklab, var(--r-bg) 70%, transparent) 62%, transparent)" }}>

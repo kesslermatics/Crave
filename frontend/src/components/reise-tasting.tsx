@@ -5,11 +5,13 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUp, Award, LoaderCircle, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp, Trophy } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
-import { AttemptDetail, Chef, ExamResult, GOLD_SEAL, Rank, TastingResult, avatarSrc, juryFigure, rankLabel, starsFor, weightedScore, xpProgress } from "@/lib/reise";
+import { AttemptDetail, Chef, ExamResult, GOLD_SEAL, Objection, Rank, TastingResult, VisitResult, avatarSrc, juryFigure, rankLabel, starsFor, weightedScore, xpProgress } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
 import { Burst, CountUp, CyclingLine, Seal, XpBar, ease, tint } from "@/components/reise-ui";
 import { Rewards } from "@/components/reise-collection";
 import { InspectionCard, ShoutBurst, VisitCard, VisitEntrance } from "@/components/reise-visit";
+import { TastingExtras } from "@/components/reise-objection";
+import { SaffronBar, SaffronIcon, useSaffron } from "@/components/reise-saffron";
 
 /** Wie die Jury-Figur sich bewegt: wippt beim Probieren, springt bei drei Sternen, schüttelt den Kopf ohne Stern. */
 type Mood = "tasting" | "happy" | "okay" | "sad" | "idle";
@@ -84,11 +86,13 @@ function Photo({ src, scanning = false }: { src: string; scanning?: boolean }) {
  * Lädt einen Versuch und zeigt die Verkostung, sobald die Jury fertig ist. Bis dahin probiert sie sichtbar;
  * fällt sie aus, gibt es „Erneut bewerten“. Wird auch zum Wiederansehen alter Versuche genutzt (replay).
  */
-export function TastingLoader({ attemptId, photo, tone, jury, exam = false, cleared, chef, replay = false, onJudged, onDone }: {
+export function TastingLoader({ attemptId, photo, tone, jury, exam = false, cleared, chef, replay = false, objectable = false, onJudged, onDone }: {
     attemptId: string; photo?: string | null; tone: string;
     /** Wer bewertet, solange das Ergebnis noch nicht da ist (danach steht es im Ergebnis). exam: Prüfung. */
     jury: string; exam?: boolean;
     cleared: number[]; chef: Chef; replay?: boolean;
+    /** Phase 7: Gegen dieses Urteil geht ein Einspruch (Station, letzter Versuch). */
+    objectable?: boolean;
     onJudged?: (result: TastingResult) => void; onDone: () => void;
 }) {
     const [detail, setDetail] = useState<AttemptDetail | null>(null);
@@ -139,7 +143,10 @@ export function TastingLoader({ attemptId, photo, tone, jury, exam = false, clea
     const failed = detail?.phase === "failed";
     if (detail?.phase === "judged" && detail.result) {
         return <Tasting result={detail.result} tone={tone} xpBefore={detail.result.xp_before ?? 0} cleared={cleared} chef={chef}
-            photo={shownPhoto} warm={!replay} replay={replay} onDone={onDone} />;
+            photo={shownPhoto} warm={!replay} replay={replay} onDone={onDone}
+            extras={{ attemptId: detail.id, objectable: objectable && !exam && detail.result.visit?.key !== "inspektor", objection: detail.objection ?? null, review: detail.review ?? null,
+                onObjected: (next) => setDetail((current) => current ? { ...current, ...next } : next),
+                onReviewed: (review) => setDetail((current) => current ? { ...current, review } : current) }} />;
     }
     return <motion.div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label="Verkostung"
         style={{ background: `linear-gradient(to bottom, ${tint(tone, 36)}, var(--r-bg) 58%)` }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -172,9 +179,14 @@ export function TastingLoader({ attemptId, photo, tone, jury, exam = false, clea
  * Die Verkostung als Show: Kriterium für Kriterium, dann der Score, dann Sterne (Station) oder der Stempel
  * (Prüfung), Feedback, XP – und vielleicht ein Rang-Aufstieg. Überspringen zeigt alles sofort.
  */
-export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", photo, warm = false, replay = false, onDone }: {
+type Extras = {
+    attemptId: string; objectable: boolean; objection: Objection | null; review: VisitResult | null;
+    onObjected: (detail: AttemptDetail) => void; onReviewed: (review: VisitResult) => void;
+};
+
+export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", photo, warm = false, replay = false, extras, onDone }: {
     result: TastingResult; tone: string; xpBefore: number; cleared?: number[]; chef?: Chef;
-    photo?: string | null; warm?: boolean; replay?: boolean; onDone: () => void;
+    photo?: string | null; warm?: boolean; replay?: boolean; extras?: Extras; onDone: () => void;
 }) {
     const reduceMotion = useReducedMotion();
     const score = result.score ?? weightedScore(result.criteria);
@@ -199,12 +211,27 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
     const best = result.best_before ?? null;
     const n = result.criteria.length;
     const visitSteps = guest ? 1 : 0;
-    const idx = { score: n + 1, verdict: n + 2, feedback: n + 3, visit: n + 4, xp: n + 4 + visitSteps, rank: n + 5 + visitSteps };
+    // Safran (Phase 7): eine eigene Karte nach den XP, die Fäden fliegen in die Leiste oben.
+    const saffron = result.saffron && result.saffron.total > 0 ? result.saffron : null;
+    const saffronSteps = saffron ? 1 : 0;
+    const idx = { score: n + 1, verdict: n + 2, feedback: n + 3, visit: n + 4, xp: n + 4 + visitSteps, saffron: n + 5 + visitSteps, rank: n + 5 + visitSteps + saffronSteps };
 
     // Wartezeit nach jeder Phase, bis die nächste erscheint. Kommt das Ergebnis nach dem Warten (warm), hat die Jury schon „probiert“.
-    const waits = useMemo(() => [warm ? 500 : 1600, ...result.criteria.map(() => 720), 1500, exam ? 1700 : 650 + 3 * 430, 1100, ...(guest ? [2400] : []), 1700],
-        [result.criteria, exam, warm, guest]);
-    const total = rankUp ? idx.rank + 1 : idx.xp + 1;
+    const waits = useMemo(() => [warm ? 500 : 1600, ...result.criteria.map(() => 720), 1500, exam ? 1700 : 650 + 3 * 430, 1100, ...(guest ? [2400] : []), 1700, ...(saffron ? [1900] : [])],
+        [result.criteria, exam, warm, guest, saffron]);
+    const total = rankUp ? idx.rank + 1 : idx.xp + 1 + saffronSteps;
+    // Die Safran-Leiste bleibt auf dem Stand vor diesem Urteil, bis die Fäden fliegen (auch wenn das Profil vorher nachlädt).
+    const { hold } = useSaffron();
+    const releaseHold = useRef<(() => void) | null>(null);
+    const saffronFlown = useRef(false);
+    const saffronBefore = saffron?.before ?? null;
+    useEffect(() => {
+        if (replay || saffronBefore === null || saffronFlown.current) return;
+        const release = hold(saffronBefore);
+        releaseHold.current = release;
+        return () => { release(); releaseHold.current = null; };
+    }, [replay, saffronBefore, hold]);
+    const saffronLanded = () => { saffronFlown.current = true; releaseHold.current?.(); };
     const [step, setStep] = useState(reduceMotion ? total : 0);
     // Der Auftritt im Vollbild: der Inspektor vor der Show, ein Gast vor seiner Karte (ohne Animationen gleich zu Beginn).
     const [entrance, setEntrance] = useState<"inspector" | "guest" | null>(!replay && (inspection || (guest && reduceMotion)) ? (inspection ? "inspector" : "guest") : null);
@@ -277,6 +304,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
         <div className={`sticky top-0 z-10 border-b transition-colors duration-300 ${scrolled ? "border-r-line bg-r-bg/80 backdrop-blur-md" : "border-transparent"}`}>
             <div className="mx-auto box-content flex h-12 max-w-xl items-center justify-between px-5 pt-[env(safe-area-inset-top)]">
                 <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">{exam ? "Prüfung · Ergebnis" : "Verkostung"}</p>
+                {(saffron || extras) && !replay && <SaffronBar className="ml-auto mr-1" />}
                 {step < total && <button type="button" onClick={() => { skipped.current = true; setStep(total); }} className="-mr-3 flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-r-muted transition active:scale-95">
                     <SkipForward size={15} aria-hidden="true" />Überspringen
                 </button>}
@@ -373,6 +401,11 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
 
             {shown(idx.xp) && !replay && <Rewards gear={result.gear ?? []} perfectRegion={result.perfect_region ?? null} />}
 
+            {saffron && shown(idx.saffron) && <SaffronCard saffron={saffron} replay={replay} onFlown={saffronLanded} />}
+
+            {step >= total && extras && <TastingExtras attemptId={extras.attemptId} objectable={extras.objectable} objection={extras.objection} review={extras.review}
+                jury={result.jury} chef={chef} rank={after.index} onObjected={extras.onObjected} onReviewed={extras.onReviewed} />}
+
             {step >= total && <motion.button data-follow {...animateIn} type="button" whileTap={{ scale: 0.97 }} onClick={onDone}
                 className={`mt-6 min-h-14 w-full rounded-full text-[15px] font-bold shadow-lg ${exam && !passed ? "bg-r-exam text-white" : "bg-r-accent text-r-on-accent"}`}>
                 {examResult?.nachhilfe && !replay ? "Zur Nachhilfe-Station" : replay ? "Schließen" : "Zurück zur Karte"}
@@ -386,6 +419,38 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 line={`Heute probiere ich. Ab ${inspection.pass_score ?? 85} Punkten gibt es einen Stern – geschenkt wird hier nichts.`} onDone={entranceDone} />}
             {entrance === "guest" && guest && <VisitEntrance key="guest" visitKey={guest.key} shout={guest.shout} line={guest.line} onDone={entranceDone} />}
         </AnimatePresence>
+    </motion.div>;
+}
+
+/** Was dieses Urteil an Safran bringt, Posten für Posten. Neu verdient: Die Fäden fliegen aus der Summe in die Leiste. */
+function SaffronCard({ saffron, replay, onFlown }: { saffron: NonNullable<TastingResult["saffron"]>; replay: boolean; onFlown: () => void }) {
+    const { fly } = useSaffron();
+    const reduceMotion = useReducedMotion();
+    const ref = useRef<HTMLSpanElement>(null);
+    const flown = useRef(false);
+    const flownRef = useRef(onFlown);
+    useEffect(() => { flownRef.current = onFlown; }, [onFlown]);
+    useEffect(() => {
+        if (replay || flown.current) return;
+        const timer = window.setTimeout(() => {
+            flown.current = true;
+            if (ref.current) fly(ref.current, saffron.total, saffron.before + saffron.total);
+            flownRef.current();
+        }, reduceMotion ? 0 : 650);
+        return () => window.clearTimeout(timer);
+    }, [replay, fly, saffron.before, saffron.total, reduceMotion]);
+    return <motion.div data-follow data-saffron-card initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease }}
+        className="relative mt-5 overflow-hidden rounded-[1.75rem] border border-[#ff6a24]/35 bg-[radial-gradient(circle_at_85%_0%,rgba(255,106,36,0.22),transparent_60%),var(--r-raised)] p-5">
+        <div className="flex items-center justify-between gap-3">
+            <p className="flex items-center gap-2 text-sm font-semibold text-r-ink"><SaffronIcon size={20} />Safran</p>
+            <span ref={ref} className="flex items-center gap-1 rounded-full bg-[linear-gradient(135deg,#d8341c,#ff7a2f)] px-3 py-1 text-sm font-black text-white tabular-nums shadow-[0_8px_20px_-8px_#ff6a24]">+{saffron.total}</span>
+        </div>
+        <ul className="mt-3 space-y-1.5">
+            {saffron.items.map((item, index) => <motion.li key={item.key + item.label} initial={reduceMotion ? false : { opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.15 + index * 0.12 }}
+                className="flex items-center justify-between gap-3 text-sm text-r-muted">
+                <span>{item.label}</span><span className="font-semibold text-r-ink tabular-nums">+{item.amount}</span>
+            </motion.li>)}
+        </ul>
     </motion.div>;
 }
 
