@@ -3,12 +3,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Armchair, CookingPot, Flame, Hammer, LoaderCircle, Lock, Newspaper, Plus, ReceiptText, Star, Store, TrendingDown, TrendingUp, Users } from "lucide-react";
+import { Armchair, Briefcase, Check, CookingPot, Flame, Hammer, Leaf, LoaderCircle, Lock, Newspaper, Plus, ReceiptText, Star, Store, TrendingDown, TrendingUp, Users } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
-import { BOTTLENECKS, Bottleneck, PRICES, PRICE_TIERS, Press, RestaurantDetail, Review, STAFF_ROLES, SUPPLIERS, ShopItem, StaffMember, StaffRole, interiorSrc } from "@/lib/reise";
+import { BOTTLENECKS, Bottleneck, COURSE_ORDER, DishCard, PRICES, PRICE_TIERS, Press, RestaurantDetail, Review, STAFF_ROLES, SUPPLIERS, ShopItem, StaffMember, StaffRole, interiorSrc } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
-import { BackButton, Burst, CyclingLine, DiveLayer, HoldButton, MetaLine, Notice, Point, SectionTitle, ease } from "@/components/reise-ui";
+import { BackButton, Burst, CyclingLine, DiveLayer, HoldButton, MetaLine, Notice, Plate, Point, SectionTitle, ease } from "@/components/reise-ui";
 import { Price, SaffronBar, useSaffron } from "@/components/reise-saffron";
 import { Coin, EuroHud, Pips, ROLE_TONES, StaffPortrait, Storefront, StreetSheet, decimal, euro, hoursText, liveCash, plate, untilText, useEuro, useNow } from "@/components/reise-street-ui";
 
@@ -34,7 +34,7 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
     const [detail, setDetail] = useState<RestaurantDetail | null>(null);
     const [loadedAt, setLoadedAt] = useState(0);
     const [error, setError] = useState<string | null>(null);
-    const [sheet, setSheet] = useState<"hire" | { person: StaffMember } | null>(hireFirst ? "hire" : null);
+    const [sheet, setSheet] = useState<"hire" | "menu" | { person: StaffMember } | null>(hireFirst ? "hire" : null);
     const [busy, setBusy] = useState<string | null>(null);
     const [receipt, setReceipt] = useState(false);
     const [fresh, setFresh] = useState<string | null>(null);
@@ -70,7 +70,7 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
 
     // Bild, Konzept oder die ersten Bewertungen kommen gleich: öfter nachsehen (die Bewertungen höchstens eine halbe Minute lang).
     const waitingForReviews = detail?.phase === "ready" && detail.reviews.length === 0 && quickLoads < 12;
-    const quick = Boolean(detail && (detail.phase === "pending" || detail.image_pending || waitingForReviews));
+    const quick = Boolean(detail && (detail.phase === "pending" || detail.image_pending || waitingForReviews || detail.menu?.review?.pending));
     useEffect(() => {
         const timer = window.setInterval(() => { if (quick) setQuickLoads((value) => value + 1); load(); }, quick ? 2500 : 30_000);
         return () => window.clearInterval(timer);
@@ -143,6 +143,8 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
     const careFor = (key: string, action: "raise" | "off") => run("care", () => reiseApi.care(id, key, action), (next) => { spendFrom(next); success(); });
     const teamMeal = () => run("meal", () => reiseApi.teamMeal(id), (next) => { spendFrom(next); celebrate(); });
 
+    const saveMenu = async (stageIds: string[]) => run("menu", () => reiseApi.setMenu(id, stageIds), () => { success(); setSheet(null); });
+
     const upgrade = () => {
         const cost = detail?.next_level?.cost ?? 0;
         run("upgrade", () => reiseApi.upgrade(id), (next) => { success(); coins.spend(cost, next.euro); });
@@ -180,6 +182,7 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
                             <Upgrade detail={detail} now={now} busy={busy === "upgrade"} onUpgrade={upgrade} />
                             <Reviews detail={detail} />
                         </>}
+                        {tab === "menu" && <MenuTab detail={detail} onEdit={() => { tick(); setSheet("menu"); }} />}
                         {tab === "room" && <>
                             <Room detail={detail} bought={bought} />
                             <Shop detail={detail} busy={busy === "buy"} onBuy={buy} />
@@ -193,7 +196,8 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
         </motion.div>
         <AnimatePresence>
             {sheet === "hire" && detail && <HireSheet key="hire" detail={detail} busy={busy === "hire"} onHire={hire} onClose={() => setSheet(null)} />}
-            {sheet && sheet !== "hire" && detail && <PersonSheet key="person" person={detail.staff.find((member) => member.key === sheet.person.key) ?? sheet.person}
+            {sheet === "menu" && detail && <MenuEditor key="menu" detail={detail} busy={busy === "menu"} onSave={saveMenu} onClose={() => setSheet(null)} />}
+            {sheet && sheet !== "hire" && sheet !== "menu" && detail && <PersonSheet key="person" person={detail.staff.find((member) => member.key === sheet.person.key) ?? sheet.person}
                 busy={busy === "fire" || busy === "care"} onFire={fire} onCare={(action) => careFor(sheet.person.key, action)} onClose={() => setSheet(null)} />}
         </AnimatePresence>
     </motion.div>;
@@ -655,6 +659,7 @@ function Reviews({ detail }: { detail: RestaurantDetail }) {
                         </div>
                         <p className="mt-1 text-sm leading-6 text-r-muted">{review.text}</p>
                         {review.cook && <p className="mt-1 text-xs text-r-muted/75">{[
+                            review.ordered?.length ? `bestellt: ${review.ordered.join(", ")}` : "",
                             `Gekocht von ${review.cook}`, review.server ? `bedient von ${review.server}` : "ohne Bedienung", review.wait ? `${review.wait} Min. gewartet` : "",
                         ].filter(Boolean).join(" · ")}</p>}
                     </motion.li>)}
@@ -679,13 +684,13 @@ function dayLabel(day: string) {
 
 /* ---------------------------------------------------------------- 9d: Reiter, Gastraum, Lieferant, Werbung, Team */
 
-type Tab = "overview" | "room" | "team";
-const TABS: { key: Tab; label: string }[] = [{ key: "overview", label: "Überblick" }, { key: "room", label: "Gastraum" }, { key: "team", label: "Team" }];
+type Tab = "overview" | "menu" | "room" | "team";
+const TABS: { key: Tab; label: string }[] = [{ key: "overview", label: "Überblick" }, { key: "menu", label: "Karte" }, { key: "room", label: "Gastraum" }, { key: "team", label: "Team" }];
 
 /** Reiter mit gleitendem Strich – keine Knöpfe. Das Team zeigt einen roten Punkt, wenn jemand unzufrieden ist. */
 function Tabs({ tab, onTab, detail }: { tab: Tab; onTab: (tab: Tab) => void; detail: RestaurantDetail }) {
     const unhappy = detail.staff.some((member) => member.warned);
-    return <div role="tablist" className="mt-7 grid grid-cols-3 border-b border-r-line">
+    return <div role="tablist" className="mt-7 grid grid-cols-4 border-b border-r-line">
         {TABS.map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} onClick={() => onTab(item.key)}
             className={`relative pb-3 text-[15px] font-semibold transition ${tab === item.key ? "text-r-ink" : "text-r-muted"}`}>
             {item.label}
@@ -852,6 +857,120 @@ function TeamCare({ detail, busy, onMeal }: { detail: RestaurantDetail; busy: bo
 }
 
 const PRICE_FACTOR = [0.75, 1, 1.4];
+
+/* ---------------------------------------------------------------- 9e: die Speisekarte */
+
+const SCORE_TONE = (score: number) => score >= 88 ? "#b8860b" : score >= 70 ? "#2a1f14" : "#a3473a";
+
+/** Der Reiter „Karte“: die Speisekarte auf Papier, darunter die Menü-Jury. */
+function MenuTab({ detail, onEdit }: { detail: RestaurantDetail; onEdit: () => void }) {
+    const reduceMotion = useReducedMotion();
+    const { menu } = detail;
+    const review = menu.review;
+    return <section className="mt-6">
+        <motion.div className="relative mx-auto w-full max-w-[22rem]" initial={reduceMotion ? false : { opacity: 0, y: 16, rotate: 1.5 }} animate={{ opacity: 1, y: 0, rotate: 0.6 }} transition={{ type: "spring", stiffness: 220, damping: 18 }}>
+            <div className="bg-[#f6efe0] px-6 pt-6 pb-5 text-[#2a1f14] shadow-[0_24px_40px_-18px_rgba(0,0,0,0.85)]">
+                <p className="text-center text-[10px] font-bold tracking-[0.28em] uppercase opacity-60">Speisekarte</p>
+                <p className="mt-1 text-center font-display text-[1.7rem] leading-tight font-bold">{detail.name}</p>
+                {detail.slogan && <p className="mt-1 text-center font-display text-sm italic opacity-70">{detail.slogan}</p>}
+                {COURSE_ORDER.filter((course) => menu.dishes.some((dish) => dish.course === course)).map((course) => <div key={course} className="mt-5">
+                    <p className="flex items-center gap-3 text-[11px] font-bold tracking-[0.2em] uppercase opacity-60"><span className="h-px flex-1 bg-[#2a1f14]/25" />{menu.courses[course]}<span className="h-px flex-1 bg-[#2a1f14]/25" /></p>
+                    <ul className="mt-2 space-y-1.5">
+                        {menu.dishes.filter((dish) => dish.course === course).map((dish) => <li key={dish.stage_id} className="flex items-baseline gap-2">
+                            <span className="min-w-0 flex-1 font-display text-[17px] leading-snug">{dish.title}
+                                {dish.signature && <span className="ml-1.5 align-middle text-[10px] font-bold tracking-wide text-[#b8860b]">★ SIGNATURE</span>}
+                                {dish.veggie && <Leaf size={12} className="ml-1 inline align-baseline text-[#4a7a3a]" aria-label="vegetarisch" />}
+                            </span>
+                            <span className="shrink-0 border-b border-dotted border-[#2a1f14]/30 flex-[0_1_2rem]" aria-hidden="true" />
+                            <span className="shrink-0 text-sm font-bold tabular-nums" style={{ color: SCORE_TONE(dish.standard) }} aria-label={`Qualität ${dish.standard}`}>{dish.standard}</span>
+                        </li>)}
+                    </ul>
+                </div>)}
+                <p className="mt-5 text-center text-[11px] opacity-55">Die Zahlen: wie gut dein Team das Gericht gerade kocht.</p>
+            </div>
+        </motion.div>
+        <p className="mt-4 text-center text-sm text-r-muted">{menu.dishes.length} von {menu.size} Plätzen auf der Karte</p>
+        <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={onEdit}
+            className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-r-gold/60 text-[15px] font-bold text-r-gold">Karte zusammenstellen</motion.button>
+
+        <div className="mt-10">
+            <SectionTitle aside={review?.chemistry !== undefined && review?.chemistry !== null ? <span className="tabular-nums">Chemie <span className="font-display text-lg font-semibold text-r-gold">{String(review.chemistry).replace(".", ",")}</span></span> : undefined}>Die Menü-Jury</SectionTitle>
+            {review?.pending
+                ? <div className="mt-3 flex items-center gap-3 text-sm text-r-muted"><LoaderCircle size={18} className="shrink-0 animate-spin text-r-gold" aria-hidden="true" /><CyclingLine lines={MENU_LINES} every={2200} /></div>
+                : !review?.headline
+                    ? <p className="mt-1.5 text-sm leading-6 text-r-muted">{review?.failed ? "Die Jury kam diesmal nicht durch – beim nächsten Ändern der Karte versucht sie es wieder." : "Stell deine Karte zusammen – dann liest die Jury sie."}</p>
+                    : <>
+                        <p className="mt-2 font-display text-[1.3rem] leading-snug text-r-ink">{review.headline}</p>
+                        <ul className="mt-3">
+                            {(review.categories ?? []).map((category) => <li key={category.key} className="border-b border-r-line/60 py-2.5 last:border-b-0">
+                                <p className="flex items-baseline justify-between gap-3"><span className="text-[15px] font-semibold text-r-ink">{category.name}</span><span className="font-display text-lg font-semibold tabular-nums" style={{ color: category.score >= 7 ? "var(--r-gold)" : category.score >= 5 ? "var(--r-ink)" : "var(--r-exam)" }}>{String(category.score).replace(".", ",")}</span></p>
+                                <p className="text-sm leading-5 text-r-muted">{category.text}</p>
+                            </li>)}
+                        </ul>
+                        <div className="mt-5 space-y-4">
+                            {(review.judges ?? []).map((judge) => <div key={judge.who} className="flex items-start gap-3">
+                                <JudgeIcon who={judge.who} />
+                                <p className="min-w-0 text-sm leading-6 text-r-muted"><span className="block font-semibold text-r-ink">{judge.name}</span>„{judge.text}“</p>
+                            </div>)}
+                        </div>
+                        <p className="mt-4 text-xs leading-5 text-r-muted/80">Eine stimmige Karte bringt mehr Gäste und einen besseren Ruf. Die Jury liest sie nach jeder Änderung und einmal pro Woche.</p>
+                    </>}
+        </div>
+    </section>;
+}
+
+const MENU_LINES = ["Die Jury liest die Karte …", "Die Kritikerin runzelt die Stirn …", "Der Berater rechnet …", "Der Stammgast hat schon Hunger …"] as const;
+
+function JudgeIcon({ who }: { who: string }) {
+    if (who === "berater") return <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#9fb6c8,#4a6378_75%)] text-white"><Briefcase size={20} aria-hidden="true" /></span>;
+    return <img src={`/reise/visitors/${who === "kritikerin" ? "kritiker" : "stammgast"}.webp`} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover" />;
+}
+
+/** Die Karte zusammenstellen: die Sammlung aller gekochten Gerichte, nach Gängen. Das Signature-Gericht bleibt immer drauf. */
+function MenuEditor({ detail, busy, onSave, onClose }: { detail: RestaurantDetail; busy: boolean; onSave: (stageIds: string[]) => void; onClose: () => void }) {
+    const [cards, setCards] = useState<DishCard[] | null>(null);
+    const [chosen, setChosen] = useState<string[]>(() => detail.menu.dishes.filter((dish) => !dish.signature).map((dish) => dish.stage_id));
+    const [error, setError] = useState<string | null>(null);
+    useEffect(() => { reiseApi.cards(detail.id).then((out) => setCards(out.cards)).catch((caught) => setError(caught instanceof Error ? caught.message : "Die Sammlung lädt gerade nicht.")); }, [detail.id]);
+    const room = detail.menu.size - 1 - chosen.length;
+    function toggle(card: DishCard) {
+        if (card.signature) return;
+        tick();
+        setChosen((current) => current.includes(card.stage_id) ? current.filter((id) => id !== card.stage_id) : room > 0 ? [...current, card.stage_id] : current);
+    }
+    return <StreetSheet title="Karte zusammenstellen" onClose={onClose}>
+        <p className="text-sm leading-6 text-r-muted">Jedes Gericht, das du gekocht hast, darf auf die Karte – schwache kosten in den Bewertungen. Eigene neue Gerichte kommen bald über die Testküche dazu.</p>
+        <p className="mt-2 text-sm font-semibold text-r-ink">{detail.menu.size - room} von {detail.menu.size} Plätzen belegt</p>
+        {error && <p className="mt-3 text-sm text-r-exam">{error}</p>}
+        {!cards ? <div className="grid place-items-center py-10"><LoaderCircle size={24} className="animate-spin text-r-gold" aria-label="Lädt" /></div>
+            : COURSE_ORDER.filter((course) => cards.some((card) => card.course === course)).map((course) => {
+                const lockedBy = detail.menu.locked[course];
+                return <div key={course} className="mt-5">
+                    <p className="flex items-center gap-2 text-xs font-semibold text-r-muted">{detail.menu.courses[course]}{lockedBy && <span className="flex items-center gap-1 text-r-exam"><Lock size={11} aria-hidden="true" />erst mit {lockedBy}</span>}</p>
+                    <ul>
+                        {cards.filter((card) => card.course === course).map((card) => {
+                            const on = card.signature || chosen.includes(card.stage_id);
+                            const blocked = !on && (Boolean(lockedBy) || room <= 0);
+                            return <li key={card.stage_id} className="border-b border-r-line/60 last:border-b-0">
+                                <button type="button" disabled={card.signature || blocked} onClick={() => toggle(card)} className="flex w-full items-center gap-3 py-2.5 text-left transition active:opacity-60 disabled:opacity-50">
+                                    <span className="block h-12 w-12 shrink-0 overflow-hidden rounded-full"><Plate emoji={card.emoji} image={card.image} size={48} /></span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-[15px] font-semibold text-r-ink">{card.title}{card.veggie && <Leaf size={13} className="ml-1 inline text-[#7ccf8a]" aria-label="vegetarisch" />}</span>
+                                        <span className="block truncate text-sm text-r-muted">{card.signature ? "Signature – bleibt immer drauf" : `${card.world} · ${card.best} Punkte`}</span>
+                                    </span>
+                                    <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${on ? "border-r-gold bg-r-gold text-[#2a1a05]" : "border-r-line"}`} aria-hidden="true">{on && <Check size={14} strokeWidth={3} />}</span>
+                                </button>
+                            </li>;
+                        })}
+                    </ul>
+                </div>;
+            })}
+        <motion.button type="button" whileTap={{ scale: 0.97 }} disabled={busy || !cards} onClick={() => onSave(chosen)}
+            className="mt-6 flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(135deg,#d99a1e,#f6c445)] text-[15px] font-bold text-[#2a1a05] disabled:opacity-50">
+            {busy ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : null}Karte übernehmen
+        </motion.button>
+    </StreetSheet>;
+}
 
 /* ---------------------------------------------------------------- Sterne vom Inspektor (9c) */
 

@@ -488,6 +488,10 @@ class LearnRestaurant(Base):
     equipment: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     supplier: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     notices: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # Phase 9e: the menu around the signature dish ([{stage_id, title, emoji, course, best, cooked_at, veggie}]) and the
+    # menu jury's last verdict ({headline, chemistry, categories, judges, date, pending}).
+    menu: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    menu_review: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

@@ -422,16 +422,17 @@ def storefront_prompt(restaurant: LearnRestaurant) -> str:
     )
 
 
-def review_prompt(restaurant: LearnRestaurant, visits: list[dict[str, Any]], notes: dict[str, Any]) -> str:
+def review_prompt(restaurant: LearnRestaurant, visits: list[dict[str, Any]], notes: dict[str, dict[str, Any]]) -> str:
+    card = {COURSES[course]: [dish["title"] for dish in menu_dishes(restaurant) if dish["course"] == course] for course in COURSES}
     return f"""Du schreibst Gästebewertungen für ein kleines Restaurant in der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave. Das Restaurant wird echt simuliert: Jede Bewertung gehört zu genau einem Besuch unten, und du schreibst, was dieser Gast erlebt hat – kurz, lebendig und glaubwürdig wie echte Bewertungen im Netz, mal begeistert, mal meckernd, mal lustig. Nie beleidigend, und nichts erfinden, was dem Besuch widerspricht.
 
 Das Restaurant: {reise.data({"name": restaurant.name, "art": restaurant.style, "ausbau": LEVELS[restaurant.level - 1]["name"], "plaetze": seats_of(restaurant), "preis": PRICE_TIERS[restaurant.price]["name"]})}
-Das Gericht (es gibt nur dieses): {restaurant.dish} – {reise.data({"beschreibung": notes.get("description", ""), "zutaten": notes.get("zutaten", [])})}
-Was die Jury an diesem Gericht festgestellt hat (die Notizen sind an den Koch gerichtet; Gäste erleben es aus eigener Sicht und sagen es in ihren Worten): {reise.data(notes.get("jury", {}))}
+Die Speisekarte (Signature-Gericht: {restaurant.dish}): {reise.data({course: titles for course, titles in card.items() if titles})}
+Die bestellten Gerichte und was die Jury an ihnen festgestellt hat (die Notizen sind an den Koch gerichtet; Gäste erleben es aus eigener Sicht und sagen es in ihren Worten): {reise.data({stage_id: {"beschreibung": dish.get("description", ""), "jury": dish.get("jury", {})} for stage_id, dish in notes.items()})}
 
 Die Besuche, in dieser Reihenfolge: {reise.data(visits)}
 
-Schreib genau {len(visits)} Bewertungen, eine pro Besuch in derselben Reihenfolge. Jede hat name (ein Vorname oder Spitzname, gern mit Initiale, z. B. „Jana K.“) und text (1–2 Sätze, höchstens 220 Zeichen). Die Sterne stehen fest – der Text muss zu ihnen passen. Greif ein, zwei Dinge aus dem Besuch auf: was am Teller auffiel (faellt_auf), die Wartezeit, die Bedienung oder den Preis. Kurze Wartezeiten erwähnt kaum jemand; lange gern, aber wie ein Mensch und nicht minutengenau (z. B. „fast eine Dreiviertelstunde“). Die Bedienung kennen Gäste beim Namen; den Koch nennen sie nur, wenn sie ihn sehen konnten (beim Imbiss mit offener Küche) oder wenn der Chef selbst da war.
+Schreib genau {len(visits)} Bewertungen, eine pro Besuch in derselben Reihenfolge. Jede hat name (ein Vorname oder Spitzname, gern mit Initiale, z. B. „Jana K.“) und text (1–2 Sätze, höchstens 220 Zeichen). Die Sterne stehen fest – der Text muss zu ihnen passen. Greif ein, zwei Dinge aus dem Besuch auf: was bestellt wurde und was daran auffiel (faellt_auf), die Wartezeit, die Bedienung oder den Preis. Ab und zu sagt jemand auch etwas zur Karte als Ganzes (die Auswahl, ob es etwas Vegetarisches gibt, ein Dessert fehlt) – nur wenn es zur Karte passt. Kurze Wartezeiten erwähnt kaum jemand; lange gern, aber wie ein Mensch und nicht minutengenau (z. B. „fast eine Dreiviertelstunde“). Die Bedienung kennen Gäste beim Namen; den Koch nennen sie nur, wenn sie ihn sehen konnten (beim Imbiss mit offener Küche) oder wenn der Chef selbst da war.
 Alles auf Deutsch, keine Markdown-Formatierung.
 {reise.json_format_instruction(ReviewsOut)}"""
 
@@ -500,12 +501,13 @@ def simulate_guests(restaurant: LearnRestaurant, hour: dict[str, Any], members: 
     if not cooks or hour["guests"] <= 0:
         return []
     servers = [(person, level) for person, level in members if person["role"] == "service"]
-    standard = standard_at(restaurant, moment)
     overloaded = hour["bottleneck"] == "service"
     visits = []
     for _ in range(count):
         cook, cook_level = rng.choices(cooks, weights=[ROLES["koch"]["base"] + ROLES["koch"]["per_level"] * (level - 1) for _, level in cooks])[0]
-        plate = standard * min(1.0, 0.86 + 0.035 * (cook_level - 1)) + TRAITS[cook["trait"]].get("quality", 0) + rng.gauss(0, 2.5)
+        order = guest_order(restaurant, rng)
+        standard = sum(dish_standard(restaurant, dish, moment) for dish in order) / len(order)
+        plate = standard * min(1.0, 0.86 + 0.035 * (cook_level - 1)) + TRAITS[cook["trait"]].get("quality", 0) + SUPPLIERS[restaurant.supplier]["quality"] + rng.gauss(0, 2.5)
         slip = cook["trait"] == "schludrig" and rng.random() < 0.35
         plate = max(0.0, min(100.0, plate - (8 if slip else 0)))
         server = rng.choice(servers) if servers else None
@@ -516,7 +518,7 @@ def simulate_guests(restaurant: LearnRestaurant, hour: dict[str, Any], members: 
         visits.append({
             "stars": max(1, min(5, round(raw))), "plate": round(plate), "slip": slip, "cook": cook, "cook_level": cook_level,
             "server": server[0] if server else None, "stressed": bool(server) and overloaded and server[0]["trait"] != "ruhig",
-            "wait": wait, "value": value_text, "chef": hour["boosted"],
+            "wait": wait, "value": value_text, "chef": hour["boosted"], "order": order,
         })
     return visits
 
@@ -539,9 +541,11 @@ async def dish_notes(session: AsyncSession, stage: LearnStage | None) -> dict[st
 
 
 def visit_for_prompt(visit: dict[str, Any], bottleneck: str, notes: dict[str, Any], rng: random.Random) -> dict[str, Any]:
-    """One visit in words for the writer, with the detail of the dish this guest notices (a strength on a good plate,
-    a weakness on a weaker one)."""
-    criteria = sorted((notes.get("jury") or {}).get("kriterien") or [], key=lambda row: row.get("note") or 0)
+    """One visit in words for the writer: what they ordered, and the detail of the main dish they notice (a strength on a
+    good plate, a weakness on a weaker one). notes: per stage id, as dish_notes gives them."""
+    main = (visit.get("order") or [{}])[0]
+    dish = notes.get(main.get("stage_id")) or {}
+    criteria = sorted((dish.get("jury") or {}).get("kriterien") or [], key=lambda row: row.get("note") or 0)
     good = visit["plate"] >= 80 and not visit["slip"]
     noticed = rng.choice(criteria[-2:] if good else criteria[:2]) if criteria else None
     plate = visit["plate"]
@@ -549,6 +553,7 @@ def visit_for_prompt(visit: dict[str, Any], bottleneck: str, notes: dict[str, An
     cook, server = visit["cook"], visit["server"]
     return {
         "sterne": visit["stars"],
+        "bestellt": [item["title"] for item in visit.get("order") or []],
         "teller": f"{words} ({plate} von 100)" + (", diesmal hastig und lieblos angerichtet" if visit["slip"] else ""),
         "koch": f"{cook['name']} ({TRAITS[cook['trait']]['label']}, Stufe {visit['cook_level']})",
         "bedienung": (f"{server['name']} ({TRAITS[server['trait']]['label']})" + (", gestresst – zu viele Gäste auf einmal" if visit["stressed"] else ""))
@@ -556,7 +561,7 @@ def visit_for_prompt(visit: dict[str, Any], bottleneck: str, notes: dict[str, An
         "wartezeit": f"{visit['wait']} Minuten {WAIT_KIND[bottleneck]}",
         "preis": visit["value"],
         "chef_war_da": visit["chef"],
-        "faellt_auf": f"{noticed.get('name')}: {noticed.get('kommentar')}" if noticed else "",
+        "faellt_auf": f"{main.get('title')} – {noticed.get('name')}: {noticed.get('kommentar')}" if noticed else "",
     }
 
 
@@ -574,14 +579,16 @@ async def write_reviews(restaurant_id: UUID) -> None:
         visits = simulate_guests(restaurant, hour, team(restaurant, moment), REVIEWS_PER_DAY, rng, moment)
         if not visits:
             return
-        notes = await dish_notes(session, await session.get(LearnStage, restaurant.stage_id))
+        stage_ids = {item["stage_id"] for visit in visits for item in visit["order"]}
+        notes = {stage_id: await dish_notes(session, await session.get(LearnStage, UUID(stage_id))) for stage_id in stage_ids}
         prompt = review_prompt(restaurant, [visit_for_prompt(visit, hour["bottleneck"], notes, rng) for visit in visits], notes)
     try:
         payload = await reise.complete_json(prompt, model=get_settings().fast_model, max_tokens=1_800)
         out = ReviewsOut.model_validate(payload)
         day = today_key()
         fresh = [{"name": review.name.strip(), "text": review.text.strip(), "stars": visit["stars"], "day": day,
-                  "cook": visit["cook"]["name"].split()[0], "server": visit["server"]["name"].split()[0] if visit["server"] else None, "wait": visit["wait"]}
+                  "cook": visit["cook"]["name"].split()[0], "server": visit["server"]["name"].split()[0] if visit["server"] else None, "wait": visit["wait"],
+                  "ordered": [item["title"] for item in visit["order"]]}
                  for review, visit in zip(out.reviews, visits)]
     except Exception:
         logger.exception("Restaurant reviews failed")
@@ -708,6 +715,7 @@ def restaurant_view(restaurant: LearnRestaurant, moment: datetime, detail: bool 
         "michelin": restaurant.michelin, "inspection": {key: value for key, value in (restaurant.inspection or {}).items() if key != "next"} or None,
         "next_star": michelin_needs(restaurant.michelin) if restaurant.michelin < 3 else None,
     }
+    view["menu"] = menu_view(restaurant, moment)
     if detail:
         view["reviews"] = restaurant.reviews or []
     return view
@@ -1319,21 +1327,205 @@ def settle_moods(restaurant: LearnRestaurant, start: datetime, moment: datetime)
     return events
 
 
-# The menu (9e) – until then the restaurant sells its signature dish alone.
+# ---------------------------------------------------------------- 9e: the menu
+
+# Every cooked dish is a card; a restaurant builds a menu around its signature dish. The menu grows with the level;
+# desserts need the cooling counter, drinks the bar. More dishes bring more guests but slow the kitchen down.
+COURSES = {"vorspeise": "Vorspeisen", "hauptgang": "Hauptgänge", "snack": "Snacks", "dessert": "Desserts", "getraenk": "Getränke"}
+MENU_SIZE = (2, 4, 6, 8)             # dishes on the menu by level, the signature included
+COURSE_NEEDS = {"dessert": "kuehltheke", "getraenk": "bar"}
+MENU_REVIEW_DAYS = 7
+MENU_CATEGORIES = {"stimmigkeit": "Thema & Stimmigkeit", "vielfalt": "Vielfalt & Balance", "kreativitaet": "Kreativität", "saison": "Saison",
+                   "preis": "Preis & Zielgruppe", "optionen": "Vegetarisch & Optionen"}
+MENU_JUDGES = {"kritikerin": "Der Kritiker", "berater": "Der Gastro-Berater", "stammgast": "Der Stammgast"}
+
+
+def dish_standard(restaurant: LearnRestaurant, dish: dict[str, Any], moment: datetime) -> float:
+    """What the team keeps of a dish: the signature follows its Probekochen; any other dish its best score, after three
+    weeks without cooking it one point less every three days, never below 85 %."""
+    if dish.get("signature"):
+        return standard_at(restaurant, moment)
+    days = max(0.0, (moment - datetime.fromisoformat(dish["cooked_at"])).total_seconds() / 86_400) if dish.get("cooked_at") else 0.0
+    drift = math.floor(max(0.0, days - GRACE_DAYS) / DECAY_DAYS)
+    return max(float(dish.get("best", 0)) - drift, float(dish.get("best", 0)) * FLOOR)
+
+
+def menu_dishes(restaurant: LearnRestaurant) -> list[dict[str, Any]]:
+    signature = {"stage_id": str(restaurant.stage_id), "title": restaurant.dish, "emoji": restaurant.emoji, "course": (restaurant.menu_review or {}).get("signature_course", "hauptgang"),
+                 "best": restaurant.best, "signature": True}
+    return [signature, *[dish for dish in restaurant.menu or [] if dish.get("stage_id") != str(restaurant.stage_id)]]
+
+
 def menu_standard(restaurant: LearnRestaurant, moment: datetime) -> float:
-    return standard_at(restaurant, moment)
+    dishes = menu_dishes(restaurant)
+    weights = [2 if dish.get("signature") else 1 for dish in dishes]
+    return sum(dish_standard(restaurant, dish, moment) * weight for dish, weight in zip(dishes, weights)) / sum(weights)
+
+
+def chemistry(restaurant: LearnRestaurant) -> float | None:
+    review = restaurant.menu_review or {}
+    return float(review["chemistry"]) if review.get("chemistry") is not None else None
 
 
 def menu_demand(restaurant: LearnRestaurant) -> float:
-    return 1.0
+    chem = chemistry(restaurant)
+    return (1 + 0.06 * (len(menu_dishes(restaurant)) - 1)) * (0.85 + 0.03 * chem if chem is not None else 1)
 
 
 def menu_pace(restaurant: LearnRestaurant) -> float:
-    return 1.0
+    return max(0.7, 1 - 0.04 * (len(menu_dishes(restaurant)) - 1))
 
 
 def menu_reputation(restaurant: LearnRestaurant) -> float:
-    return 0.0
+    chem = chemistry(restaurant)
+    return (chem - 5) * 0.06 if chem is not None else 0.0
+
+
+def guest_order(restaurant: LearnRestaurant, rng: random.Random) -> list[dict[str, Any]]:
+    """What one guest orders: a main dish (the signature twice as likely), maybe a starter, a dessert, a drink."""
+    dishes = menu_dishes(restaurant)
+    mains = [dish for dish in dishes if dish["course"] in ("hauptgang", "snack")] or dishes
+    order = [rng.choices(mains, weights=[2 if dish.get("signature") else 1 for dish in mains])[0]]
+    for course, chance in (("vorspeise", 0.4), ("dessert", 0.5), ("getraenk", 0.6)):
+        options = [dish for dish in dishes if dish["course"] == course and dish not in order]
+        if options and rng.random() < chance:
+            order.append(rng.choice(options))
+    return order
+
+
+class DishClass(BaseModel):
+    id: str
+    course: str
+    veggie: bool = False
+    cuisine: str = Field(default="", max_length=40)
+
+
+class DishClassesOut(BaseModel):
+    dishes: list[DishClass] = Field(max_length=60)
+
+
+def classify_prompt(items: list[dict[str, Any]]) -> str:
+    return f"""Du ordnest Gerichte aus einer Koch-App in die Gänge einer Speisekarte ein.
+
+Die Gerichte: {reise.data(items)}
+
+Gib für jedes Gericht zurück: id (unverändert), course (genau eins von: {", ".join(COURSES)} – getraenk für Kaffee, Tee, Smoothies und andere Getränke; snack für kleine Sachen auf die Hand; vorspeise für Suppen, Salate und kleine Teller; dessert für Süßes nach dem Essen; sonst hauptgang), veggie (true, wenn es ohne Fleisch und Fisch ist) und cuisine (die Küche in 1–2 Wörtern, z. B. „italienisch“, „japanisch“, „deutsch“).
+{reise.json_format_instruction(DishClassesOut)}"""
+
+
+async def classify(items: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Course, vegetarian, cuisine for new dishes, in one call to the fast model; without an AI they count as main dishes."""
+    if not items:
+        return {}
+    try:
+        payload = await reise.complete_json(classify_prompt(items), model=get_settings().fast_model, max_tokens=2_500)
+        out = DishClassesOut.model_validate(payload)
+        found = {item.id: {"course": item.course if item.course in COURSES else "hauptgang", "veggie": item.veggie, "cuisine": item.cuisine.strip()} for item in out.dishes}
+    except Exception:
+        logger.exception("Dish classification failed")
+        found = {}
+    return {item["id"]: found.get(item["id"], {"course": "hauptgang", "veggie": False, "cuisine": ""}) for item in items}
+
+
+async def dish_cards(session: AsyncSession, user_id: str) -> list[dict[str, Any]]:
+    """Every station the person has cooked and the jury judged, with its best score and when it was last cooked."""
+    rows = (await session.execute(
+        select(LearnStage, LearnWorld.name, func.max(LearnAttempt.score), func.max(LearnAttempt.created_at))
+        .join(LearnWorld, LearnWorld.id == LearnStage.world_id).join(LearnAttempt, LearnAttempt.stage_id == LearnStage.id)
+        .where(LearnWorld.user_id == user_id, LearnStage.kind == "station", LearnAttempt.phase == "judged", LearnAttempt.score.is_not(None))
+        .group_by(LearnStage.id, LearnWorld.name).order_by(func.max(LearnAttempt.score).desc())
+    )).all()
+    return [{"stage_id": str(stage.id), "title": (stage.recipe or {}).get("title", stage.title), "emoji": stage.emoji, "image": stage.thumbnail_data,
+             "description": (stage.recipe or {}).get("description", ""), "world": world, "best": int(best), "cooked_at": cooked.isoformat(), "stars": reise.stars_for(int(best))}
+            for stage, world, best, cooked in rows]
+
+
+def menu_view(restaurant: LearnRestaurant, moment: datetime) -> dict[str, Any]:
+    dishes = menu_dishes(restaurant)
+    review = restaurant.menu_review or {}
+    return {
+        "dishes": [{**{key: dish.get(key) for key in ("stage_id", "title", "emoji", "course", "best", "signature", "veggie")}, "standard": round(dish_standard(restaurant, dish, moment))} for dish in dishes],
+        "size": MENU_SIZE[restaurant.level - 1], "courses": COURSES,
+        "locked": {course: EQUIPMENT[need]["name"] for course, need in COURSE_NEEDS.items() if not owned(restaurant, need)},
+        "review": {key: value for key, value in review.items() if key != "signature_course"} or None,
+    }
+
+
+class MenuCategory(BaseModel):
+    key: str
+    score: float
+    text: str = Field(min_length=1, max_length=300)
+
+
+class MenuJudge(BaseModel):
+    who: str
+    text: str = Field(min_length=1, max_length=400)
+
+
+class MenuJuryOut(BaseModel):
+    headline: str = Field(min_length=1, max_length=120)
+    chemistry: float
+    categories: list[MenuCategory] = Field(min_length=3, max_length=8)
+    judges: list[MenuJudge] = Field(min_length=1, max_length=4)
+
+
+def menu_jury_prompt(restaurant: LearnRestaurant, dishes: list[dict[str, Any]]) -> str:
+    room = [EQUIPMENT[key]["name"] for key in EQUIPMENT if owned(restaurant, key) and EQUIPMENT[key]["group"] in ("deko", "technik")]
+    return f"""Du bist die Menü-Jury der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave: drei Leute, die Speisekarten kleiner Restaurants prüfen – ehrlich, konkret und mit Humor, nie beleidigend.
+- kritikerin: ein anspruchsvoller Restaurantkritiker (Idee, Erzählung, Kreativität)
+- berater: ein nüchterner Gastro-Berater (Balance, Preise, Zielgruppe, ob sich die Karte rechnet)
+- stammgast: ein Stammgast, der einfach gern gut isst (was er bestellen würde, was ihm fehlt)
+
+Das Restaurant: {reise.data({"name": restaurant.name, "art": restaurant.style, "slogan": restaurant.slogan, "ausbau": LEVELS[restaurant.level - 1]["name"], "preis": PRICE_TIERS[restaurant.price]["name"], "einrichtung": room})}
+Die Karte (score: wie gut die Person das Gericht gekocht hat, 0–100; das Signature-Gericht ist der Kern des Lokals): {reise.data(dishes)}
+
+Antworte mit:
+- headline: eine kurze Überschrift zur Karte, höchstens 80 Zeichen.
+- chemistry: wie gut die Karte als Ganzes zusammenpasst und zum Lokal passt, 0–10 (eine Kommazahl; 5 ist durchschnittlich, 8 sehr stimmig, 10 außergewöhnlich).
+- categories: genau diese Kategorien mit key, score (0–10) und text (ein Satz, konkret mit Gerichten der Karte): {reise.data(MENU_CATEGORIES)}
+- judges: alle drei mit who (kritikerin, berater, stammgast) und text (1–2 Sätze in ihrer Stimme).
+Bewerte nur, was auf der Karte steht; eine kleine Karte mit zwei stimmigen Gerichten darf gut abschneiden. Schwache Gerichte (niedriger score) ziehen die Karte runter. Alles auf Deutsch, keine Markdown-Formatierung.
+{reise.json_format_instruction(MenuJuryOut)}"""
+
+
+async def write_menu_review(restaurant_id: UUID) -> None:
+    """The menu jury reads the menu (after every change and once a week); its chemistry moves guests and reputation."""
+    factory = get_session_factory()
+    async with factory() as session:
+        restaurant = await session.get(LearnRestaurant, restaurant_id)
+        if restaurant is None or restaurant.phase != "ready":
+            return
+        stages = {str(stage.id): stage for stage in (await session.scalars(select(LearnStage).where(LearnStage.id.in_([UUID(d["stage_id"]) for d in menu_dishes(restaurant)])))).all()}
+        dishes = [{"gericht": dish["title"], "gang": COURSES.get(dish["course"], dish["course"]), "score": dish.get("best"), "vegetarisch": dish.get("veggie"),
+                   "signature": bool(dish.get("signature")), "beschreibung": ((stages.get(dish["stage_id"]).recipe or {}).get("description", "") if stages.get(dish["stage_id"]) else "")}
+                  for dish in menu_dishes(restaurant)]
+        prompt = menu_jury_prompt(restaurant, dishes)
+    try:
+        out: MenuJuryOut = await reise.ask_json(prompt, MenuJuryOut, max_tokens=3_000)
+        review = {"headline": out.headline.strip(), "chemistry": round(max(0.0, min(10.0, out.chemistry)), 1),
+                  "categories": [{"key": item.key, "name": MENU_CATEGORIES.get(item.key, item.key), "score": round(max(0.0, min(10.0, item.score)), 1), "text": item.text.strip()}
+                                 for item in out.categories if item.key in MENU_CATEGORIES],
+                  "judges": [{"who": item.who, "name": MENU_JUDGES.get(item.who, item.who), "text": item.text.strip()} for item in out.judges if item.who in MENU_JUDGES]}
+    except Exception:
+        logger.exception("Menu jury failed")
+        review = None
+    async with factory() as session:
+        restaurant = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.id == restaurant_id).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+        if restaurant is None:
+            return
+        settle(restaurant, now_utc())
+        base = {key: value for key, value in (restaurant.menu_review or {}).items() if key == "signature_course"}
+        restaurant.menu_review = {**base, **(review or {"chemistry": (restaurant.menu_review or {}).get("chemistry")}), "pending": False, "date": now_utc().isoformat(), "failed": review is None}
+        await session.commit()
+
+
+async def menu_cooked(session: AsyncSession, user_id: str, stage_id: UUID, score: int, moment: datetime) -> None:
+    """A dish on a menu was cooked again: its card counts with the new best and the new date (like a Probekochen)."""
+    for restaurant in await user_restaurants(session, user_id, lock=True):
+        if any(dish.get("stage_id") == str(stage_id) for dish in restaurant.menu or []):
+            settle(restaurant, moment)
+            restaurant.menu = [{**dish, "best": max(int(dish.get("best", 0)), score), "cooked_at": moment.isoformat()} if dish.get("stage_id") == str(stage_id) else dish
+                               for dish in restaurant.menu or []]
 
 
 # ---------------------------------------------------------------- routes
@@ -1366,6 +1558,11 @@ async def detail_view(session: AsyncSession, restaurant: LearnRestaurant, user: 
     if "upgraded" in settle(restaurant, moment) and background is not None:
         restaurant.image_phase, restaurant.reviews_day = "pending", None
         background.add_task(paint_storefront, restaurant.id)
+    review = restaurant.menu_review or {}
+    if background is not None and restaurant.phase == "ready" and not review.get("pending") and (
+            not review.get("date") or moment - datetime.fromisoformat(review["date"]) > timedelta(days=MENU_REVIEW_DAYS)):
+        restaurant.menu_review = {**review, "pending": True}
+        background.add_task(write_menu_review, restaurant.id)
     if background is not None and restaurant.phase == "ready" and restaurant.reviews_day != today_key(moment):
         restaurant.reviews_day = today_key(moment)  # once a day; failing quietly leaves yesterday's
         background.add_task(write_reviews, restaurant.id)
@@ -1598,6 +1795,63 @@ async def team_meal(restaurant_id: UUID, background: BackgroundTasks, session: A
     restaurant.staff = [{**entry, "mood": min(100.0, mood_of(entry) + 12)} for entry in restaurant.staff or []]
     add_effect(restaurant, moment, "teamessen", "demand", 1.0, 72, "Teamessen")
     return await detail_view(session, restaurant, user, background, {"spent": cost})
+
+
+class MenuRequest(BaseModel):
+    stage_ids: list[UUID] = Field(max_length=12)
+
+
+async def classified_cards(session: AsyncSession, user_id: str) -> list[dict[str, Any]]:
+    """All dish cards with course, vegetarian and cuisine; new dishes are sorted into courses once (cached in the profile)."""
+    cards = await dish_cards(session, user_id)
+    profile = await reise.locked_profile(session, user_id)
+    known = dict((profile.restaurant or {}).get("dishes") or {})
+    new = [{"id": card["stage_id"], "gericht": card["title"], "beschreibung": card["description"][:200], "welt": card["world"]} for card in cards if card["stage_id"] not in known]
+    if new:
+        await session.commit()  # no lock held while the AI sorts
+        found = await classify(new[:60])
+        profile = await reise.locked_profile(session, user_id)
+        known = {**dict((profile.restaurant or {}).get("dishes") or {}), **found}
+        profile.restaurant = {**(profile.restaurant or {}), "dishes": known}
+    return [{**card, **known.get(card["stage_id"], {"course": "hauptgang", "veggie": False, "cuisine": ""})} for card in cards]
+
+
+@router.get("/{restaurant_id}/cards")
+async def get_cards(restaurant_id: UUID, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """The collection: every dish the person has cooked, as a card, and which are on this menu."""
+    cards = await classified_cards(session, user.id)
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    on_menu = {dish["stage_id"] for dish in menu_dishes(restaurant)}
+    signature = next((card for card in cards if card["stage_id"] == str(restaurant.stage_id)), None)
+    if signature and (restaurant.menu_review or {}).get("signature_course") != signature["course"]:
+        restaurant.menu_review = {**(restaurant.menu_review or {}), "signature_course": signature["course"]}
+    view = {"cards": [{**card, "on_menu": card["stage_id"] in on_menu, "signature": card["stage_id"] == str(restaurant.stage_id)} for card in cards],
+            "size": MENU_SIZE[restaurant.level - 1], "locked": menu_view(restaurant, now_utc())["locked"]}
+    await session.commit()
+    return view
+
+
+@router.put("/{restaurant_id}/menu")
+async def set_menu(restaurant_id: UUID, request: MenuRequest, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """The menu around the signature dish: any cooked dish may go on it (weak ones cost in the reviews); the size grows
+    with the level, desserts need the cooling counter, drinks the bar. The menu jury reads it again."""
+    cards = {card["stage_id"]: card for card in await classified_cards(session, user.id)}
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    wanted = [str(stage_id) for stage_id in dict.fromkeys(request.stage_ids) if str(stage_id) != str(restaurant.stage_id)]
+    if any(stage_id not in cards for stage_id in wanted):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Auf die Karte kommen nur Gerichte, die du schon gekocht hast.")
+    if len(wanted) + 1 > MENU_SIZE[restaurant.level - 1]:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Auf die Karte eines {LEVELS[restaurant.level - 1]['name']}s passen {MENU_SIZE[restaurant.level - 1]} Gerichte – ein Ausbau bringt mehr.")
+    for stage_id in wanted:
+        need = COURSE_NEEDS.get(cards[stage_id]["course"])
+        if need and not owned(restaurant, need):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Für {COURSES[cards[stage_id]['course']]} brauchst du erst: {EQUIPMENT[need]['name']}.")
+    settle(restaurant, now_utc())
+    restaurant.menu = [{key: cards[stage_id][key] for key in ("stage_id", "title", "emoji", "course", "best", "cooked_at", "veggie")} for stage_id in wanted]
+    restaurant.menu_review = {**(restaurant.menu_review or {}), "pending": True}
+    restaurant.reviews_day = None  # the guests see the new menu
+    background.add_task(write_menu_review, restaurant.id)
+    return await detail_view(session, restaurant, user, background)
 
 
 class EventChoice(BaseModel):

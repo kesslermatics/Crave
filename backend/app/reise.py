@@ -2111,6 +2111,7 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
                         restaurant_data["guenther"] = duel
                 elif own is None:
                     scout = await street.scout_offer(session, profile, stage, score)
+                await street.menu_cooked(session, user_id, stage.id, score, datetime.now(UTC))
             attempt.phase, attempt.error, attempt.score, attempt.xp = "judged", None, score, awarded
             await session.flush()
             # A region becomes perfect with the last missing third star or the gold seal.

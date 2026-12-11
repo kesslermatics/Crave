@@ -550,7 +550,7 @@ export const PRICE_TIERS = [
     { name: "Gehoben", text: "Mehr pro Teller, weniger Gäste. Unter 85 Punkten Qualität nehmen sie dir das übel." },
 ] as const;
 /** Eine Bewertung ist ein simulierter Besuch: wer gekocht und bedient hat (Vornamen) und wie lange der Gast gewartet hat. */
-export type Review = { name: string; text: string; stars: number; day: string; cook?: string; server?: string | null; wait?: number };
+export type Review = { name: string; text: string; stars: number; day: string; cook?: string; server?: string | null; wait?: number; ordered?: string[] };
 /** Die Zeitungskritik an der Wand: Note 0–10, solange active wirkt sie auf die Gäste (factor). */
 export type Press = { headline: string | null; line: string | null; text: string | null; rating: number; date: string; until: string | null; factor: number; effect: string; active: boolean };
 export type Restaurant = {
@@ -577,6 +577,22 @@ export type Restaurant = {
     /** Phase 9d: Tische (Plätze), die Einrichtung, der Lieferant, Werbung und Meldungen übers Team. */
     tables: number; tables_max: number; cap_hours: number; equipment: Record<string, number>; shop: ShopItem[];
     supplier: number; ads: AdOption[]; notices: StaffNotice[]; ambience: number;
+    /** Phase 9e: die Speisekarte um das Signature-Gericht. */
+    menu: Menu;
+};
+export type CourseKey = "vorspeise" | "hauptgang" | "snack" | "dessert" | "getraenk";
+export const COURSE_ORDER: CourseKey[] = ["vorspeise", "hauptgang", "snack", "dessert", "getraenk"];
+export type MenuDish = { stage_id: string; title: string; emoji: string; course: CourseKey; best: number; signature?: boolean; veggie?: boolean; standard: number };
+export type MenuReview = {
+    headline?: string; chemistry?: number | null; date?: string; pending?: boolean; failed?: boolean;
+    categories?: { key: string; name: string; score: number; text: string }[]; judges?: { who: string; name: string; text: string }[];
+};
+/** courses: Namen der Gänge; locked: Gänge, für die noch Einrichtung fehlt (Kühltheke, Bar). */
+export type Menu = { dishes: MenuDish[]; size: number; courses: Record<CourseKey, string>; locked: Partial<Record<CourseKey, string>>; review: MenuReview | null };
+/** Ein gekochtes Gericht als Karte der Sammlung. */
+export type DishCard = {
+    stage_id: string; title: string; emoji: string; image: string | null; description: string; world: string; best: number; cooked_at: string; stars: number;
+    course: CourseKey; veggie: boolean; cuisine: string; on_menu: boolean; signature: boolean;
 };
 export type ShopItem = { key: string; name: string; group: "raum" | "technik" | "team" | "deko"; text: string; owned: number; max: number; price: number | null };
 export type AdOption = { key: string; name: string; hours: number; percent: number; cost: number; allowed: boolean; running: boolean; until: string | null };

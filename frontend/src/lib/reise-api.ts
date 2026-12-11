@@ -1,5 +1,5 @@
 import { eventApi as api } from "@/lib/events";
-import { AttemptDetail, ChatMessage, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, RestaurantDetail, SkillKey, SkinKey, StageDetail, Street, VisitKey, VisitResult, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
+import { AttemptDetail, ChatMessage, DishCard, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, RestaurantDetail, SkillKey, SkinKey, StageDetail, Street, VisitKey, VisitResult, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
 
 export type WorldAnswer = { id: string; question: string; answer: string | string[]; profile: "equipment" | null; options: string[] };
 export type ProfileInput = Pick<KitchenProfile, "allergies" | "dislikes" | "equipment" | "missing_equipment" | "chef">;
@@ -66,6 +66,9 @@ export const reiseApi = {
     ad: (id: string, key: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/ad`, { method: "POST", body: { key } }),
     care: (id: string, key: string, action: "raise" | "off") => api<RestaurantDetail>(`/reise/restaurants/${id}/staff/${key}/care`, { method: "POST", body: { action } }),
     teamMeal: (id: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/teamessen`, { method: "POST" }),
+    /* Phase 9e: die Sammlung aller gekochten Gerichte und die Speisekarte (ohne das Signature-Gericht, das immer drauf ist). */
+    cards: (id: string) => api<{ cards: DishCard[]; size: number; locked: Record<string, string> }>(`/reise/restaurants/${id}/cards`),
+    setMenu: (id: string, stageIds: string[]) => api<RestaurantDetail>(`/reise/restaurants/${id}/menu`, { method: "PUT", body: { stage_ids: stageIds } }),
     critic: (id: string) => api<RestaurantDetail & { saffron: number }>(`/reise/restaurants/${id}/critic`, { method: "POST" }),
     repaint: (worldId: string, target: "icon" | "landmark", hint: string, regionId?: string) =>
         api<World>(`/reise/worlds/${worldId}/repaint`, { method: "POST", body: { target, hint, region_id: regionId ?? null } }),
