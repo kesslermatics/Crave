@@ -589,10 +589,11 @@ export type StreetEvent = {
     options: { label: string; hint: string; cost: number }[]; status: "open" | "done"; choice: number | null; outcome: string | null;
 };
 export type GuentherDuel = { outcome: "win" | "loss"; score: number; his_score: number; name: string; line: string; steal: number; saffron: number };
-/** Günthers Laden gegenüber: Er verkauft dein Gericht mit score Punkten und klaut steal deiner Gäste, bis du ihn schlägst. */
+/** Ein Laden von Günther, direkt neben einem deiner Lokale (restaurant_id, against): dasselbe Gericht mit score Punkten;
+ *  er klaut diesem Lokal steal der Gäste, bis du ihn im Duell schlägst. Er kann bis zu drei Läden haben. */
 export type GuentherShop = {
-    phase: "open" | "closed"; name: string; slogan: string; line: string; dish: string; against: string; restaurant_id: string; stage_id: string;
-    score: number; steal: number; duels: number; wins: number; since: string; closed_at: string | null; image: string | null; image_phase: string; last: GuentherDuel | null;
+    id: string; name: string; slogan: string; line: string; dish: string; against: string; restaurant_id: string; stage_id: string;
+    score: number; steal: number; duels: number; since: string; image: string | null; image_phase: string; last: GuentherDuel | null;
 };
 /** Günthers Aussehen wächst mit deinem Rang (wie beim Rivalen): ab der Gesellenprüfung Koch, ab der Meisterprüfung Meister. */
 export const guentherFigure = (rank: number) => rank >= 9 ? 3 : rank >= 4 ? 2 : 1;
@@ -613,7 +614,7 @@ export type Street = {
     milestones: { euro: number; saffron: number; reached: boolean }[]; total: number;
     /** Nur nach dem Eröffnen: das neue Restaurant. */
     opened?: string;
-    event: StreetEvent | null; guenther: GuentherShop | null;
+    event: StreetEvent | null; guenther: GuentherShop[];
     star_ranks: StarRank[]; new_ranks: number[];
 };
 export type ProbeResult = { id: string; name: string; emoji: string; before: number; standard: number; boost_hours: number; guenther?: GuentherDuel };

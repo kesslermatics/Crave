@@ -11,7 +11,7 @@ import math
 import random
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
@@ -768,7 +768,7 @@ async def street_view(session: AsyncSession, user: User, background: BackgroundT
         "eligible": await eligible_dishes(session, user.id, {restaurant.stage_id for restaurant in restaurants}),
         "milestones": [{"euro": euro, "saffron": saffron, "reached": euro in (state.get("milestones") or [])} for euro, saffron in MILESTONES],
         "total": int(state.get("total", 0)),
-        "event": event_view(state.get("event"), restaurants), "guenther": guenther_view(state.get("guenther")),
+        "event": event_view(state.get("event"), restaurants), "guenther": guenther_view(state),
         "star_ranks": star_rank_progress(profile, restaurants, moment), "new_ranks": new_ranks,
     }
     await session.commit()
@@ -911,10 +911,14 @@ def apply_event(event: dict[str, Any], choice: int, restaurant: LearnRestaurant,
 
 # ---------------------------------------------------------------- 9b: Günther opens across the street
 
-GUENTHER_STEAL = 0.15        # his restaurant takes this share of the guests from every restaurant of yours …
-GUENTHER_STEAL_MAX = 0.3     # … more after every duel he wins
-GUENTHER_FIRST_DAYS = 2      # he comes the first time when your first restaurant is this old
-GUENTHER_AGAIN_DAYS = 21     # after you beat him, he tries again at the earliest after this, 25 % a day
+# Günther opens his own shops: each right next to one of your restaurants, selling the same dish, taking guests from
+# that one restaurant until you beat him in a real duel there. Up to three shops, at most one per restaurant of yours.
+GUENTHER_STEAL = 0.25        # a shop takes this share of the guests of the restaurant it competes with …
+GUENTHER_STEAL_MAX = 0.4     # … more after every duel he wins
+GUENTHER_SHOPS = 3
+GUENTHER_FIRST_DAYS = 2      # the first shop when your first restaurant is this old
+GUENTHER_NEXT_DAYS = (7, 12) # another shop on a hidden day this long after the last one opened
+GUENTHER_RESPITE_DAYS = 21   # a restaurant that beat him has peace this long
 GUENTHER_WIN_SAFFRON = 40
 
 
@@ -925,65 +929,80 @@ class GuentherOut(BaseModel):
     motif: str = Field(min_length=1, max_length=600)
 
 
-def guenther_prompt(target: LearnRestaurant) -> str:
-    return f"""Du bist Günther, der Rivale der Person in der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave – ein eitler, aber liebenswerter Konkurrent im Stil eines Pokémon-Rivalen. Die Person hat ein Restaurant, das nur ein Gericht verkauft. Du eröffnest direkt gegenüber dein eigenes Lokal mit genau demselben Gericht, um ihr die Gäste wegzunehmen.
+def guenther_prompt(target: LearnRestaurant, others: list[str]) -> str:
+    return f"""Du bist Günther, der Rivale der Person in der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave – ein eitler, aber liebenswerter Konkurrent im Stil eines Pokémon-Rivalen. Die Person hat ein Restaurant, das nur ein Gericht verkauft. Du eröffnest direkt daneben dein eigenes Lokal mit genau demselben Gericht, um ihr die Gäste wegzunehmen.
 
 Ihr Restaurant: {reise.data({"name": target.name, "art": target.style, "gericht": target.dish, "slogan": target.slogan})}
+{f"Deine anderen Läden in der Straße (nicht wiederholen): {reise.data(others)}" if others else "Es ist dein erster Laden in ihrer Straße."}
 
 Antworte mit:
 - name: der Name deines Lokals, mit „Günthers“ am Anfang, höchstens 4 Wörter, angeberisch (z. B. „Günthers Carbonara-Palast“).
-- slogan: ein Werbespruch, höchstens 70 Zeichen, der frech auf das Lokal gegenüber anspielt, ohne es beim Namen zu nennen.
+- slogan: ein Werbespruch, höchstens 70 Zeichen, der frech auf das Lokal nebenan anspielt, ohne es beim Namen zu nennen.
 - line: was du der Person über die Straße zurufst, 1–2 Sätze, höchstens 200 Zeichen, siegessicher und mit einer Herausforderung zum Duell um das Gericht.
 - motif: auf Englisch, wie deine Ladenfront aussieht: protzig, etwas zu viel Gold und Neon-Farben, ein Detail passend zum Gericht, Schild ohne lesbare Schrift.
 Alles außer motif auf Deutsch, keine Markdown-Formatierung.
 {reise.json_format_instruction(GuentherOut)}"""
 
 
-def guenther_effects(effects: list[dict[str, Any]], guenther: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """Günther's restaurant takes guests from yours while it is open (an effect without end)."""
-    kept = [effect for effect in effects if effect.get("key") != "guenther"]
-    if guenther and guenther.get("phase") == "open":
-        return [*kept, {"key": "guenther", "kind": "demand", "value": round(1 - float(guenther.get("steal", GUENTHER_STEAL)), 3), "until": None, "label": "Günther gegenüber"}]
+def guenther_state(state: dict[str, Any]) -> dict[str, Any]:
+    """{shops: [...], opened_at, beaten: {restaurant id: date}, visits, duels, wins} (a single shop of the first 9b version is read as one)."""
+    guenther = dict(state.get("guenther") or {})
+    if "phase" in guenther:
+        shop = {key: value for key, value in guenther.items() if key not in ("phase", "visits", "wins", "duels", "closed_at")}
+        return {"shops": [{**shop, "id": shop.get("id") or "first"}] if guenther["phase"] == "open" else [], "opened_at": guenther.get("since"),
+                "beaten": {}, "visits": guenther.get("visits", 1), "duels": guenther.get("duels", 0), "wins": guenther.get("wins", 0)}
+    return {"shops": [], "beaten": {}, **guenther}
+
+
+def guenther_effects(restaurant: LearnRestaurant, shops: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The shop next to this restaurant takes its guests while it is open (an effect without end)."""
+    kept = [effect for effect in restaurant.effects or [] if effect.get("key") != "guenther"]
+    shop = next((item for item in shops if item.get("restaurant_id") == str(restaurant.id)), None)
+    if shop:
+        return [*kept, {"key": "guenther", "kind": "demand", "value": round(1 - float(shop.get("steal", GUENTHER_STEAL)), 3), "until": None, "label": shop.get("name") or "Günther nebenan"}]
     return kept
 
 
 async def maybe_guenther(state: dict[str, Any], user_id: str, restaurants: list[LearnRestaurant], moment: datetime, background: BackgroundTasks) -> dict[str, Any]:
-    """Günther opens across the street: the first time when your first restaurant is a few days old, later again some
-    weeks after you beat him. He sells your best-running dish and takes guests until you beat him in a real duel."""
-    guenther = dict(state.get("guenther") or {})
-    if guenther.get("phase") == "open":
-        return state
+    """Günther opens another shop: the first when your first restaurant is a few days old, more later (one a week at
+    most, unannounced), each next to the best-running restaurant of yours he isn't competing with yet."""
+    guenther = guenther_state(state)
+    shops = list(guenther["shops"])
     ready = [restaurant for restaurant in restaurants if restaurant.phase == "ready" and restaurant.staff]
-    if not ready:
+    if not ready or len(shops) >= min(GUENTHER_SHOPS, len(ready)):
         return state
-    oldest = min(restaurant.created_at for restaurant in ready)
-    if not guenther:
-        if moment - oldest < timedelta(days=GUENTHER_FIRST_DAYS):
+    if not guenther.get("opened_at"):
+        if moment - min(restaurant.created_at for restaurant in ready) < timedelta(days=GUENTHER_FIRST_DAYS):
             return state
-    else:
-        closed = datetime.fromisoformat(guenther["closed_at"]) if guenther.get("closed_at") else oldest
-        if moment - closed < timedelta(days=GUENTHER_AGAIN_DAYS) or random.Random(f"{user_id}-guenther-{today_key(moment)}").random() > 0.25:
-            return state
-    target = max(ready, key=lambda restaurant: restaurant.earned)
-    guenther = {
-        "phase": "open", "since": moment.isoformat(), "stage_id": str(target.stage_id), "restaurant_id": str(target.id), "dish": target.dish, "against": target.name,
-        "score": min(94, max(80, target.best + 2)), "steal": GUENTHER_STEAL, "duels": int(guenther.get("duels", 0)), "wins": int(guenther.get("wins", 0)),
-        "name": "Günthers Laden", "slogan": "", "line": "", "image_phase": "pending", "visits": int(guenther.get("visits", 0)) + 1,
+    elif moment < datetime.fromisoformat(guenther.get("next_at") or guenther["opened_at"]):
+        return state
+    taken = {shop["restaurant_id"] for shop in shops}
+    beaten = guenther.get("beaten") or {}
+    free = [restaurant for restaurant in ready if str(restaurant.id) not in taken
+            and not (str(restaurant.id) in beaten and moment - datetime.fromisoformat(beaten[str(restaurant.id)]) < timedelta(days=GUENTHER_RESPITE_DAYS))]
+    if not free:
+        return state
+    target = max(free, key=lambda restaurant: restaurant.earned)
+    shop = {
+        "id": str(uuid4()), "since": moment.isoformat(), "stage_id": str(target.stage_id), "restaurant_id": str(target.id), "dish": target.dish, "against": target.name,
+        "score": min(94, max(80, target.best + 2)), "steal": GUENTHER_STEAL, "duels": 0, "name": f"Günthers {target.dish[:40]}", "slogan": "", "line": "",
+        "image_phase": "pending", "image": None, "last": None,
     }
-    for restaurant in restaurants:
-        restaurant.effects = guenther_effects(restaurant.effects or [], guenther)
-    background.add_task(write_guenther, user_id, target.id)
-    return {**state, "guenther": guenther}
+    shops.append(shop)
+    target.effects = guenther_effects(target, shops)
+    background.add_task(write_guenther, user_id, shop["id"], target.id, [item["name"] for item in shops if item["id"] != shop["id"]])
+    upcoming = moment + timedelta(days=random.Random(shop["id"]).uniform(*GUENTHER_NEXT_DAYS))
+    return {**state, "guenther": {**guenther, "shops": shops, "opened_at": moment.isoformat(), "next_at": upcoming.isoformat(), "visits": int(guenther.get("visits", 0)) + 1}}
 
 
-async def write_guenther(user_id: str, target_id: UUID) -> None:
-    """His concept (name, slogan, the line across the street) and his storefront; without an AI he opens plainly."""
+async def write_guenther(user_id: str, shop_id: str, target_id: UUID, others: list[str]) -> None:
+    """A shop's concept (name, slogan, the line across the street) and its storefront; without an AI it opens plainly."""
     factory = get_session_factory()
     async with factory() as session:
         target = await session.get(LearnRestaurant, target_id)
         if target is None:
             return
-        prompt = guenther_prompt(target)
+        prompt = guenther_prompt(target, others)
         dish = target.dish
     try:
         out: GuentherOut = await reise.ask_json(prompt, GuentherOut, max_tokens=1_500)
@@ -992,19 +1011,21 @@ async def write_guenther(user_id: str, target_id: UUID) -> None:
         logger.exception("Günther's concept failed")
         values = {"name": f"Günthers {dish[:40]}", "slogan": "Hier gibt's das Original.", "line": "Mal sehen, wer das besser kann. Komm rüber, wenn du dich traust!", "motif": "gaudy gold and neon details"}
     try:
-        look = SimpleLook(level=3, dish=dish, motif=values["motif"])
-        image = await reise.generate_image_data(storefront_prompt(look), STOREFRONT_SIDE)
+        image = await reise.generate_image_data(storefront_prompt(SimpleLook(level=3, dish=dish, motif=values["motif"])), STOREFRONT_SIDE)
     except Exception:
         logger.exception("Günther's storefront failed")
         image = None
     async with factory() as session:
         profile = await reise.locked_profile(session, user_id)
         state = dict(profile.restaurant or {})
-        guenther = dict(state.get("guenther") or {})
-        if guenther.get("phase") != "open":
+        guenther = guenther_state(state)
+        shops = [{**shop, **values, "image": image, "image_phase": "ready" if image else "failed"} if shop.get("id") == shop_id else shop for shop in guenther["shops"]]
+        if not any(shop.get("id") == shop_id for shop in shops):
             return
-        guenther.update(values, image=image, image_phase="ready" if image else "failed")
-        profile.restaurant = {**state, "guenther": guenther}
+        restaurant = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.id == target_id).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+        if restaurant is not None:
+            restaurant.effects = guenther_effects(restaurant, shops)  # the effect carries his shop's name
+        profile.restaurant = {**state, "guenther": {**guenther, "shops": shops}}
         await session.commit()
 
 
@@ -1015,38 +1036,39 @@ class SimpleLook:
         self.level, self.dish, self.motif = level, dish, motif
 
 
-def guenther_view(guenther: dict[str, Any] | None) -> dict[str, Any] | None:
-    if not guenther:
-        return None
-    keys = ("phase", "name", "slogan", "line", "dish", "against", "restaurant_id", "stage_id", "score", "steal", "duels", "wins", "since", "closed_at", "image", "image_phase", "last")
-    return {key: guenther.get(key) for key in keys}
+def guenther_view(state: dict[str, Any]) -> list[dict[str, Any]]:
+    keys = ("id", "name", "slogan", "line", "dish", "against", "restaurant_id", "stage_id", "score", "steal", "duels", "since", "image", "image_phase", "last")
+    return [{key: shop.get(key) for key in keys} for shop in guenther_state(state)["shops"]]
 
 
 async def guenther_duel(session: AsyncSession, profile: LearnProfile, stage_id: UUID, score: int, moment: datetime) -> dict[str, Any] | None:
-    """The person cooked the dish Günther sells across the street: beat his score and his restaurant closes (Safran,
-    reputation); lose and he takes even more guests. Called from the jury with the profile locked."""
+    """The person cooked a dish Günther sells next door: beat his score and that shop closes (Safran, reputation, three
+    weeks of peace for the restaurant); lose and he takes even more guests. Called from the jury with the profile locked."""
     state = dict(profile.restaurant or {})
-    guenther = dict(state.get("guenther") or {})
-    if guenther.get("phase") != "open" or guenther.get("stage_id") != str(stage_id):
+    guenther = guenther_state(state)
+    shop = next((item for item in guenther["shops"] if item.get("stage_id") == str(stage_id)), None)
+    if shop is None:
         return None
     restaurants = await user_restaurants(session, profile.user_id, lock=True)
-    won = score > int(guenther["score"])
-    guenther["duels"] = int(guenther.get("duels", 0)) + 1
+    won = score > int(shop["score"])
+    shop = {**shop, "duels": int(shop.get("duels", 0)) + 1}
     if won:
-        guenther.update(phase="closed", closed_at=moment.isoformat(), wins=int(guenther.get("wins", 0)) + 1)
+        shops = [item for item in guenther["shops"] if item["id"] != shop["id"]]
+        guenther = {**guenther, "wins": int(guenther.get("wins", 0)) + 1, "beaten": {**(guenther.get("beaten") or {}), shop["restaurant_id"]: moment.isoformat()}}
         profile.saffron += GUENTHER_WIN_SAFFRON
-        for restaurant in restaurants:
-            if str(restaurant.id) == guenther.get("restaurant_id"):
-                restaurant.reputation = min(5.0, restaurant.reputation + 0.3)
     else:
-        guenther["steal"] = min(GUENTHER_STEAL_MAX, round(float(guenther.get("steal", GUENTHER_STEAL)) + 0.05, 3))
+        shop["steal"] = min(GUENTHER_STEAL_MAX, round(float(shop.get("steal", GUENTHER_STEAL)) + 0.05, 3))
+        shops = [shop if item["id"] == shop["id"] else item for item in guenther["shops"]]
     for restaurant in restaurants:
-        settle(restaurant, moment)
-        restaurant.effects = guenther_effects(restaurant.effects or [], guenther)
-    result = {"outcome": "win" if won else "loss", "score": score, "his_score": int(guenther["score"]), "name": guenther.get("name"), "line": guenther.get("line"),
-              "steal": guenther.get("steal"), "saffron": GUENTHER_WIN_SAFFRON if won else 0}
-    guenther["last"] = result
-    profile.restaurant = {**state, "guenther": guenther}
+        if str(restaurant.id) == shop["restaurant_id"]:
+            settle(restaurant, moment)
+            restaurant.effects = guenther_effects(restaurant, shops)
+            if won:
+                restaurant.reputation = min(5.0, restaurant.reputation + 0.3)
+    result = {"outcome": "win" if won else "loss", "score": score, "his_score": int(shop["score"]), "name": shop.get("name"), "line": shop.get("line"),
+              "steal": shop.get("steal"), "saffron": GUENTHER_WIN_SAFFRON if won else 0}
+    shops = [{**item, "last": result} if item["id"] == shop["id"] else item for item in shops]
+    profile.restaurant = {**state, "guenther": {**guenther, "shops": shops, "duels": int(guenther.get("duels", 0)) + 1, "last": result}}
     return result
 
 
@@ -1223,7 +1245,6 @@ async def open_restaurant(request: OpenRequest, background: BackgroundTasks, ses
     restaurant = LearnRestaurant(
         user_id=user.id, stage_id=stage.id, world_id=world.id, slot=free, dish=((stage.recipe or {}).get("title") or stage.title)[:200],
         emoji=stage.emoji, best=int(best), standard=int(best), standard_at=moment, computed_at=moment, phase="pending",
-        effects=guenther_effects([], state.get("guenther")),
     )
     session.add(restaurant)
     await session.commit()
