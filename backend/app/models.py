@@ -336,6 +336,9 @@ class LearnWorld(Base):
     archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     # Phase 7: the map style bought in the shop (SKINS in backend/app/reise.py); None is the normal map.
     skin: Mapped[str | None] = mapped_column(String(20))
+    # The world's own curriculum, written by the AI when the world is created (continued when it runs out):
+    # {"idea": the learning idea of this world, "stages": [{"region", "title", "focus", "techniques", "angle"}]}.
+    curriculum: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

@@ -47,7 +47,9 @@ Die Gerichte-Spalte rechnet mit einem Schnitt von 75 Punkten und +10 % für Foto
 1. **Eingabe:** Du beschreibst frei, was du lernen willst (z. B. „Mittagessen im Cut, viel Protein, schnell“), optional mit Regeln.
 2. **Prüfung durch die KI:** Sie erkennt das Format (Mittagessen, Kaffee, Kuchen …), macht die Regeln messbar und meldet Widersprüche (z. B. 70 g Protein bei 350 kcal, vegan).
 3. **Rückfragen, die für diese Welt zählen:** 3–6 Fragen als Auswahl oder Skala, z. B. „Wie scharf magst du es?“, „Wie viel Zeit hast du mittags?“, „Meal-Prep oder frisch?“, „Hast du einen Bräter?“. Was im Küchenprofil schon steht, wird nicht gefragt.
-4. **Steckbrief:** Name, Tagline, Format, Regeln, Vorlieben, Akzentfarbe aus der Palette, ein KI-generiertes Welt-Icon und die Planung von Region 1. Dann beginnt die Reise.
+4. **Steckbrief:** Name, Tagline, Format, Regeln, Vorlieben, Akzentfarbe aus der Palette, ein KI-generiertes Welt-Icon, der Lehrplan und die Planung von Region 1. Dann beginnt die Reise.
+
+**Lehrplan der Welt** (seit 11.12.2026): Beim Erschaffen schreibt die KI einen eigenen Lehrplan für genau diese Welt: eine Leitidee (was man hier lernt, z. B. bei „Cut & Diät“ satt essen mit wenig Kalorien und viel Protein: Volumen, magere Proteinquellen, Saucen ohne Sahne, Ersatzprodukte) und acht Etappen von den Grundlagen des Formats bis zur Meisterschaft (beim Backen beginnt es mit Abwiegen und Teigarten, bei Bowls mit dem Quellen von Getreide, bei Kaffee mit Mahlgrad und Extraktion). Jede Etappe hat Titel, Lernziel, Kerntechniken und ihren Bezug zum Ziel der Welt. Jede neue Region setzt eine Etappe um; die Lektionen kennen die Leitidee und greifen sie in den Lernkarten auf, und damit auch die Theoriefragen. Ist der Plan durch, schreibt die KI ihn weiter (sechs Etappen, gleiche Leitidee). Welten von vorher bekommen ihren Lehrplan, wenn ihre nächste Region geplant wird. Fällt die KI dafür aus, wird die Region trotzdem geplant, mit dem allgemeinen Aufbau. Der Lehrplan wird nicht angezeigt – kommende Etappen bleiben im Nebel (`learn_worlds.curriculum`).
 
 ## Küchenprofil (global)
 

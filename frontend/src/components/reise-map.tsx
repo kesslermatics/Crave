@@ -279,8 +279,8 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
                 ? <>
                     <p className="font-display text-xl text-r-ink">Der Nebel lichtet sich …</p>
                     <PlanningDots />
-                    <div className="mt-2 min-h-10"><CyclingLine lines={PLAN_LINES} className="text-xs leading-5 text-r-muted" /></div>
-                    <p className="text-[11px] text-r-muted/70">Dauert etwa eine halbe Minute.</p>
+                    <div className="mt-2 min-h-10"><CyclingLine lines={world.regions.length ? PLAN_LINES : FIRST_PLAN_LINES} className="text-xs leading-5 text-r-muted" /></div>
+                    <p className="text-[11px] text-r-muted/70">{world.regions.length ? "Dauert etwa eine halbe Minute." : "Beim ersten Mal etwa eine Minute."}</p>
                 </>
                 : world.plan_error
                     ? <>
@@ -294,6 +294,15 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
         </div>
     </div>;
 }
+
+/** In einer neuen Welt schreibt die KI zuerst ihren Lehrplan, dann die erste Region. */
+const FIRST_PLAN_LINES = [
+    "Die KI schreibt den Lehrplan deiner Welt …",
+    "Vom ersten Handgriff bis zur Meisterschaft …",
+    "Alles dreht sich um dein Ziel …",
+    "Jetzt wird die erste Region geplant …",
+    "Jede Station bekommt ein eigenes Lernziel …",
+];
 
 /** Was die KI tut, während sie eine Region plant (etwa eine halbe Minute). */
 const PLAN_LINES = [

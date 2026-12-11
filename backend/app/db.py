@@ -112,6 +112,7 @@ async def initialize_database() -> None:
         for column in ("saffron INTEGER NOT NULL DEFAULT 0", "shop JSONB NOT NULL DEFAULT '{}'::jsonb"):
             await connection.execute(text(f"ALTER TABLE learn_profiles ADD COLUMN IF NOT EXISTS {column}"))
         await connection.execute(text("ALTER TABLE learn_worlds ADD COLUMN IF NOT EXISTS skin VARCHAR(20)"))
+        await connection.execute(text("ALTER TABLE learn_worlds ADD COLUMN IF NOT EXISTS curriculum JSONB"))
         for column in ("swapped VARCHAR(200)", "chat JSONB NOT NULL DEFAULT '[]'::jsonb"):
             await connection.execute(text(f"ALTER TABLE learn_stages ADD COLUMN IF NOT EXISTS {column}"))
         for column in ("saffron INTEGER NOT NULL DEFAULT 0", "objection JSONB", "review JSONB"):

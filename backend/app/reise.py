@@ -377,6 +377,18 @@ class RegionPlan(BaseModel):
     landmark_motif: str = Field(default="", max_length=400)
 
 
+class CurriculumStage(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+    focus: str = Field(min_length=1, max_length=400)
+    techniques: list[str] = Field(default_factory=list, max_length=5)
+    angle: str = Field(default="", max_length=400)
+
+
+class CurriculumOut(BaseModel):
+    idea: str = Field(min_length=1, max_length=600)
+    stages: list[CurriculumStage] = Field(min_length=3, max_length=10)
+
+
 class LessonGoal(BaseModel):
     skill: str
     text: str = Field(min_length=1, max_length=300)
@@ -835,7 +847,72 @@ def weak_skills(profile: LearnProfile) -> list[str]:
             if key in SKILLS and (form := skill_form(entry)) is not None and form < WEAK_FORM]
 
 
-def region_plan_prompt(world: LearnWorld, number: int, profile: LearnProfile, previous: list[dict[str, Any]], forbidden: list[str]) -> str:
+CURRICULUM_STAGES = 8
+CURRICULUM_MORE = 6
+
+
+def curriculum_step(curriculum: dict[str, Any] | None, number: int) -> dict[str, Any] | None:
+    """The curriculum stage for region `number`, if the curriculum reaches that far."""
+    return next((step for step in (curriculum or {}).get("stages", []) if step.get("region") == number), None)
+
+
+def merge_curriculum(curriculum: dict[str, Any], out: "CurriculumOut", start: int) -> dict[str, Any]:
+    stages = [step for step in curriculum.get("stages", []) if step.get("region", 0) < start]
+    stages += [{"region": start + index, "title": " ".join(step.title.split())[:80], "focus": step.focus.strip(),
+                "techniques": clean_list(step.techniques, 5), "angle": step.angle.strip()} for index, step in enumerate(out.stages)]
+    return {"idea": curriculum.get("idea") or out.idea.strip(), "stages": stages}
+
+
+def lesson_idea(world: LearnWorld, region: LearnRegion) -> str:
+    """The world's learning idea for the lesson, so the cards also teach what this world is about (e.g. saving calories)."""
+    curriculum = world.curriculum or {}
+    if not curriculum.get("idea"):
+        return ""
+    step = curriculum_step(curriculum, region.number)
+    return (f"\nLeitidee der Welt: {data(curriculum['idea'])}" + (f" Bezug dieser Region: {data(step.get('angle', ''))}" if step and step.get("angle") else "")
+            + "\nGreife die Leitidee in den Lernkarten auf, wo sie zum Gericht passt – z. B. eine Karte, wie man hier Kalorien spart, warum eine Zutat "
+              "dem Ziel der Welt dient oder was man austauschen kann.")
+
+
+def curriculum_prompt(world: LearnWorld, profile: LearnProfile, previous: list[dict[str, Any]], curriculum: dict[str, Any], start: int) -> str:
+    """The world's own curriculum: a learning idea and stages from the basics of its format to mastery, all serving the
+    person's goal. Each stage becomes one region."""
+    count = CURRICULUM_STAGES if start == 1 else CURRICULUM_MORE
+    known = curriculum.get("stages", [])
+    so_far = (f"\nBisherige Regionen dieser Welt (Daten): {data(previous)}" if previous else "") + \
+             (f"\nBisheriger Lehrplan (Daten): {data({'leitidee': curriculum.get('idea'), 'etappen': known})}" if known else "")
+    task = (f"Die Person hat gerade die Welt „{world.name}“ erschaffen. Schreib ihren Lehrplan." if start == 1
+            else f"Schreib den Lehrplan der Welt „{world.name}“ weiter, ab Etappe {start}: anschließend an das Bisherige, ohne es zu wiederholen, tiefer und anspruchsvoller.")
+    return f"""Du bist der Lehrplaner der „Reise“ in der deutschen Koch-App Crave, einem Lernspiel fürs Kochen. {task} Jede Etappe wird später eine Region mit fünf Stationen (je ein ganzes Gericht) und einer Prüfung.
+
+Die Welt:
+{world_brief(world)}
+Küchenprofil:
+{kitchen_rules(profile)}{so_far}
+
+So entsteht der Lehrplan:
+- idea, die Leitidee: 1–2 Sätze, was die Person in dieser Welt lernt – nicht Kochen im Allgemeinen, sondern genau ihr Ziel. Beispiel für eine Welt „Cut & Diät“: satt und zufrieden essen mit wenig Kalorien und viel Protein – Volumen, magere Proteinquellen, Saucen und Dressings ohne viel Fett, kluge Ersatzprodukte, Aroma statt Kalorien.{" Behalte die bisherige Leitidee bei." if curriculum.get("idea") else ""}
+- stages: genau {count} Etappen, aufbauend von den Grundlagen bis zur Meisterschaft.
+  - Die Grundlagen richten sich nach dem Format der Welt: bei Mahlzeiten z. B. Hitze lesen, Messer führen, würzen; beim Backen Abwiegen, Teigarten, der Ofen; bei Bowls Getreide und Flocken richtig quellen und garen, Texturen; bei Kaffee Mahlgrad und Extraktion; bei Drinks die Balance von süß, sauer und bitter.
+  - Jede Etappe verbindet Technik mit dem Ziel der Welt: in einer Cut-Welt z. B. Schmoren mit magerem Fleisch und viel Gemüse, Saucen aus Joghurt und Gemüse statt Sahne, Braten mit wenig Fett ohne Geschmacksverlust.
+  - Die Schwierigkeit steigt: frühe Etappen mit Alltagszutaten und einfachen Techniken, später neue Techniken, weniger bekannte Zutaten und Küchen der Welt.
+  - Halte dich an die Regeln der Welt und das Küchenprofil (Allergien sind hart, fehlende Geräte gibt es nicht).
+- Pro Etappe: title (2–4 Wörter, z. B. „Satt mit Volumen“), focus (1–2 Sätze: was die Person in dieser Etappe lernt), techniques (2–4 Kerntechniken als kurze Stichworte), angle (1 Satz: wie die Etappe auf das Ziel der Welt einzahlt).
+Alle Texte auf Deutsch, keine Markdown-Formatierung.
+{json_format_instruction(CurriculumOut)}"""
+
+
+def region_plan_prompt(world: LearnWorld, number: int, profile: LearnProfile, previous: list[dict[str, Any]], forbidden: list[str],
+                       curriculum: dict[str, Any] | None = None) -> str:
+    step = curriculum_step(curriculum, number)
+    if step:
+        course = (f"- Der Lehrplan dieser Welt. Leitidee: {data(curriculum.get('idea', ''))}. Diese Region ist die Etappe {data(step['title'])}: {data(step['focus'])} "
+                  f"Kerntechniken: {data(step.get('techniques', []))}. Bezug zum Ziel der Welt: {data(step.get('angle', ''))} "
+                  "Baue Thema, Stationen und Prüfung genau auf diese Etappe auf; jede Station zahlt auch auf die Leitidee ein.")
+    else:
+        course = ("- Region 1 legt die Grundlagen dieses Formats (bei Mahlzeiten z. B. Hitze lesen, Messer führen, würzen; beim Backen Abwiegen und Teigarten; "
+                  "bei Bowls Getreide und Flocken richtig quellen und garen; bei Kaffee Mahlgrad und Extraktion) – mit Alltagszutaten aus jedem Supermarkt. "
+                  "Das Ziel der Person aus der Beschreibung zieht sich durch jede Region.")
     weak = weak_skills(profile)
     repeat = (f"\nDiese Fähigkeiten sitzen bei der Person noch nicht (die Jury hat sie zuletzt schwach bewertet): {data(weak)}. "
               "Plane in dieser Region mindestens eine Station, die eine davon mit einem neuen Gericht wiederholt, und nenne die Fähigkeit in skills."
@@ -851,7 +928,8 @@ Diese Gerichte hatte die Person schon (auch in anderen Welten) – keines davon 
 
 So baut sich die Reise auf:
 - Jede Region hat ein Thema mit 1–3 Kerntechniken, genau {STATIONS_PER_REGION} Stationen und danach eine Prüfung.
-- Region 1 legt Grundlagen: Hitze lesen, Messer führen, richtig würzen – mit Alltagszutaten aus jedem Supermarkt. Danach wird es Region für Region anspruchsvoller und ausgefallener: neue Techniken, Gewürze, Zutaten und Küchen der Welt. Ab Region 3 darf jede Station eine weniger bekannte Zutat oder ein besonderes Gewürz haben, ab Region 5 auch Zutaten aus dem Asia- oder Feinkostladen.
+{course}
+- Region für Region wird es anspruchsvoller und ausgefallener: neue Techniken, Gewürze, Zutaten und Küchen der Welt. Ab Region 3 darf jede Station eine weniger bekannte Zutat oder ein besonderes Gewürz haben, ab Region 5 auch Zutaten aus dem Asia- oder Feinkostladen.
 - Niveau dieser Region: {level_text(number)}
 - Jede Station ist ein vollständiges Gericht im Format „{world.meal}“ – bei Mahlzeiten eine ganze, sättigende Mahlzeit, nie nur eine Sauce, ein Dip oder eine Beilage. Das Lernziel darf auf einem Teil liegen (z. B. der Sauce), das Gericht bleibt trotzdem komplett.
 - Die Stationen einer Region bauen aufeinander auf und sind abwechslungsreich (verschiedene Hauptzutaten, Küchen und Garmethoden).
@@ -941,7 +1019,7 @@ def lesson_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, rec
     return f"""Du bist der Ausbilder der „Reise“ in der deutschen Koch-App Crave, einem Lernspiel fürs Kochen. Die Person kocht gleich das Rezept unten und soll dabei wirklich etwas lernen. Du schreibst die Lernschicht über das Rezept – das Rezept selbst bleibt unverändert.
 
 Lernziel dieser Station: {data(stage.focus)}; Fähigkeiten: {data([SKILLS[s] for s in stage.skills if s in SKILLS])}
-Welt „{world.name}“ (Format: {world.meal}), Region {region.number} „{region.name}“. Niveau: {level_text(region.number)}
+Welt „{world.name}“ (Format: {world.meal}), Region {region.number} „{region.name}“. Niveau: {level_text(region.number)}{lesson_idea(world, region)}
 Zutaten, die die Person aus früheren Stationen schon kennt: {data(known)}
 Rezept (Daten): {data(recipe_data)}
 
@@ -1256,7 +1334,21 @@ async def plan_region(world_id: UUID) -> None:
             number = (regions[-1].number if regions else 0) + 1
             previous = [{"region": region.number, "name": region.name, "thema": region.theme,
                          "stationen": [stage.title for stage in stages if stage.region_id == region.id]} for region in regions]
-            prompt = region_plan_prompt(world, number, profile, previous, await forbidden_titles(session, world.user_id))
+            forbidden = await forbidden_titles(session, world.user_id)
+            curriculum = dict(world.curriculum or {})
+            course_prompt = curriculum_prompt(world, profile, previous, curriculum, number) if curriculum_step(curriculum, number) is None else None
+        # The world's curriculum: written on creation, continued when it runs out (older worlds get theirs here). Without
+        # it the region is still planned, with the general progression.
+        if course_prompt:
+            try:
+                out: CurriculumOut = await ask_json(course_prompt, CurriculumOut, max_tokens=6_000)
+                curriculum = merge_curriculum(curriculum, out, number)
+                async with factory() as session:
+                    await session.execute(update(LearnWorld).where(LearnWorld.id == world_id).values(curriculum=curriculum))
+                    await session.commit()
+            except RuntimeError:
+                logger.warning("Reise curriculum failed, planning region %s without it", number)
+        prompt = region_plan_prompt(world, number, profile, previous, forbidden, curriculum)
         plan: RegionPlan = await ask_json(prompt, RegionPlan, max_tokens=6_000)
 
         async with factory() as session:
@@ -1305,7 +1397,7 @@ async def plan_region(world_id: UUID) -> None:
 
 
 async def setup_world(world_id: UUID) -> None:
-    """After creating a world: icon and first region, in parallel."""
+    """After creating a world: icon and first region (with the curriculum before it), in parallel."""
     await asyncio.gather(generate_world_icon(world_id), plan_region(world_id), return_exceptions=True)
 
 
