@@ -68,6 +68,7 @@ export const reiseApi = {
     teamMeal: (id: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/teamessen`, { method: "POST" }),
     /* Phase 9e: die Sammlung aller gekochten Gerichte und die Speisekarte (ohne das Signature-Gericht, das immer drauf ist). */
     cards: (id: string) => api<{ cards: DishCard[]; size: number; locked: Record<string, string> }>(`/reise/restaurants/${id}/cards`),
+    develop: (id: string, idea: string, course: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/testkueche`, { method: "POST", body: { idea, course } }),
     setMenu: (id: string, stageIds: string[]) => api<RestaurantDetail>(`/reise/restaurants/${id}/menu`, { method: "PUT", body: { stage_ids: stageIds } }),
     critic: (id: string) => api<RestaurantDetail & { saffron: number }>(`/reise/restaurants/${id}/critic`, { method: "POST" }),
     repaint: (worldId: string, target: "icon" | "landmark", hint: string, regionId?: string) =>

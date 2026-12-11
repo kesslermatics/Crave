@@ -637,6 +637,8 @@ export type RestaurantDetail = Restaurant & {
     /** Nur in der Antwort auf das Einsammeln: wie viel, und Safran für einen erreichten Meilenstein. */
     collected?: number; saffron_reward?: number; saffron?: number;
     hired?: string; fee?: number; spent?: number; bought?: string;
+    /** Phase 9e: was die Testküche kostet; nach dem Entwickeln die neue Station (in der versteckten Testküchen-Welt). */
+    lab_cost: number; lab?: { world_id: string; stage_id: string };
 };
 export type EligibleDish = { stage_id: string; title: string; emoji: string; image: string | null; score: number; world: string };
 export type Street = {

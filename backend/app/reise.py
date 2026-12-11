@@ -2122,6 +2122,8 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
             new_gear = await sync_gear(session, profile)
             earned = saffron_items(score, max(scored) if scored else None, stage.role if is_exam else None, first_pass,
                                    passed and score >= GOLD_SEAL and (exam_before or 0) < GOLD_SEAL, perfect_region is not None, visit_data, milestone, rival_win)
+            if is_lab(world):  # the Testküche gives XP, but no Safran for stars
+                earned = [item for item in earned if item["key"] != "sterne"]
             saffron_before = profile.saffron
             attempt.saffron = sum(item["amount"] for item in earned)
             profile.saffron = saffron_before + attempt.saffron
@@ -2397,6 +2399,12 @@ INSPECTOR_FROM_RANK = 9
 INSPECTOR_WINDOW = 5
 INSPECTOR_PASS = 85
 STAR_RANKS = (10, 11, 12)
+# Phase 9e: the Testküche is a hidden world per person for their own dishes outside the worlds (restaurant.py).
+LAB_MARK = "testkueche"
+
+
+def is_lab(world: LearnWorld | None) -> bool:
+    return world is not None and world.icon_motif == LAB_MARK
 INSPECTOR_AT_STATIONS = False
 PAST_MIN_DAYS = 7
 # Names and pictures are in VISITORS in frontend/src/lib/reise.ts (same keys). weight 0: not drawn by weight.
@@ -3591,7 +3599,7 @@ async def create_world(request: WorldCreate, background: BackgroundTasks, sessio
 async def list_worlds(session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> list[dict[str, Any]]:
     worlds = (await session.scalars(select(LearnWorld).where(LearnWorld.user_id == user.id).order_by(LearnWorld.created_at))).all()
     result = []
-    for world in worlds:
+    for world in [item for item in worlds if not is_lab(item)]:
         branch = active_branch(world.curriculum)
         stage = await current_in_path(session, world.id, branch)
         current = (await session.get(LearnRegion, stage.region_id) if stage else None) or next(iter(reversed(await path_regions(session, world, branch))), None)
@@ -3807,12 +3815,12 @@ async def start_generation(stage_id: UUID, background: BackgroundTasks, request:
         if stage.phase not in ("planned", "failed"):
             await session.commit()
             return {"phase": stage.phase}
-        if not stage.visit and stage.kind == "station":
+        if not stage.visit and stage.kind == "station" and not is_lab(world):
             profile = (await session.execute(select(LearnProfile).where(LearnProfile.user_id == user.id).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none() or await load_profile(session, user.id)
             stage.visit = roll_visit(profile, world, stage, await past_attempt(session, user.id, list(stage.skills)))
             # Phase 8: the rival, never together with a visit. Nobody sees it before the tasting.
             stage.rival = roll_rival(profile, stage, stage.visit, await recent_form(session, user.id))
-        if stage.special is None:
+        if stage.special is None and not is_lab(world):
             world = (await session.execute(select(LearnWorld).where(LearnWorld.id == world.id).with_for_update().execution_options(populate_existing=True))).scalar_one()
             stage.special = pick_special(world, stage)
         visit = stage.visit or {}
@@ -4194,7 +4202,7 @@ async def object_verdict(attempt_id: UUID, request: ObjectionRequest, session: A
     await session.flush()
     items: list[dict[str, Any]] = []
     _, now, gain = stars_saffron(best_before, max(score, other_best or 0))
-    if gain:
+    if gain and not is_lab(world):
         items.append({"key": "sterne", "label": f"Von {stars_for(best_before)} auf {now} Sterne", "amount": gain})
     if not was_perfect and (region.exam_score or 0) >= GOLD_SEAL and region.id in await perfect_regions(session, [region.id]):
         items.append({"key": "perfekt", "label": "Perfekte Region", "amount": SAFFRON_PERFECT})

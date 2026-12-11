@@ -226,7 +226,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
 }) {
     const [chatOpen, setChatOpen] = useState(false);
     // Station tauschen (Phase 7): eine normale Station, noch nicht gekocht, einmal pro Region.
-    const swappable = stage.kind === "station" && stage.role === null && stage.state === "current" && stage.attempts.length === 0 && !region.swapped;
+    const swappable = stage.kind === "station" && stage.role === null && stage.state === "current" && stage.attempts.length === 0 && !region.swapped && region.name !== "Testküche";
     const station = stage;
     const [cardsOn, setCardsOn] = useState(true);
     const [busy, setBusy] = useState(false);

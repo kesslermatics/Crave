@@ -144,6 +144,13 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
     const teamMeal = () => run("meal", () => reiseApi.teamMeal(id), (next) => { spendFrom(next); celebrate(); });
 
     const saveMenu = async (stageIds: string[]) => run("menu", () => reiseApi.setMenu(id, stageIds), () => { success(); setSheet(null); });
+    // Die Testküche: Geld ausgeben, dann geht die neue Station gleich auf.
+    const develop = (idea: string, course: string) => run("lab", () => reiseApi.develop(id, idea, course), (next) => {
+        spendFrom(next);
+        celebrate();
+        setSheet(null);
+        if (next.lab) onCook(next.lab.world_id, next.lab.stage_id);
+    });
 
     const upgrade = () => {
         const cost = detail?.next_level?.cost ?? 0;
@@ -196,7 +203,7 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
         </motion.div>
         <AnimatePresence>
             {sheet === "hire" && detail && <HireSheet key="hire" detail={detail} busy={busy === "hire"} onHire={hire} onClose={() => setSheet(null)} />}
-            {sheet === "menu" && detail && <MenuEditor key="menu" detail={detail} busy={busy === "menu"} onSave={saveMenu} onClose={() => setSheet(null)} />}
+            {sheet === "menu" && detail && <MenuEditor key="menu" detail={detail} busy={busy === "menu" || busy === "lab"} onSave={saveMenu} onDevelop={develop} onClose={() => setSheet(null)} />}
             {sheet && sheet !== "hire" && sheet !== "menu" && detail && <PersonSheet key="person" person={detail.staff.find((member) => member.key === sheet.person.key) ?? sheet.person}
                 busy={busy === "fire" || busy === "care"} onFire={fire} onCare={(action) => careFor(sheet.person.key, action)} onClose={() => setSheet(null)} />}
         </AnimatePresence>
@@ -927,7 +934,37 @@ function JudgeIcon({ who }: { who: string }) {
 }
 
 /** Die Karte zusammenstellen: die Sammlung aller gekochten Gerichte, nach Gängen. Das Signature-Gericht bleibt immer drauf. */
-function MenuEditor({ detail, busy, onSave, onClose }: { detail: RestaurantDetail; busy: boolean; onSave: (stageIds: string[]) => void; onClose: () => void }) {
+const LAB_COURSES: { key: string; label: string }[] = [
+    { key: "vorspeise", label: "Vorspeise" }, { key: "hauptgang", label: "Hauptgang" }, { key: "snack", label: "Snack" }, { key: "dessert", label: "Dessert" }, { key: "getraenk", label: "Getränk" },
+];
+
+/** Die Testküche: eine eigene Idee wird zu einer Station außerhalb der Welten – kochen, bewerten lassen, auf die Karte. */
+function Lab({ detail, busy, onDevelop }: { detail: RestaurantDetail; busy: boolean; onDevelop: (idea: string, course: string) => void }) {
+    const [idea, setIdea] = useState("");
+    const [course, setCourse] = useState("dessert");
+    const short = detail.lab_cost > detail.euro;
+    return <div className="mt-2 rounded-[1.4rem] bg-[radial-gradient(circle_at_15%_0%,rgba(95,176,216,0.18),transparent_60%)] px-4 pt-4 pb-4 shadow-[inset_0_0_0_1px_rgba(95,176,216,0.25)]">
+        <p className="flex items-center gap-2 font-display text-lg font-semibold text-r-ink"><span aria-hidden="true">🧪</span>Testküche</p>
+        <p className="mt-1 text-sm leading-6 text-r-muted">Ein eigenes Gericht, das auf keiner Weltkarte vorkommt: Die Küche entwickelt das Rezept, du kochst es wie eine Station, und danach darf es auf die Karte.</p>
+        <input value={idea} onChange={(event) => setIdea(event.target.value)} maxLength={80} placeholder="Deine Idee, z. B. Tiramisu mit Espresso"
+            className="mt-3 w-full rounded-xl border border-r-line bg-r-bg px-3.5 py-3 text-[15px] text-r-ink outline-none placeholder:text-r-muted/60 focus:border-[#5fb0d8]" />
+        <div role="radiogroup" aria-label="Gang" className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            {LAB_COURSES.map((item) => <button key={item.key} type="button" role="radio" aria-checked={course === item.key} onClick={() => { tick(); setCourse(item.key); }}
+                className={`flex min-h-9 items-center gap-1.5 text-sm transition ${course === item.key ? "font-semibold text-r-ink" : "text-r-muted"}`}>
+                <span className={`grid h-4 w-4 place-items-center rounded-full border-2 ${course === item.key ? "border-[#5fb0d8]" : "border-r-line"}`}>{course === item.key && <span className="block h-2 w-2 rounded-full bg-[#5fb0d8]" />}</span>{item.label}
+            </button>)}
+        </div>
+        {detail.menu.locked[course as keyof typeof detail.menu.locked] && <p className="mt-1 text-xs text-r-muted">Auf die Karte kommt es erst mit: {detail.menu.locked[course as keyof typeof detail.menu.locked]}.</p>}
+        <motion.button type="button" whileTap={{ scale: 0.97 }} disabled={busy || short || idea.trim().length < 2} onClick={() => onDevelop(idea.trim(), course)}
+            className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(135deg,#3d8fb8,#5fb0d8)] text-[15px] font-bold text-white disabled:opacity-45">
+            {short ? `Dir fehlen noch ${euro(detail.lab_cost - detail.euro)}` : <>Entwickeln · <Coin size={16} /><span className="tabular-nums">{detail.lab_cost}</span></>}
+        </motion.button>
+    </div>;
+}
+
+function MenuEditor({ detail, busy, onSave, onDevelop, onClose }: {
+    detail: RestaurantDetail; busy: boolean; onSave: (stageIds: string[]) => void; onDevelop: (idea: string, course: string) => void; onClose: () => void;
+}) {
     const [cards, setCards] = useState<DishCard[] | null>(null);
     const [chosen, setChosen] = useState<string[]>(() => detail.menu.dishes.filter((dish) => !dish.signature).map((dish) => dish.stage_id));
     const [error, setError] = useState<string | null>(null);
@@ -939,7 +976,8 @@ function MenuEditor({ detail, busy, onSave, onClose }: { detail: RestaurantDetai
         setChosen((current) => current.includes(card.stage_id) ? current.filter((id) => id !== card.stage_id) : room > 0 ? [...current, card.stage_id] : current);
     }
     return <StreetSheet title="Karte zusammenstellen" onClose={onClose}>
-        <p className="text-sm leading-6 text-r-muted">Jedes Gericht, das du gekocht hast, darf auf die Karte – schwache kosten in den Bewertungen. Eigene neue Gerichte kommen bald über die Testküche dazu.</p>
+        <p className="text-sm leading-6 text-r-muted">Jedes Gericht, das du gekocht hast, darf auf die Karte – schwache kosten in den Bewertungen.</p>
+        <Lab detail={detail} busy={busy} onDevelop={onDevelop} />
         <p className="mt-2 text-sm font-semibold text-r-ink">{detail.menu.size - room} von {detail.menu.size} Plätzen belegt</p>
         {error && <p className="mt-3 text-sm text-r-exam">{error}</p>}
         {!cards ? <div className="grid place-items-center py-10"><LoaderCircle size={24} className="animate-spin text-r-gold" aria-label="Lädt" /></div>

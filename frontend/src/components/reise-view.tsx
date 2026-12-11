@@ -86,6 +86,8 @@ function ReiseApp() {
     const [street, setStreet] = useState<{ origin: Point; radius: number; target: StreetTarget } | null>(null);
     const [streetInfo, setStreetInfo] = useState<Street | null>(null);
     const cookAt = useRef<{ worldId: string; stageId: string } | null>(null);
+    // Phase 9e: Stationen der versteckten Testküche öffnen sich, ohne die Karte zu wechseln.
+    const [labWorld, setLabWorld] = useState<World | null>(null);
 
     const shownWorld = world && world.id === worldId ? world : null;
     // Archivierte Welten stehen nur noch im Archiv-Teil der Welten-Auswahl.
@@ -227,11 +229,20 @@ function ReiseApp() {
 
     /** Probekochen: Die Straße geht zu, die Welt des Gerichts auf, dann die Station. */
     const cook = useCallback((targetWorld: string, stageId: string) => {
+        if (worlds && !worlds.some((item) => item.id === targetWorld)) {
+            // Die Testküche ist keine Welt der Liste: ihre Station geht direkt auf, die Karte bleibt, wo sie ist.
+            reiseApi.world(targetWorld).then((lab) => {
+                setLabWorld(lab);
+                setStreet(null);
+                setLayer({ kind: "station", stationId: stageId, origin: screenCenter(), radius: coverRadius(screenCenter()) });
+            }).catch((error) => show(message(error)));
+            return;
+        }
         setStreet(null);
         cookAt.current = { worldId: targetWorld, stageId };
         setArrivedFrom(null);
         if (targetWorld === worldId) refreshWorld(targetWorld); else setWorldId(targetWorld);
-    }, [worldId, refreshWorld]);
+    }, [worldId, refreshWorld, worlds, show]);
 
     function onOpen(station: Station, region: Region, origin: Point) {
         if (station.state === "locked") {
@@ -256,7 +267,7 @@ function ReiseApp() {
         const region = allStations.find((item) => item.station.id === stage.id)?.region;
         setLayer({
             kind: "tasting", attemptId: result.attempt_id, stationId: stage.id, photo: input.photo, exam: result.exam,
-            first: result.first_time || (result.exam && stage.state === "current"), tone: result.exam ? "var(--r-exam)" : region?.tone ?? "var(--r-accent)",
+            first: Boolean(region) && (result.first_time || (result.exam && stage.state === "current")), tone: result.exam ? "var(--r-exam)" : region?.tone ?? "var(--r-accent)",
         });
     }
 
@@ -395,7 +406,9 @@ function ReiseApp() {
         closeLayer();
     }
 
-    const open = layer && (layer.kind === "station" || layer.kind === "exam") ? allStations.find((item) => item.station.id === layer.stationId) ?? null : null;
+    const labStations = labWorld ? labWorld.regions.flatMap((region) => region.stations.map((station) => ({ station, region }))) : [];
+    const open = layer && (layer.kind === "station" || layer.kind === "exam")
+        ? allStations.find((item) => item.station.id === layer.stationId) ?? labStations.find((item) => item.station.id === layer.stationId) ?? null : null;
     const chef = profile?.chef ?? "m";
     const stationContext: StationContext = {
         recipeType: shownWorld?.recipe_type ?? "meal", cleared, chef, rank: progress.index, onSubmit: submit, onJudged: judged, notify: show,

@@ -23,7 +23,7 @@ from app import reise
 from app.auth import get_current_user
 from app.config import get_settings
 from app.db import get_session, get_session_factory
-from app.models import LearnAttempt, LearnProfile, LearnRestaurant, LearnStage, LearnWorld, User
+from app.models import LearnAttempt, LearnProfile, LearnRegion, LearnRestaurant, LearnStage, LearnWorld, User
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/reise/restaurants", tags=["reise"])
@@ -1571,7 +1571,7 @@ async def detail_view(session: AsyncSession, restaurant: LearnRestaurant, user: 
     state = candidates(dict(profile.restaurant or {}), user.id, hired, [str(other.id) for other in others], moment)
     profile.restaurant = state
     critic = await critic_attempt(session, restaurant.stage_id) if restaurant.phase == "ready" else None
-    view = {**restaurant_view(restaurant, moment, detail=True), "euro": int(state.get("euro", 0)),
+    view = {**restaurant_view(restaurant, moment, detail=True), "euro": int(state.get("euro", 0)), "lab_cost": lab_cost(restaurant),
             "candidates": [staff_view(STAFF_BY_KEY[key]) for key in applicants(state, str(restaurant.id), hired)],
             "critic": {"price": reise.PRICES["kritik"], "ready": critic is not None}, **(extra or {})}
     await session.commit()
@@ -1852,6 +1852,57 @@ async def set_menu(restaurant_id: UUID, request: MenuRequest, background: Backgr
     restaurant.reviews_day = None  # the guests see the new menu
     background.add_task(write_menu_review, restaurant.id)
     return await detail_view(session, restaurant, user, background)
+
+
+class LabRequest(BaseModel):
+    idea: str = Field(min_length=2, max_length=80)
+    course: str = Field(pattern="^(vorspeise|hauptgang|snack|dessert|getraenk)$")
+
+
+LAB_SKILLS = {"vorspeise": "gemuese", "hauptgang": "hitze", "snack": "anrichten", "dessert": "teig", "getraenk": "kaffee"}
+LAB_EMOJI = {"vorspeise": "🥗", "hauptgang": "🍽️", "snack": "🥪", "dessert": "🍰", "getraenk": "☕"}
+
+
+async def lab_world(session: AsyncSession, user_id: str) -> tuple[LearnWorld, LearnRegion]:
+    """The person's Testküche: a hidden world with one region, made the first time it is needed."""
+    world = (await session.scalars(select(LearnWorld).where(LearnWorld.user_id == user_id, LearnWorld.icon_motif == reise.LAB_MARK))).first()
+    if world is None:
+        world = LearnWorld(user_id=user_id, name="Testküche", emoji="🧪", meal="Gerichte aller Gänge für die Speisekarte",
+                           recipe_type="meal", tagline="Eigene Gerichte für deine Restaurants.", brief="Die Testküche der Restaurants: Gerichte, die auf keiner Weltkarte vorkommen.",
+                           rules=[], limits={}, preferences=[], accent="#5fb0d8", icon_motif=reise.LAB_MARK, icon_pending=False, planning=False, archived=True)
+        session.add(world)
+        await session.flush()
+    region = (await session.scalars(select(LearnRegion).where(LearnRegion.world_id == world.id))).first()
+    if region is None:
+        region = LearnRegion(world_id=world.id, number=1, name="Testküche", emoji="🧪", theme="Eigene Gerichte, die die Person für ihre Restaurants entwickelt.", tone="#5fb0d8", decor=[])
+        session.add(region)
+        await session.flush()
+    return world, region
+
+
+def lab_cost(restaurant: LearnRestaurant) -> int:
+    return LEVELS[restaurant.level - 1]["price"] * 10
+
+
+@router.post("/{restaurant_id}/testkueche")
+async def develop_dish(restaurant_id: UUID, request: LabRequest, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """The Testküche develops an own dish for the menu (euro): a station outside the worlds, open at once, cooked and
+    judged like any station (XP, no Safran for stars); afterwards it is a card of the collection."""
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    profile = await reise.locked_profile(session, user.id)
+    cost = lab_cost(restaurant)
+    pay_euro(profile, cost)
+    world, region = await lab_world(session, user.id)
+    number = (await session.scalar(select(func.max(LearnStage.number)).where(LearnStage.world_id == world.id)) or 0) + 1
+    idea = " ".join(request.idea.split())
+    stage = LearnStage(world_id=world.id, region_id=region.id, number=number, kind="station", title=idea[:200], teaser=f"Testküche · {COURSES[request.course]}"[:60],
+                       emoji=LAB_EMOJI[request.course], skills=[LAB_SKILLS[request.course]], state="current", phase="planned",
+                       focus=f"Ein eigenes Gericht für das Restaurant „{restaurant.name}“ ({restaurant.style}, Signature-Gericht: {restaurant.dish}), als {COURSES[request.course][:-1] if request.course != 'getraenk' else 'Getränk'} auf der Speisekarte. Die Idee der Person: {idea}. Koch genau diese Idee, passend zum Lokal.")
+    session.add(stage)
+    state = dict(profile.restaurant or {})
+    profile.restaurant = {**state, "dishes": {**dict(state.get("dishes") or {}), str(stage.id): {"course": request.course, "veggie": False, "cuisine": ""}}}
+    await session.flush()
+    return await detail_view(session, restaurant, user, background, {"spent": cost, "lab": {"world_id": str(world.id), "stage_id": str(stage.id)}})
 
 
 class EventChoice(BaseModel):
