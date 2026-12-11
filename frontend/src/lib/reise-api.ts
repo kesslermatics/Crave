@@ -1,5 +1,5 @@
 import { eventApi as api } from "@/lib/events";
-import { AttemptDetail, ChatMessage, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, SkillKey, SkinKey, StageDetail, VisitKey, VisitResult, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
+import { AttemptDetail, ChatMessage, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, RestaurantDetail, SkillKey, SkinKey, StageDetail, Street, VisitKey, VisitResult, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
 
 export type WorldAnswer = { id: string; question: string; answer: string | string[]; profile: "equipment" | null; options: string[] };
 export type ProfileInput = Pick<KitchenProfile, "allergies" | "dislikes" | "equipment" | "missing_equipment" | "chef">;
@@ -64,4 +64,14 @@ export const reiseApi = {
     switchBranch: (worldId: string, key: string | null) => api<World>(`/reise/worlds/${worldId}/branch`, { method: "PUT", body: { key } }),
     suggestions: (worldId: string) => api<World>(`/reise/worlds/${worldId}/suggestions`, { method: "POST" }),
     chat: (stageId: string, text: string, photo?: string | null) => api<{ chat: ChatMessage[] }>(`/reise/stages/${stageId}/chat`, { method: "POST", body: { text, photo: photo ?? null } }),
+
+    /* Phase 9: Deine Straße (backend/app/restaurant.py). Jeder Aufruf bucht vorher die Stunden seit dem letzten. */
+    street: () => api<Street>("/reise/restaurants"),
+    openRestaurant: (stageId: string) => api<Street>("/reise/restaurants", { method: "POST", body: { stage_id: stageId } }),
+    restaurant: (id: string) => api<RestaurantDetail>(`/reise/restaurants/${id}`),
+    collect: (id: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/collect`, { method: "POST" }),
+    hire: (id: string, key: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/hire`, { method: "POST", body: { key } }),
+    fire: (id: string, key: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/fire`, { method: "POST", body: { key } }),
+    setPrice: (id: string, tier: number) => api<RestaurantDetail>(`/reise/restaurants/${id}/price`, { method: "PUT", body: { tier } }),
+    upgrade: (id: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/upgrade`, { method: "POST" }),
 };

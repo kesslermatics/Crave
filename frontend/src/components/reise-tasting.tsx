@@ -11,6 +11,7 @@ import { Burst, CountUp, CyclingLine, Seal, Stars, ease, tint } from "@/componen
 import { Rewards } from "@/components/reise-collection";
 import { InspectionCard, ShoutBurst, VisitCard, VisitEntrance } from "@/components/reise-visit";
 import { RivalBattle, RivalCard } from "@/components/reise-rival";
+import { ProbeCard, ScoutCard } from "@/components/reise-street";
 import { TastingExtras } from "@/components/reise-objection";
 import { SaffronBar, SaffronIcon, useSaffron } from "@/components/reise-saffron";
 
@@ -425,9 +426,13 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 </ul>}
             </motion.section>}
 
+            {shown(idx.xp) && result.restaurant && <ProbeCard result={result.restaurant} />}
+
             {shown(idx.xp) && !replay && <Rewards gear={result.gear ?? []} perfectRegion={result.perfect_region ?? null} />}
 
             {saffron && shown(idx.saffron) && <SaffronCard saffron={saffron} replay={replay} onFlown={saffronLanded} />}
+
+            {step >= total && !replay && result.scout && <ScoutCard offer={result.scout} />}
 
             {step >= total && extras && <TastingExtras attemptId={extras.attemptId} objectable={extras.objectable} objection={extras.objection} review={extras.review}
                 jury={result.jury} chef={chef} rank={after.index} onObjected={extras.onObjected} onReviewed={extras.onReviewed} />}

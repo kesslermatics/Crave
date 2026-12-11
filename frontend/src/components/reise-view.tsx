@@ -6,7 +6,7 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { Archive, ArchiveRestore, BookOpen, Check, ChevronDown, LoaderCircle, Palette, Plus, RotateCcw, Sparkles, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
 
 import { dive, success, tick, warn } from "@/lib/haptics";
-import { Chef, EXAM_JURY, KitchenProfile, Region, SkillInfo, StageDetail, Station, World, WorldSummary, examType, juryName, rankLabel, stationLabel, worldStars, xpProgress } from "@/lib/reise";
+import { Chef, EXAM_JURY, KitchenProfile, Region, SkillInfo, StageDetail, Station, Street, World, WorldSummary, examType, juryName, rankLabel, stationLabel, streetSlots, worldStars, xpProgress } from "@/lib/reise";
 import { SubmissionInput, reiseApi } from "@/lib/reise-api";
 import { Certificates, GearGrid, LexiconView, SkillNet, WishForm } from "@/components/reise-collection";
 import { KitchenProfileForm, WorldCreator } from "@/components/reise-create";
@@ -20,6 +20,7 @@ import { SaffronBar, SaffronIcon, SaffronProvider, useSaffron } from "@/componen
 import { Shop } from "@/components/reise-shop";
 import { ForkCard, Milestones, NewBranch, PathBar } from "@/components/reise-course";
 import { RivalProfile } from "@/components/reise-rival";
+import { StreetButton, StreetLayer, StreetLink, StreetTarget } from "@/components/reise-street";
 import { ChefPortrait, MetaLine, Notice, SectionTitle, XpBar, compactRules, cssVars, ease } from "@/components/reise-ui";
 import { Toast, useToast } from "@/components/toast";
 
@@ -80,6 +81,11 @@ function ReiseApp() {
     const [deleting, setDeleting] = useState<string | null>(null);
     const { toast, show, hide } = useToast(4000);
     const pushed = useRef(false);
+    // Phase 9: die Straße als eigene Ebene (über Karte und Verkostung), ihr Stand für die Münze oben, und eine Station,
+    // die nach dem Wechsel der Welt aufgeht (Probekochen aus einem Restaurant).
+    const [street, setStreet] = useState<{ origin: Point; radius: number; target: StreetTarget } | null>(null);
+    const [streetInfo, setStreetInfo] = useState<Street | null>(null);
+    const cookAt = useRef<{ worldId: string; stageId: string } | null>(null);
 
     const shownWorld = world && world.id === worldId ? world : null;
     // Archivierte Welten stehen nur noch im Archiv-Teil der Welten-Auswahl.
@@ -110,14 +116,25 @@ function ReiseApp() {
             .catch((error) => setLoadError(message(error)));
     }, []);
 
+    /** Probekochen aus einem Restaurant: Sobald seine Welt geladen ist, geht die Station auf. */
+    const openCooked = useCallback((next: World) => {
+        const wanted = cookAt.current;
+        if (!wanted || wanted.worldId !== next.id) return;
+        cookAt.current = null;
+        const found = next.regions.flatMap((region) => region.stations).find((station) => station.id === wanted.stageId);
+        if (!found) { show("Die Station liegt auf einem anderen Weg dieser Welt."); return; }
+        setLayer({ kind: "station", stationId: found.id, origin: screenCenter(), radius: coverRadius(screenCenter()) });
+    }, [show]);
+
     const refreshWorld = useCallback((id: string) => {
         reiseApi.world(id)
             .then((next) => {
                 setWorld(next);
                 setWorlds((list) => list?.map((item) => item.id === next.id ? summarize(next) : item) ?? list);
+                openCooked(next);
             })
             .catch((error) => setLoadError(message(error)));
-    }, []);
+    }, [openCooked]);
 
     useEffect(() => { loadAll(); }, [loadAll]);
 
@@ -160,7 +177,7 @@ function ReiseApp() {
     }, []);
 
     // Unter einer Ebene scrollt die Karte nicht mit.
-    const covered = layer !== null || sheet !== null;
+    const covered = layer !== null || sheet !== null || street !== null;
     useEffect(() => {
         if (!covered) return;
         const previous = document.body.style.overflow;
@@ -170,7 +187,7 @@ function ReiseApp() {
 
     // Zurück-Taste/-Geste schließt die offene Ebene statt die Seite zu verlassen.
     useEffect(() => {
-        const onPop = () => { pushed.current = false; setLayer(null); };
+        const onPop = () => { pushed.current = false; setLayer(null); setStreet(null); };
         window.addEventListener("popstate", onPop);
         return () => window.removeEventListener("popstate", onPop);
     }, []);
@@ -183,6 +200,38 @@ function ReiseApp() {
     const closeLayer = useCallback(() => {
         if (pushed.current) window.history.back(); else setLayer(null);
     }, []);
+
+    /** Die Straße öffnen: vom Knopf oben, vom Scout in der Verkostung oder gleich mit einem Lokal. */
+    const openStreet = useCallback((target: StreetTarget = {}, from?: Element) => {
+        const rect = from?.getBoundingClientRect();
+        const origin = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : screenCenter();
+        if (!pushed.current) { window.history.pushState({ reiseLayer: true }, ""); pushed.current = true; }
+        dive();
+        setStreet({ origin, radius: coverRadius(origin), target });
+    }, []);
+
+    const closeStreet = useCallback(() => {
+        // Lag eine Ebene darunter (die Verkostung mit dem Scout), bleibt sie offen.
+        if (pushed.current && !layer) window.history.back(); else setStreet(null);
+    }, [layer]);
+
+    // Der Stand der Straße für die Münze oben: ab dem ersten Platz beim Laden und alle paar Minuten.
+    const streetOpen = streetSlots(progress.index) > 0;
+    useEffect(() => {
+        if (!streetOpen) return;
+        const load = () => { reiseApi.street().then(setStreetInfo).catch(() => {}); };
+        load();
+        const timer = window.setInterval(load, 5 * 60_000);
+        return () => window.clearInterval(timer);
+    }, [streetOpen]);
+
+    /** Probekochen: Die Straße geht zu, die Welt des Gerichts auf, dann die Station. */
+    const cook = useCallback((targetWorld: string, stageId: string) => {
+        setStreet(null);
+        cookAt.current = { worldId: targetWorld, stageId };
+        setArrivedFrom(null);
+        if (targetWorld === worldId) refreshWorld(targetWorld); else setWorldId(targetWorld);
+    }, [worldId, refreshWorld]);
 
     function onOpen(station: Station, region: Region, origin: Point) {
         if (station.state === "locked") {
@@ -355,7 +404,7 @@ function ReiseApp() {
     };
     const accent = shownWorld?.accent ?? worlds?.find((item) => item.id === worldId)?.accent ?? "#f0b429";
 
-    return <MotionConfig reducedMotion="user">
+    return <MotionConfig reducedMotion="user"><StreetLink.Provider value={openStreet}>
         <main className="reise flex-1 bg-r-bg text-r-ink" style={cssVars({ "--r-accent": accent })}>
             <header className="sticky top-0 z-30 border-b border-r-line bg-r-bg/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
                 <div className="mx-auto max-w-2xl px-4 py-2.5">
@@ -390,7 +439,8 @@ function ReiseApp() {
                             <span className="mt-1 block text-right text-[10px] leading-none text-r-muted tabular-nums">{(profile?.xp ?? 0).toLocaleString("de-DE")}{progress.next && ` / ${progress.next.xp.toLocaleString("de-DE")}`} XP</span>
                         </div>
                     </button>
-                    {/* Safran neben Rang und XP: ein Antippen öffnet den Laden. */}
+                    {/* Straße und Safran neben Rang und XP: die Münze zeigt volle Kassen, ein Antippen des Safrans öffnet den Laden. */}
+                    {profile && worlds?.length ? <StreetButton rank={progress.index} street={streetInfo} onOpen={(from) => openStreet({}, from)} /> : null}
                     {profile && <SaffronBar onClick={() => { tick(); setSheet("shop"); }} className="shrink-0" />}
                     </div>
                 </div>
@@ -598,13 +648,18 @@ function ReiseApp() {
             </AnimatePresence>
 
             <AnimatePresence>
+                {street && <StreetLayer key="street" origin={street.origin} radius={street.radius} rank={progress.index} target={street.target}
+                    onClose={closeStreet} onCook={cook} onStreet={setStreetInfo} notify={show} />}
+            </AnimatePresence>
+
+            <AnimatePresence>
                 {gift > 0 && <GiftCard key="gift" amount={gift} onCollect={(from) => { saffron.fly(from, gift, (profile?.saffron ?? gift)); setGift(0); }} />}
             </AnimatePresence>
 
-            {/* Über Station und Blättern (z-60/65), damit „Auf der Einkaufsliste“ oder „Gespeichert“ dort auch zu sehen ist. */}
-            <div className="relative z-[70]"><Toast toast={toast} onDismiss={hide} lifted={layer !== null} /></div>
+            {/* Über Station, Blättern und Straße (z-60/65/72), damit „Auf der Einkaufsliste“ oder „Gespeichert“ dort auch zu sehen ist. */}
+            <div className="relative z-[78]"><Toast toast={toast} onDismiss={hide} lifted={layer !== null || street !== null} /></div>
         </main>
-    </MotionConfig>;
+    </StreetLink.Provider></MotionConfig>;
 }
 
 /** Safran für den bisherigen Fortschritt: einmal, beim ersten Öffnen nach Phase 7. Einsammeln lässt die Fäden fliegen. */

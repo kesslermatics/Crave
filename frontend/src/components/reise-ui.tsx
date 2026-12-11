@@ -211,8 +211,8 @@ export function DiveLayer({ origin, radius, background }: { origin: Point; radiu
         transition={{ duration: 0.62, ease }} />;
 }
 
-export function BackButton({ onClose }: { onClose: () => void }) {
-    return <button type="button" onClick={onClose} aria-label="Zurück zur Karte"
+export function BackButton({ onClose, label = "Zurück zur Karte" }: { onClose: () => void; label?: string }) {
+    return <button type="button" onClick={onClose} aria-label={label}
         className="grid h-11 w-11 place-items-center rounded-full border border-r-line bg-r-raised/80 text-r-ink shadow-md backdrop-blur transition active:scale-90">
         <ChevronLeft size={22} aria-hidden="true" />
     </button>;

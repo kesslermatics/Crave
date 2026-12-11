@@ -337,6 +337,9 @@ export type TastingResult = {
     jury_score?: number;
     /** Phase 8: Der Rivale hat dasselbe Gericht gekocht. */
     rival?: RivalDuel | null;
+    /** Phase 9: Das Gericht eines eigenen Restaurants nachgekocht (Probekochen) – oder ein Scout bietet an, damit eins zu eröffnen. */
+    restaurant?: ProbeResult | null;
+    scout?: ScoutOffer | null;
 };
 
 /* ---------------------------------------------------------------- Der Rivale (Phase 8) */
@@ -511,3 +514,72 @@ export const SKINS: { key: SkinKey; name: string; text: string; price: number; r
     { key: "winternacht", name: "Winternacht", text: "Schnee fällt, der Mond scheint, der Weg leuchtet wie Laternen.", price: 300 },
     { key: "sterne", name: "Sterne-Ära", text: "Schwarz und Gold, funkelnde Sterne. Erst mit dem ersten Stern.", price: 600, rank: 10 },
 ];
+
+/* ---------------------------------------------------------------- Deine Straße (Phase 9) */
+
+/** Restaurants aus Drei-Sterne-Gerichten (gleiche Werte wie backend/app/restaurant.py, siehe docs/reise.md → Dein Restaurant).
+ *  Plätze in der Straße pro Rang-Index: der erste ab der Gesellenprüfung (Jungkoch). */
+export const STREET_SLOTS = [0, 0, 0, 0, 1, 1, 2, 2, 3, 4, 5, 5, 5] as const;
+export const STREET_LOTS = 5;
+export const streetSlots = (rank: number) => STREET_SLOTS[Math.min(STREET_SLOTS.length - 1, Math.max(0, rank))];
+/** Der Rang-Index, der den nächsten Platz öffnet. */
+export const nextLotRank = (rank: number) => { const index = STREET_SLOTS.findIndex((slots) => slots > streetSlots(rank)); return index < 0 ? null : index; };
+
+export type StaffRole = "koch" | "service" | "spueler";
+export const STAFF_ROLES: { key: StaffRole; name: string; group: string; what: string }[] = [
+    { key: "koch", name: "Koch", group: "Küche", what: "Teller pro Stunde" },
+    { key: "service", name: "Service", group: "Service", what: "Gäste pro Stunde" },
+    { key: "spueler", name: "Spüler", group: "Spülküche", what: "Teller pro Stunde" },
+];
+/** Die 30 Leute der Straße: feste Porträts, einmal gemalt mit backend/scripts/reise_staff.py (cut: freigestellt). */
+export const staffSrc = (key: string, cut = false) => `/reise/staff/${cut ? "cut/" : ""}${key}.webp`;
+export type StaffMember = {
+    key: string; name: string; role: StaffRole; role_name: string; level: number; trait: string; trait_text: string; bio: string;
+    /** Lohn pro Stunde in Euro, einmalige Gebühr fürs Einstellen. */
+    wage: number; fee: number; hired_at: string | null;
+};
+export type Bottleneck = "nachfrage" | "plaetze" | "kueche" | "service" | "spuelen";
+export const BOTTLENECKS: Record<Bottleneck, string> = { nachfrage: "Gäste", plaetze: "Plätze", kueche: "Küche", service: "Service", spuelen: "Spülen" };
+export const PRICE_TIERS = [
+    { name: "Günstig", text: "Mehr Gäste, ein freundlicherer Ruf – aber weniger pro Teller." },
+    { name: "Fair", text: "Der normale Preis für dein Lokal." },
+    { name: "Gehoben", text: "Mehr pro Teller, weniger Gäste. Unter 85 Punkten Qualität nehmen sie dir das übel." },
+] as const;
+export type Review = { name: string; text: string; stars: number; day: string };
+export type Restaurant = {
+    id: string; slot: number; phase: "pending" | "ready" | "failed"; name: string; style: string; slogan: string; emoji: string; dish: string;
+    stage_id: string; world_id: string; image: string | null; image_pending: boolean;
+    level: number; level_name: string; seats: number; price: 0 | 1 | 2;
+    /** Kasse in Euro; sie füllt sich höchstens bis cap (acht Stunden Gewinn). */
+    cash: number; cap: number; full: boolean; full_in_hours: number;
+    reputation: number; quality: number; best: number;
+    /** Der Standard, den das Team gerade hält, und der beim letzten Probekochen; bis holds_until hält er, dann sinkt er bis floor. */
+    standard: number; standard_full: number; holds_until: string; floor: number;
+    /** „Der Chef ist da“ nach einem Probekochen: mehr Gäste bis dahin. */
+    boost_until: string | null;
+    rates: { guests: number; demand: number; plate: number; revenue: number; ingredients: number; wages: number; profit: number; bottleneck: Bottleneck; limits: Record<Bottleneck, number> };
+    hint: string; staff: StaffMember[]; slots: Record<StaffRole, number>;
+    upgrade: { to: number; ready_at: string; name: string } | null;
+    next_level: { level: number; name: string; seats: number; cost: number; hours: number; slots: Record<StaffRole, number> } | null;
+    earned: number; free_cook: boolean;
+};
+export type RestaurantDetail = Restaurant & {
+    reviews: Review[]; euro: number; candidates: StaffMember[];
+    /** Nur in der Antwort auf das Einsammeln: wie viel, und Safran für einen erreichten Meilenstein. */
+    collected?: number; saffron_reward?: number; saffron?: number;
+    hired?: string; fee?: number;
+};
+export type EligibleDish = { stage_id: string; title: string; emoji: string; image: string | null; score: number; world: string };
+export type Street = {
+    slots: number; next_slot: { rank: number; title: string | null } | null; euro: number; saffron: number; open_price: number;
+    /** Noch nie eröffnet: Das erste Restaurant bringt Startkapital und einen Koch gratis. */
+    first: boolean;
+    restaurants: Restaurant[]; eligible: EligibleDish[];
+    milestones: { euro: number; saffron: number; reached: boolean }[]; total: number;
+    /** Nur nach dem Eröffnen: das neue Restaurant. */
+    opened?: string;
+};
+export type ProbeResult = { id: string; name: string; emoji: string; before: number; standard: number; boost_hours: number };
+export type ScoutOffer = { stage_id: string; price: number; free: number };
+/** Startkapital des ersten Restaurants (START_CAPITAL im Backend). */
+export const START_CAPITAL = 300;

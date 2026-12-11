@@ -117,6 +117,8 @@ async def initialize_database() -> None:
             await connection.execute(text(f"ALTER TABLE learn_stages ADD COLUMN IF NOT EXISTS {column}"))
         for column in ("saffron INTEGER NOT NULL DEFAULT 0", "objection JSONB", "review JSONB"):
             await connection.execute(text(f"ALTER TABLE learn_attempts ADD COLUMN IF NOT EXISTS {column}"))
+        # Reise phase 9: the restaurants (their table comes with create_all).
+        await connection.execute(text("ALTER TABLE learn_profiles ADD COLUMN IF NOT EXISTS restaurant JSONB NOT NULL DEFAULT '{}'::jsonb"))
         # Reise phase 8: the rival.
         await connection.execute(text("ALTER TABLE learn_profiles ADD COLUMN IF NOT EXISTS rival JSONB NOT NULL DEFAULT '{}'::jsonb"))
         await connection.execute(text("ALTER TABLE learn_stages ADD COLUMN IF NOT EXISTS rival JSONB"))

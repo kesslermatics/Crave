@@ -1,0 +1,775 @@
+"""Phase 9, „Deine Straße“: restaurants born from three-star stations (docs/reise.md → Dein Restaurant).
+
+Each restaurant sells only its dish. Its economy runs by the hour – guests are the smallest of demand, seats, kitchen,
+service and washing-up; revenue minus ingredients minus wages goes into its register, which fills for at most eight
+hours – and is settled lazily: every read or change first books the hours since `computed_at`. The quality comes from
+the person's real cooking: their best score, slowly drifting down unless they cook the dish again (Probekochen).
+"""
+
+import logging
+import math
+import random
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import reise
+from app.auth import get_current_user
+from app.config import get_settings
+from app.db import get_session, get_session_factory
+from app.models import LearnAttempt, LearnProfile, LearnRestaurant, LearnStage, LearnWorld, User
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/reise/restaurants", tags=["reise"])
+BERLIN = ZoneInfo("Europe/Berlin")
+
+OPEN_PRICE = 300            # Safran to open a restaurant
+START_CAPITAL = 300         # euro with the first restaurant
+THREE_STARS = reise.STAR_THRESHOLDS[-1]
+CAP_HOURS = 8               # the register fills for at most this long
+TURNOVER = 1.5              # guests per seat and hour
+INGREDIENTS = 0.3           # share of the plate price
+TIPS = 0.05
+REPUTATION_HOURS = 72       # how slowly the reputation follows what it deserves
+GRACE_DAYS = 21             # the team holds the standard this long after opening or a Probekochen
+DECAY_DAYS = 3              # then one point every three days …
+FLOOR = 0.85                # … never below 85 % of the best score
+BOOST_HOURS = 24            # "Der Chef ist da" after a Probekochen
+BOOST = 1.2
+STEP_LIMIT = 48             # at most this many hourly steps per settlement (the register is full long before)
+STOREFRONT_SIDE = 640
+STOREFRONT_THUMBNAIL = 256
+REVIEWS_PER_DAY = 3
+REVIEWS_KEEP = 30
+# Street slots by rank index: one from the Gesellenprüfung (Jungkoch), then Chef de Partie, Küchenchef, Meister, stars.
+SLOTS_BY_RANK = [0, 0, 0, 0, 1, 1, 2, 2, 3, 4, 5, 5, 5]
+# Euro ever collected → Safran, once each.
+MILESTONES = [(1_000, 30), (10_000, 60), (100_000, 100)]
+
+LEVELS: list[dict[str, Any]] = [
+    {"name": "Imbiss", "seats": 4, "base": 6, "price": 8, "cost": 0, "hours": 0, "slots": {"koch": 1, "service": 1, "spueler": 1},
+     "look": "a tiny street food stand with a small counter, a little awning and two stools"},
+    {"name": "Bistro", "seats": 12, "base": 16, "price": 12, "cost": 800, "hours": 2, "slots": {"koch": 2, "service": 2, "spueler": 1},
+     "look": "a cosy little bistro with a striped awning, warm windows and a few tables outside"},
+    {"name": "Restaurant", "seats": 24, "base": 32, "price": 18, "cost": 3_000, "hours": 6, "slots": {"koch": 3, "service": 3, "spueler": 2},
+     "look": "a proper restaurant on a street corner with big glowing windows, a terrace and potted plants"},
+    {"name": "Gourmet", "seats": 40, "base": 55, "price": 30, "cost": 10_000, "hours": 12, "slots": {"koch": 4, "service": 4, "spueler": 2},
+     "look": "an elegant fine-dining restaurant with tall arched windows, warm golden light, a canopy over the entrance and a lantern by the door"},
+]
+PRICE_TIERS = [
+    {"name": "günstig", "factor": 0.75, "demand": 1.25},
+    {"name": "fair", "factor": 1.0, "demand": 1.0},
+    {"name": "gehoben", "factor": 1.4, "demand": 0.7},
+]
+ROLES: dict[str, dict[str, Any]] = {
+    "koch": {"name": "Koch", "plural": "Köche", "wage": 6, "base": 5, "per_level": 2, "what": "Teller pro Stunde"},
+    "service": {"name": "Service", "plural": "Service", "wage": 4, "base": 8, "per_level": 3, "what": "Gäste pro Stunde"},
+    "spueler": {"name": "Spüler", "plural": "Spülküche", "wage": 3, "base": 10, "per_level": 5, "what": "Teller pro Stunde in der Spülküche"},
+}
+# Without a dishwasher the team washes up on the side, and without service the kitchen carries the plates out itself:
+# that much per hour, so a fresh Imbiss with its free cook already earns a little.
+WASH_ON_THE_SIDE = 6
+SERVE_ON_THE_SIDE = 4
+# Experience: a level more after this many hours on the team (an Naturtalent learns twice as fast).
+LEVEL_HOURS = [48, 168, 504, 1_080]
+
+TRAITS: dict[str, dict[str, Any]] = {
+    "flink": {"label": "Flink", "text": "20 % schneller", "speed": 1.2},
+    "sorgfaeltig": {"label": "Sorgfältig", "text": "+3 Punkte Qualität", "quality": 3},
+    "charmant": {"label": "Charmant", "text": "+10 % Trinkgeld", "tips": 0.1},
+    "sparsam": {"label": "Sparsam", "text": "15 % weniger Wareneinsatz", "ingredients": 0.85},
+    "schludrig": {"label": "Schnell, aber schludrig", "text": "30 % schneller, −3 Punkte Qualität", "speed": 1.3, "quality": -3},
+    "ruhig": {"label": "Die Ruhe selbst", "text": "10 % schneller, auch im Trubel", "speed": 1.1},
+    "bescheiden": {"label": "Bescheiden", "text": "25 % weniger Lohn", "wage": 0.75},
+    "talent": {"label": "Naturtalent", "text": "lernt doppelt so schnell", "learn": 2},
+}
+
+# The 30 people of the street, ten per role, each once. Their portraits are static clay figures
+# (frontend/public/reise/staff/<key>.webp, backend/scripts/reise_staff.py); `look` is the picture's description.
+STAFF: list[dict[str, Any]] = [
+    # Köche
+    {"key": "luca", "name": "Luca Ferri", "role": "koch", "trait": "flink", "level": 2, "bio": "Kommt aus einer Pizzeria in Neapel und kocht, als wäre jeden Abend Samstag.", "look": "a young Italian cook with curly black hair, a white chef jacket and a red neckerchief, cheerful grin"},
+    {"key": "hanna", "name": "Hanna Brückner", "role": "koch", "trait": "sorgfaeltig", "level": 2, "bio": "Wiegt jedes Gramm ab und probiert jede Sauce zweimal.", "look": "a focused woman in her thirties with a blonde braid, round glasses and a white chef jacket, holding a tasting spoon"},
+    {"key": "kenji", "name": "Kenji Mori", "role": "koch", "trait": "ruhig", "level": 3, "bio": "Hat zehn Jahre in Osaka gearbeitet. Nichts bringt ihn aus der Ruhe.", "look": "a calm Japanese cook in his forties with short grey-black hair, a dark headband and a dark blue chef jacket"},
+    {"key": "fatma", "name": "Fatma Aydın", "role": "koch", "trait": "sparsam", "level": 2, "bio": "Verwertet alles – aus Resten macht sie das beste Tagesgericht.", "look": "a warm Turkish woman in her fifties with a patterned headscarf and a white apron, rolling up her sleeves"},
+    {"key": "jonas", "name": "Jonas Albrecht", "role": "koch", "trait": "schludrig", "level": 1, "bio": "Der Schnellste am Herd. Und manchmal auch der mit dem meisten Chaos.", "look": "a lanky young cook with a messy brown mop of hair, a stained white jacket and a confident grin"},
+    {"key": "amara", "name": "Amara Diallo", "role": "koch", "trait": "talent", "level": 1, "bio": "Gerade fertig mit der Ausbildung – und lernt schneller als alle anderen.", "look": "a young Senegalese woman with deep dark-brown skin, short black natural hair, small gold hoop earrings and a crisp white chef jacket, eager smile"},
+    {"key": "piet", "name": "Piet van Dijk", "role": "koch", "trait": "bescheiden", "level": 1, "bio": "Will einfach kochen. Über Geld redet er nicht gern.", "look": "a shy tall Dutch man with a red beard, a beanie and a plain grey apron"},
+    {"key": "sofia", "name": "Sofia Marín", "role": "koch", "trait": "flink", "level": 3, "bio": "Hat in Barcelona Tapas für hundert Gäste am Abend gemacht.", "look": "a Spanish woman in her thirties with a high dark ponytail, a black chef jacket and hoop earrings, energetic pose"},
+    {"key": "theo", "name": "Theo Brandt", "role": "koch", "trait": "sorgfaeltig", "level": 3, "bio": "Alter Hase aus der Hotelküche. Sein Fond ist legendär.", "look": "an older German chef in his sixties with a white moustache, a tall toque and a spotless white jacket"},
+    {"key": "mira", "name": "Mira Novak", "role": "koch", "trait": "sparsam", "level": 1, "bio": "Plant den Einkauf auf den Cent genau.", "look": "a young Croatian woman with a pixie cut, freckles and a green apron, holding a notepad"},
+    # Service
+    {"key": "lotte", "name": "Lotte Sommer", "role": "service", "trait": "charmant", "level": 2, "bio": "Merkt sich jeden Stammgast – und dessen Lieblingswein.", "look": "a friendly young woman with a strawberry-blonde bob, a black waistcoat and a notepad, bright smile"},
+    {"key": "emil", "name": "Emil Haas", "role": "service", "trait": "flink", "level": 2, "bio": "Trägt fünf Teller auf einmal und verliert nie einen.", "look": "a slim young man with slicked-back hair, a white shirt and a black apron, balancing three plates"},
+    {"key": "yara", "name": "Yara Haddad", "role": "service", "trait": "ruhig", "level": 3, "bio": "Bleibt freundlich, auch wenn der halbe Laden gleichzeitig bestellt.", "look": "a poised Lebanese woman in her thirties with long dark wavy hair, a burgundy waistcoat and a calm smile"},
+    {"key": "ben", "name": "Ben Okafor", "role": "service", "trait": "charmant", "level": 1, "bio": "Bringt jeden Tisch zum Lachen. Das Trinkgeld folgt.", "look": "a tall Nigerian-German man in his twenties with a short fade, a denim shirt and a brown leather apron, big laugh"},
+    {"key": "greta", "name": "Greta Lind", "role": "service", "trait": "bescheiden", "level": 1, "bio": "Studiert nebenbei und ist froh über jede Schicht.", "look": "a young Swedish student with a long blonde braid, a striped shirt and a small black apron"},
+    {"key": "malik", "name": "Malik Rahimi", "role": "service", "trait": "flink", "level": 1, "bio": "Kennt die kürzesten Wege zwischen allen Tischen.", "look": "a young Afghan-German man with a neat beard, a white shirt and a black bow tie, quick on his feet"},
+    {"key": "carla", "name": "Carla Rossi", "role": "service", "trait": "talent", "level": 1, "bio": "Neu im Service, aber nach einer Woche schon unersetzlich.", "look": "a young Italian woman with a dark bob and red lipstick, a black waistcoat, confident stance"},
+    {"key": "finn", "name": "Finn Petersen", "role": "service", "trait": "ruhig", "level": 2, "bio": "Norddeutsch gelassen. Ein Lächeln, ein Nicken, alles erledigt.", "look": "a laid-back North German man with sandy hair, a navy knit sweater and a long white apron"},
+    {"key": "ines", "name": "Ines Duarte", "role": "service", "trait": "charmant", "level": 3, "bio": "War Sommelière in Lissabon und empfiehlt immer genau das Richtige.", "look": "an elegant Portuguese woman in her forties with grey-streaked dark hair in a bun, a black dress and a small silver tasting cup"},
+    {"key": "oskar", "name": "Oskar Wendt", "role": "service", "trait": "sparsam", "level": 2, "bio": "Achtet darauf, dass nichts zurückgeht und nichts verschwendet wird.", "look": "a precise middle-aged man with a grey side parting, rimless glasses and a burgundy waistcoat"},
+    # Spüler
+    {"key": "rudi", "name": "Rudi Kowalski", "role": "spueler", "trait": "flink", "level": 2, "bio": "Die Spülmaschine und er sind seit Jahren ein eingespieltes Team.", "look": "a stocky friendly man in his fifties with a bald head, rolled-up sleeves and yellow rubber gloves"},
+    {"key": "anni", "name": "Anni Schulz", "role": "spueler", "trait": "ruhig", "level": 2, "bio": "Singt beim Abwasch. Der Stapel wird trotzdem nie zu hoch.", "look": "a cheerful older woman with grey curls, a headscarf and a blue apron, humming"},
+    {"key": "tarek", "name": "Tarek Nasser", "role": "spueler", "trait": "talent", "level": 1, "bio": "Spült, um in die Küche zu kommen – und schaut den Köchen genau zu.", "look": "a young Syrian man with curly dark hair, a grey t-shirt and a wet apron, curious eyes"},
+    {"key": "paula", "name": "Paula Jung", "role": "spueler", "trait": "bescheiden", "level": 1, "bio": "Schülerin mit Ferienjob. Pünktlich, fleißig, günstig.", "look": "a teenage girl with a high ponytail, a hoodie under a big white apron and yellow gloves"},
+    {"key": "dragan", "name": "Dragan Petrović", "role": "spueler", "trait": "flink", "level": 3, "bio": "Hat in einer Kantine für tausend Leute gespült. Hier ist Urlaub.", "look": "a big strong Serbian man in his forties with a black moustache, forearm tattoos and a rubber apron"},
+    {"key": "lena", "name": "Lena Vogt", "role": "spueler", "trait": "sparsam", "level": 2, "bio": "Spart Wasser, Strom und Spülmittel – und erzählt gern davon.", "look": "a young woman with short dyed teal hair, a nose ring and a green apron, holding a scrub brush"},
+    {"key": "kwame", "name": "Kwame Mensah", "role": "spueler", "trait": "charmant", "level": 1, "bio": "Bringt die schmutzigen Teller vom Tisch und dabei alle zum Lachen.", "look": "a young Ghanaian man with short dreadlocks, a bright yellow t-shirt and a white apron, big smile"},
+    {"key": "rosi", "name": "Rosi Huber", "role": "spueler", "trait": "ruhig", "level": 3, "bio": "Seit vierzig Jahren in Großküchen. Hat schon alles gesehen.", "look": "a tough little old Bavarian woman with white hair in a bun, a dirndl blouse and long rubber gloves"},
+    {"key": "viktor", "name": "Viktor Lehmann", "role": "spueler", "trait": "schludrig", "level": 1, "bio": "Schnell wie der Blitz. Glänzen tut nicht alles.", "look": "a wiry young man with a buzz cut, a black t-shirt and an apron splashed with foam, rushing"},
+    {"key": "nina", "name": "Nina Sato", "role": "spueler", "trait": "sorgfaeltig", "level": 2, "bio": "Bei ihr glänzt jedes Glas. Das merken auch die Gäste.", "look": "a neat young Japanese-German woman with a short black bob, a white headscarf and a light blue apron, polishing a glass"},
+]
+STAFF_BY_KEY = {person["key"]: person for person in STAFF}
+
+
+# ---------------------------------------------------------------- the economy
+
+
+def now_utc() -> datetime:
+    return datetime.now(UTC)
+
+
+def today_key(moment: datetime | None = None) -> str:
+    return (moment or now_utc()).astimezone(BERLIN).date().isoformat()
+
+
+def slots_for(profile: LearnProfile) -> int:
+    rank = reise.rank_index(profile.xp, profile.cleared_ranks)
+    return SLOTS_BY_RANK[min(rank, len(SLOTS_BY_RANK) - 1)]
+
+
+def next_slot_rank(profile: LearnProfile) -> int | None:
+    """The rank index that opens the next street slot (None when all are open)."""
+    current = slots_for(profile)
+    return next((rank for rank, slots in enumerate(SLOTS_BY_RANK) if slots > current), None)
+
+
+def staff_level(entry: dict[str, Any], moment: datetime) -> int:
+    person = STAFF_BY_KEY[entry["key"]]
+    hours = max(0.0, (moment - datetime.fromisoformat(entry["hired_at"])).total_seconds() / 3600)
+    hours *= TRAITS[person["trait"]].get("learn", 1)
+    return min(5, person["level"] + sum(1 for threshold in LEVEL_HOURS if hours >= threshold))
+
+
+def wage(person: dict[str, Any], level: int) -> float:
+    return ROLES[person["role"]]["wage"] * (1 + 0.25 * (level - 1)) * TRAITS[person["trait"]].get("wage", 1)
+
+
+def hire_fee(person: dict[str, Any]) -> int:
+    return round(wage(person, person["level"]) * 10)
+
+
+def team(restaurant: LearnRestaurant, moment: datetime) -> list[tuple[dict[str, Any], int]]:
+    return [(STAFF_BY_KEY[entry["key"]], staff_level(entry, moment)) for entry in restaurant.staff or [] if entry.get("key") in STAFF_BY_KEY]
+
+
+def standard_at(restaurant: LearnRestaurant, moment: datetime) -> float:
+    """The standard the team keeps: the score of the last Probekochen, after the grace period one point less every
+    three days, never below 85 % of the best score."""
+    days = max(0.0, (moment - restaurant.standard_at).total_seconds() / 86_400)
+    drift = math.floor(max(0.0, days - GRACE_DAYS) / DECAY_DAYS)
+    return max(restaurant.standard - drift, restaurant.best * FLOOR)
+
+
+def quality_at(restaurant: LearnRestaurant, members: list[tuple[dict[str, Any], int]], moment: datetime) -> float:
+    """What lands on the plate: the standard times the kitchen's skill (a level-1 kitchen cooks at 86 %)."""
+    cooks = [(person, level) for person, level in members if person["role"] == "koch"]
+    if not cooks:
+        return 0.0
+    skill = 0.86 + 0.035 * (sum(level for _, level in cooks) / len(cooks) - 1)
+    traits = sum(TRAITS[person["trait"]].get("quality", 0) for person, _ in members)
+    return max(0.0, min(100.0, standard_at(restaurant, moment) * min(1.0, skill) + traits))
+
+
+def rates(restaurant: LearnRestaurant, moment: datetime, reputation: float | None = None) -> dict[str, Any]:
+    """One hour of the restaurant at this moment: guests, what limits them, money in and out, what it deserves."""
+    level = LEVELS[restaurant.level - 1]
+    tier = PRICE_TIERS[restaurant.price]
+    members = team(restaurant, moment)
+    reputation = restaurant.reputation if reputation is None else reputation
+    quality = quality_at(restaurant, members, moment)
+
+    def capacity(role: str) -> float:
+        info = ROLES[role]
+        return sum((info["base"] + info["per_level"] * (level_ - 1)) * TRAITS[person["trait"]].get("speed", 1)
+                   for person, level_ in members if person["role"] == role)
+
+    boosted = restaurant.boost_until is not None and moment < restaurant.boost_until
+    demand = level["base"] * (0.4 + 0.15 * reputation) * min(1.6, max(0.3, (quality / 80) ** 2)) * tier["demand"] * (BOOST if boosted else 1)
+    if restaurant.price == 2 and quality < 85:
+        demand *= 0.8
+    limits = {
+        "nachfrage": demand, "plaetze": level["seats"] * TURNOVER, "kueche": capacity("koch"),
+        "service": SERVE_ON_THE_SIDE + capacity("service"), "spuelen": WASH_ON_THE_SIDE + capacity("spueler"),
+    }
+    bottleneck = min(limits, key=lambda key: limits[key])
+    guests = max(0.0, limits[bottleneck]) if quality > 0 else 0.0
+    plate = level["price"] * tier["factor"]
+    tips = TIPS + sum(TRAITS[person["trait"]].get("tips", 0) for person, _ in members if person["role"] == "service")
+    savings = math.prod(TRAITS[person["trait"]].get("ingredients", 1) for person, _ in members)
+    revenue = guests * plate * (1 + tips)
+    ingredients = guests * plate * INGREDIENTS * savings
+    wages = sum(wage(person, level_) for person, level_ in members)
+    served = guests / demand if demand > 0 else 1
+    target = 1 + 4 * (quality - 55) / 40 - 0.8 * (1 - min(1, served)) + (0.2 if restaurant.price == 0 else -0.5 if restaurant.price == 2 and quality < 85 else 0)
+    return {
+        "guests": guests, "demand": demand, "limits": limits, "bottleneck": bottleneck, "plate": plate, "quality": quality,
+        "revenue": revenue, "ingredients": ingredients, "wages": wages, "profit": revenue - ingredients - wages,
+        "target": max(1.0, min(5.0, target)), "boosted": boosted,
+    }
+
+
+def settle(restaurant: LearnRestaurant, moment: datetime) -> list[str]:
+    """Books the hours since computed_at: the register fills (for at most CAP_HOURS of profit, never below zero), the
+    reputation moves towards what the restaurant deserves, a finished rebuild raises the level. Returns what happened."""
+    events: list[str] = []
+    if restaurant.phase != "ready":
+        restaurant.computed_at = moment
+        return events
+    start = restaurant.computed_at
+    segments = [(start, moment)]
+    upgrade = restaurant.upgrade or {}
+    ready_at = datetime.fromisoformat(upgrade["ready_at"]) if upgrade.get("ready_at") else None
+    if ready_at and ready_at <= moment:
+        segments = [(start, max(start, ready_at)), (max(start, ready_at), moment)]
+    for index, (begin, end) in enumerate(segments):
+        if index == 1:
+            restaurant.level, restaurant.upgrade = int(upgrade["to"]), None
+            events.append("upgraded")
+        hours = max(0.0, (end - begin).total_seconds() / 3600)
+        if hours <= 0:
+            continue
+        steps = max(1, min(STEP_LIMIT, math.ceil(hours)))
+        span = min(hours, STEP_LIMIT) / steps
+        cash, reputation, earned = restaurant.cash, restaurant.reputation, 0.0
+        for step in range(steps):
+            moment_ = begin + timedelta(hours=span * (step + 0.5))
+            hour = rates(restaurant, moment_, reputation)
+            if hour["profit"] > 0:
+                cap = CAP_HOURS * hour["profit"]
+                added = max(0.0, min(hour["profit"] * span, cap - cash))
+                cash += added
+                earned += added
+            else:
+                cash = max(0.0, cash + hour["profit"] * span)
+            reputation += (hour["target"] - reputation) * (1 - math.exp(-span / REPUTATION_HOURS))
+        # Beyond STEP_LIMIT hours the register is full anyway; only the reputation keeps moving.
+        if hours > STEP_LIMIT:
+            hour = rates(restaurant, end, reputation)
+            reputation += (hour["target"] - reputation) * (1 - math.exp(-(hours - STEP_LIMIT) / REPUTATION_HOURS))
+        restaurant.cash, restaurant.reputation, restaurant.earned = cash, reputation, restaurant.earned + earned
+    restaurant.computed_at = moment
+    return events
+
+
+def cap_of(restaurant: LearnRestaurant, hour: dict[str, Any]) -> float:
+    return CAP_HOURS * max(0.0, hour["profit"])
+
+
+def bottleneck_text(hour: dict[str, Any], restaurant: LearnRestaurant) -> str:
+    """What limits the restaurant right now, as a hint the app can show."""
+    limits = hour["limits"]
+    if hour["quality"] <= 0:
+        return "Ohne Koch bleibt die Küche kalt – stell jemanden ein."
+    roles = {STAFF_BY_KEY[entry["key"]]["role"] for entry in restaurant.staff or [] if entry.get("key") in STAFF_BY_KEY}
+    if hour["bottleneck"] == "service" and "service" not in roles:
+        return f"Ohne Service bringt die Küche die Teller selbst raus – höchstens {SERVE_ON_THE_SIDE} pro Stunde. Eine Servicekraft bringt mehr."
+    if hour["bottleneck"] == "spuelen" and "spueler" not in roles:
+        return f"Ohne Spüler wird nebenbei gespült – höchstens {WASH_ON_THE_SIDE} Teller pro Stunde. Ein Spüler bringt mehr."
+    texts = {
+        "nachfrage": "Mehr Gäste wollen gerade nicht – ein besserer Ruf, ein Probekochen oder ein anderer Preis bringen mehr.",
+        "plaetze": f"Alle {LEVELS[restaurant.level - 1]['seats']} Plätze sind voll – ein Ausbau bringt mehr.",
+        "kueche": f"Die Küche schafft nur {limits['kueche']:.0f} Teller pro Stunde – ein weiterer Koch bringt mehr.",
+        "service": f"Der Service schafft nur {limits['service']:.0f} Gäste pro Stunde – eine weitere Servicekraft bringt mehr.",
+        "spuelen": f"Die Spülküche schafft nur {limits['spuelen']:.0f} Teller pro Stunde – ein Spüler bringt mehr.",
+    }
+    return texts[hour["bottleneck"]]
+
+
+# ---------------------------------------------------------------- AI: concept, storefront, reviews
+
+
+class ConceptOut(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    style: str = Field(min_length=1, max_length=60)
+    slogan: str = Field(min_length=1, max_length=120)
+    emoji: str = Field(default="🍽️", max_length=16)
+    motif: str = Field(min_length=1, max_length=600)
+
+
+class ReviewOut(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    text: str = Field(min_length=1, max_length=280)
+
+
+class ReviewsOut(BaseModel):
+    reviews: list[ReviewOut] = Field(min_length=1, max_length=5)
+
+
+def concept_prompt(dish: dict[str, Any], world: LearnWorld) -> str:
+    return f"""Du bist Gastro-Gründer in der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave. Die Person hat ein Gericht so gut gekocht, dass sie damit ein eigenes kleines Restaurant eröffnet. Das Restaurant verkauft NUR dieses eine Gericht – wie ein Laden, der für genau eine Sache bekannt ist.
+
+Das Gericht (Daten): {reise.data(dish)}
+Aus der Welt „{world.name}“ (Format: {world.meal}).
+
+Antworte mit:
+- name: der Name des Restaurants mit Artikel, höchstens 3 Wörter, eingängig und mit Bezug zum Gericht (z. B. „Die Bolognese-Bar“, „Das Curry-Eck“, „Zur goldenen Kruste“).
+- style: die Art des Lokals in 1–3 Wörtern, passend zum Gericht und seiner Küche (z. B. „Trattoria“, „Streetfood-Stand“, „Ramen-Bar“, „Diner“).
+- slogan: ein kurzer Werbespruch, höchstens 70 Zeichen, mit einem Augenzwinkern.
+- emoji: ein Emoji für das Restaurant.
+- motif: auf Englisch, wie die Ladenfront aussieht: Farben, Markise, Schild (ohne lesbare Schrift), Deko und ein typisches Detail, das zum Gericht passt (z. B. "terracotta walls, a green-white striped awning, a basil pot and a small pasta drying rack in the window").
+Alles außer motif auf Deutsch, keine Markdown-Formatierung.
+{reise.json_format_instruction(ConceptOut)}"""
+
+
+def storefront_prompt(restaurant: LearnRestaurant) -> str:
+    look = LEVELS[restaurant.level - 1]["look"]
+    return (
+        f"An isometric clay diorama of {look}, a place that serves only {restaurant.dish}. {restaurant.motif} "
+        f"Evening mood: warm glowing windows, a soft street lamp, two or three tiny clay guests. Style: {reise.REISE_STYLE}. "
+        "Square 1:1, the building standing alone on a small piece of pavement, plain dark espresso-brown background. "
+        "Absolutely no readable text, letters, numbers or logos on signs."
+    )
+
+
+def review_prompt(restaurant: LearnRestaurant, hour: dict[str, Any], stars: list[int]) -> str:
+    team_lines = [f"{person['name']} ({ROLES[person['role']]['name']}, {TRAITS[person['trait']]['label']})" for person, _ in team(restaurant, now_utc())]
+    situation = {
+        "nachfrage": "Es ist eher ruhig.", "plaetze": "Es ist rappelvoll, man wartet auf einen Platz.", "kueche": "Die Küche kommt kaum hinterher, das Essen dauert.",
+        "service": "Der Service ist überlastet, man wartet auf die Bestellung.", "spuelen": "Es fehlt sauberes Geschirr, manches dauert.",
+    }[hour["bottleneck"]]
+    return f"""Du schreibst Gästebewertungen für ein kleines Restaurant in der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave. Kurz, lebendig und glaubwürdig, wie echte Bewertungen im Netz – mal begeistert, mal meckernd, mal lustig. Nie beleidigend.
+
+Das Restaurant: {reise.data({"name": restaurant.name, "art": restaurant.style, "gericht": restaurant.dish, "preis": PRICE_TIERS[restaurant.price]["name"], "ausbau": LEVELS[restaurant.level - 1]["name"]})}
+Qualität des Gerichts gerade: {round(hour["quality"])} von 100. {situation}
+Das Team: {reise.data(team_lines)}
+
+Schreib genau {len(stars)} Bewertungen mit diesen Sternen (in dieser Reihenfolge): {stars}. Jede hat name (ein Vorname oder Spitzname, gern mit Initiale, z. B. „Jana K.“) und text (1–2 Sätze, höchstens 200 Zeichen, passend zu den Sternen; gern ein konkretes Detail zum Gericht, zum Warten oder zu jemandem aus dem Team).
+Alles auf Deutsch, keine Markdown-Formatierung.
+{reise.json_format_instruction(ReviewsOut)}"""
+
+
+async def write_concept(restaurant_id: UUID) -> None:
+    """The concept (name, style, slogan, motif), then the storefront. Without an AI the restaurant opens with a plain name."""
+    factory = get_session_factory()
+    async with factory() as session:
+        restaurant = await session.get(LearnRestaurant, restaurant_id)
+        if restaurant is None:
+            return
+        stage = await session.get(LearnStage, restaurant.stage_id)
+        world = await session.get(LearnWorld, restaurant.world_id)
+        recipe = (stage.recipe if stage else None) or {}
+        dish = {"title": restaurant.dish, "description": recipe.get("description", ""), "zutaten": [item.get("name") for item in recipe.get("ingredients", [])][:12]}
+        prompt = concept_prompt(dish, world) if world else None
+    try:
+        if prompt is None:
+            raise RuntimeError("world gone")
+        out: ConceptOut = await reise.ask_json(prompt, ConceptOut, max_tokens=2_000)
+        values = {"name": " ".join(out.name.split())[:80], "style": out.style.strip()[:80], "slogan": out.slogan.strip(),
+                  "emoji": reise.clean_emoji(out.emoji, "🍽️"), "motif": out.motif.strip()}
+    except Exception:
+        logger.exception("Restaurant concept failed, it opens with a plain name")
+        values = {"name": f"Zum {restaurant.dish[:60]}", "style": "Restaurant", "slogan": "Hier gibt es nur eins – und das richtig.", "emoji": "🍽️", "motif": ""}
+    async with factory() as session:
+        restaurant = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.id == restaurant_id).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+        if restaurant is None:
+            return
+        for key, value in values.items():
+            setattr(restaurant, key, value)
+        restaurant.phase, restaurant.computed_at, restaurant.image_phase = "ready", now_utc(), "pending"
+        await session.commit()
+    await paint_storefront(restaurant_id)
+
+
+async def paint_storefront(restaurant_id: UUID) -> None:
+    factory = get_session_factory()
+    async with factory() as session:
+        restaurant = await session.get(LearnRestaurant, restaurant_id)
+        if restaurant is None:
+            return
+        prompt = storefront_prompt(restaurant)
+    try:
+        image = await reise.generate_image_data(prompt, STOREFRONT_SIDE)
+    except Exception:
+        logger.exception("Storefront failed")
+        image = None
+    async with factory() as session:
+        restaurant = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.id == restaurant_id).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+        if restaurant is None:
+            return
+        if image:
+            restaurant.image_data, restaurant.image_phase = image, "ready"
+        else:
+            restaurant.image_phase = "failed" if not restaurant.image_data else "ready"
+        await session.commit()
+
+
+def review_stars(reputation: float, count: int) -> list[int]:
+    return [max(1, min(5, round(random.gauss(reputation, 0.8)))) for _ in range(count)]
+
+
+async def write_reviews(restaurant_id: UUID) -> None:
+    """Today's reviews, written in one go by the fast model; the stars come from the reputation."""
+    factory = get_session_factory()
+    async with factory() as session:
+        restaurant = await session.get(LearnRestaurant, restaurant_id)
+        if restaurant is None or restaurant.phase != "ready":
+            return
+        hour = rates(restaurant, now_utc())
+        stars = review_stars(restaurant.reputation, REVIEWS_PER_DAY)
+        prompt = review_prompt(restaurant, hour, stars)
+    try:
+        payload = await reise.complete_json(prompt, model=get_settings().fast_model, max_tokens=1_500)
+        out = ReviewsOut.model_validate(payload)
+        day = today_key()
+        fresh = [{"name": review.name.strip(), "text": review.text.strip(), "stars": stars[index] if index < len(stars) else 3, "day": day}
+                 for index, review in enumerate(out.reviews[:len(stars)])]
+    except Exception:
+        logger.exception("Restaurant reviews failed")
+        return
+    async with factory() as session:
+        restaurant = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.id == restaurant_id).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+        if restaurant is None:
+            return
+        restaurant.reviews = [*fresh, *(restaurant.reviews or [])][:REVIEWS_KEEP]
+        restaurant.reviews_day = today_key()
+        await session.commit()
+
+
+# ---------------------------------------------------------------- Probekochen and the scout (called from the jury)
+
+
+def probekochen(restaurant: LearnRestaurant, score: int, moment: datetime) -> dict[str, Any]:
+    """The person cooked the restaurant's dish again: a better score becomes the standard (a worse one never lowers it),
+    the three weeks start over, and the chef is there."""
+    settle(restaurant, moment)
+    before = round(standard_at(restaurant, moment))
+    restaurant.standard, restaurant.standard_at = max(score, before), moment
+    restaurant.best = max(restaurant.best, score)
+    restaurant.boost_until = moment + timedelta(hours=BOOST_HOURS)
+    return {"id": str(restaurant.id), "name": restaurant.name, "emoji": restaurant.emoji, "before": before, "standard": restaurant.standard, "boost_hours": BOOST_HOURS}
+
+
+async def scout_offer(session: AsyncSession, profile: LearnProfile, stage: LearnStage, score: int) -> dict[str, Any] | None:
+    """After a three-star result: may this dish become a restaurant (a free slot, not one already)?"""
+    if score < THREE_STARS or stage.kind != "station":
+        return None
+    slots = slots_for(profile)
+    if not slots:
+        return None
+    taken = await session.scalar(select(func.count()).select_from(LearnRestaurant).where(LearnRestaurant.user_id == profile.user_id)) or 0
+    exists = await session.scalar(select(LearnRestaurant.id).where(LearnRestaurant.user_id == profile.user_id, LearnRestaurant.stage_id == stage.id))
+    if exists or taken >= slots:
+        return None
+    return {"stage_id": str(stage.id), "price": OPEN_PRICE, "free": slots - taken}
+
+
+# ---------------------------------------------------------------- views
+
+
+def staff_view(person: dict[str, Any], level: int | None = None, hired_at: str | None = None) -> dict[str, Any]:
+    level = level or person["level"]
+    trait = TRAITS[person["trait"]]
+    return {"key": person["key"], "name": person["name"], "role": person["role"], "role_name": ROLES[person["role"]]["name"], "level": level,
+            "trait": trait["label"], "trait_text": trait["text"], "bio": person["bio"], "wage": round(wage(person, level), 1),
+            "fee": hire_fee(person), "hired_at": hired_at}
+
+
+def restaurant_view(restaurant: LearnRestaurant, moment: datetime, detail: bool = False) -> dict[str, Any]:
+    hour = rates(restaurant, moment)
+    level = LEVELS[restaurant.level - 1]
+    cap = cap_of(restaurant, hour)
+    upgrade = restaurant.upgrade or None
+    following = LEVELS[restaurant.level] if restaurant.level < len(LEVELS) else None
+    grace_end = restaurant.standard_at + timedelta(days=GRACE_DAYS)
+    view = {
+        "id": str(restaurant.id), "slot": restaurant.slot, "phase": restaurant.phase, "name": restaurant.name, "style": restaurant.style,
+        "slogan": restaurant.slogan, "emoji": restaurant.emoji, "dish": restaurant.dish, "stage_id": str(restaurant.stage_id), "world_id": str(restaurant.world_id),
+        "image": restaurant.image_data, "image_pending": restaurant.image_phase == "pending",
+        "level": restaurant.level, "level_name": level["name"], "seats": level["seats"], "price": restaurant.price,
+        "cash": math.floor(restaurant.cash), "cap": math.floor(cap), "full": cap > 0 and restaurant.cash >= cap * 0.98 - 0.5,
+        "full_in_hours": round((cap - restaurant.cash) / hour["profit"], 1) if hour["profit"] > 0 and restaurant.cash < cap else 0,
+        "reputation": round(restaurant.reputation, 1), "quality": round(hour["quality"]), "best": restaurant.best,
+        "standard": round(standard_at(restaurant, moment)), "standard_full": restaurant.standard, "holds_until": grace_end.isoformat(),
+        "floor": round(restaurant.best * FLOOR), "boost_until": restaurant.boost_until.isoformat() if hour["boosted"] and restaurant.boost_until else None,
+        "rates": {"guests": round(hour["guests"], 1), "demand": round(hour["demand"], 1), "plate": round(hour["plate"], 2), "revenue": round(hour["revenue"]),
+                  "ingredients": round(hour["ingredients"]), "wages": round(hour["wages"]), "profit": round(hour["profit"]), "bottleneck": hour["bottleneck"],
+                  "limits": {key: round(value, 1) for key, value in hour["limits"].items()}},
+        "hint": bottleneck_text(hour, restaurant),
+        "staff": [staff_view(person, level_, entry.get("hired_at")) for entry, (person, level_) in zip(restaurant.staff or [], team(restaurant, moment))],
+        "slots": level["slots"],
+        "upgrade": {"to": upgrade["to"], "ready_at": upgrade["ready_at"], "name": LEVELS[int(upgrade["to"]) - 1]["name"]} if upgrade else None,
+        "next_level": {"level": restaurant.level + 1, "name": following["name"], "seats": following["seats"], "cost": following["cost"], "hours": following["hours"],
+                       "slots": following["slots"]} if following and not upgrade else None,
+        "earned": math.floor(restaurant.earned), "free_cook": restaurant.hires == 0,
+    }
+    if detail:
+        view["reviews"] = restaurant.reviews or []
+    return view
+
+
+async def user_restaurants(session: AsyncSession, user_id: str, lock: bool = False) -> list[LearnRestaurant]:
+    query = select(LearnRestaurant).where(LearnRestaurant.user_id == user_id).order_by(LearnRestaurant.slot)
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    return list((await session.scalars(query)).all())
+
+
+async def eligible_dishes(session: AsyncSession, user_id: str, taken: set[UUID]) -> list[dict[str, Any]]:
+    """Every station the person cooked to three stars that isn't a restaurant yet, best first."""
+    rows = (await session.execute(
+        select(LearnStage, LearnWorld.name, func.max(LearnAttempt.score).label("best"))
+        .join(LearnWorld, LearnWorld.id == LearnStage.world_id).join(LearnAttempt, LearnAttempt.stage_id == LearnStage.id)
+        .where(LearnWorld.user_id == user_id, LearnStage.kind == "station", LearnAttempt.phase == "judged")
+        .group_by(LearnStage.id, LearnWorld.name).having(func.max(LearnAttempt.score) >= THREE_STARS)
+        .order_by(func.max(LearnAttempt.score).desc())
+    )).all()
+    return [{"stage_id": str(stage.id), "title": (stage.recipe or {}).get("title", stage.title), "emoji": stage.emoji, "image": stage.thumbnail_data,
+             "score": best, "world": world} for stage, world, best in rows if stage.id not in taken]
+
+
+def candidates(state: dict[str, Any], user_id: str, hired: set[str], restaurant_ids: list[str], moment: datetime) -> dict[str, Any]:
+    """Today's applicants for every restaurant: three each, one per role while someone is free for it, fixed for the day;
+    nobody works anywhere yet or applies at two restaurants. Hired applicants leave the list until tomorrow."""
+    day = today_key(moment)
+    offer = state.get("candidates") or {}
+    by = dict(offer.get("by") or {}) if offer.get("day") == day else {}
+    taken = set(hired) | {key for keys in by.values() for key in keys}
+    for restaurant_id in restaurant_ids:
+        if restaurant_id in by:
+            continue
+        rng = random.Random(f"{user_id}-{day}-{restaurant_id}")
+        keys = []
+        for role in ROLES:
+            pool = [person["key"] for person in STAFF if person["role"] == role and person["key"] not in taken]
+            if pool:
+                keys.append(rng.choice(pool))
+                taken.add(keys[-1])
+        by[restaurant_id] = keys
+    return {**state, "candidates": {"day": day, "by": by}}
+
+
+def applicants(state: dict[str, Any], restaurant_id: str, hired: set[str]) -> list[str]:
+    return [key for key in ((state.get("candidates") or {}).get("by") or {}).get(restaurant_id, []) if key not in hired]
+
+
+async def street_view(session: AsyncSession, user: User, background: BackgroundTasks | None = None) -> dict[str, Any]:
+    profile = await reise.locked_profile(session, user.id)
+    moment = now_utc()
+    restaurants = await user_restaurants(session, user.id, lock=True)
+    for restaurant in restaurants:
+        if "upgraded" in settle(restaurant, moment) and background is not None:
+            restaurant.image_phase = "pending"
+            background.add_task(paint_storefront, restaurant.id)
+    hired = {entry["key"] for restaurant in restaurants for entry in restaurant.staff or []}
+    state = candidates(dict(profile.restaurant or {}), user.id, hired, [str(restaurant.id) for restaurant in restaurants], moment)
+    profile.restaurant = state
+    slots = slots_for(profile)
+    following = next_slot_rank(profile)
+    view = {
+        "slots": slots, "next_slot": {"rank": following, "title": reise_rank_title(following)} if following is not None else None,
+        "euro": int(state.get("euro", 0)), "saffron": profile.saffron, "open_price": OPEN_PRICE, "first": not state.get("started"),
+        "restaurants": [restaurant_view(restaurant, moment) for restaurant in restaurants],
+        "eligible": await eligible_dishes(session, user.id, {restaurant.stage_id for restaurant in restaurants}),
+        "milestones": [{"euro": euro, "saffron": saffron, "reached": euro in (state.get("milestones") or [])} for euro, saffron in MILESTONES],
+        "total": int(state.get("total", 0)),
+    }
+    await session.commit()
+    return view
+
+
+RANK_TITLES = ["Küchenhilfe", "Lehrling", "Lehrling", "Lehrling", "Jungkoch", "Demi-Chef de Partie", "Chef de Partie", "Sous-Chef",
+               "Küchenchef", "Küchenmeister", "Ein Stern", "Zwei Sterne", "Drei Sterne"]
+
+
+def reise_rank_title(rank: int | None) -> str | None:
+    return RANK_TITLES[rank] if rank is not None and rank < len(RANK_TITLES) else None
+
+
+# ---------------------------------------------------------------- routes
+
+
+class OpenRequest(BaseModel):
+    stage_id: UUID
+
+
+class HireRequest(BaseModel):
+    key: str = Field(min_length=1, max_length=20)
+
+
+class PriceRequest(BaseModel):
+    tier: int = Field(ge=0, le=2)
+
+
+async def own_restaurant(session: AsyncSession, restaurant_id: UUID, user: User) -> LearnRestaurant:
+    """Locks the profile first, then the restaurant – the same order as the jury, so the two never wait on each other."""
+    await reise.locked_profile(session, user.id)
+    restaurant = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.id == restaurant_id).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+    if restaurant is None or restaurant.user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant nicht gefunden")
+    return restaurant
+
+
+async def detail_view(session: AsyncSession, restaurant: LearnRestaurant, user: User, background: BackgroundTasks | None, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    profile = await reise.locked_profile(session, user.id)
+    moment = now_utc()
+    if "upgraded" in settle(restaurant, moment) and background is not None:
+        restaurant.image_phase = "pending"
+        background.add_task(paint_storefront, restaurant.id)
+    if background is not None and restaurant.phase == "ready" and restaurant.reviews_day != today_key(moment):
+        restaurant.reviews_day = today_key(moment)  # once a day; failing quietly leaves yesterday's
+        background.add_task(write_reviews, restaurant.id)
+    others = await user_restaurants(session, user.id)
+    hired = {entry["key"] for other in others for entry in other.staff or []} | {entry["key"] for entry in restaurant.staff or []}
+    state = candidates(dict(profile.restaurant or {}), user.id, hired, [str(other.id) for other in others], moment)
+    profile.restaurant = state
+    view = {**restaurant_view(restaurant, moment, detail=True), "euro": int(state.get("euro", 0)),
+            "candidates": [staff_view(STAFF_BY_KEY[key]) for key in applicants(state, str(restaurant.id), hired)], **(extra or {})}
+    await session.commit()
+    return view
+
+
+@router.get("")
+async def get_street(background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    return await street_view(session, user, background)
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def open_restaurant(request: OpenRequest, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Opens a restaurant with a three-star station: 300 Safran, a free slot; the concept and storefront follow."""
+    profile = await reise.locked_profile(session, user.id)
+    slots = slots_for(profile)
+    if not slots:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Restaurants gibt es ab der Gesellenprüfung.")
+    restaurants = await user_restaurants(session, user.id, lock=True)
+    if len(restaurants) >= slots:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="In deiner Straße ist gerade kein Platz frei.")
+    stage = await session.get(LearnStage, request.stage_id)
+    world = await session.get(LearnWorld, stage.world_id) if stage else None
+    if stage is None or world is None or world.user_id != user.id or stage.kind != "station":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Station nicht gefunden")
+    if any(restaurant.stage_id == stage.id for restaurant in restaurants):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Mit diesem Gericht gibt es schon ein Restaurant.")
+    best = await session.scalar(select(func.max(LearnAttempt.score)).where(LearnAttempt.stage_id == stage.id, LearnAttempt.phase == "judged")) or 0
+    if best < THREE_STARS:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Ein Restaurant gibt es nur mit einem Drei-Sterne-Gericht.")
+    reise.short_of(profile, OPEN_PRICE)
+    profile.saffron -= OPEN_PRICE
+    state = dict(profile.restaurant or {})
+    if not state.get("started"):
+        state.update(started=True, euro=int(state.get("euro", 0)) + START_CAPITAL)
+    profile.restaurant = state
+    moment = now_utc()
+    free = next(slot for slot in range(len(SLOTS_BY_RANK)) if slot not in {restaurant.slot for restaurant in restaurants})
+    restaurant = LearnRestaurant(
+        user_id=user.id, stage_id=stage.id, world_id=world.id, slot=free, dish=((stage.recipe or {}).get("title") or stage.title)[:200],
+        emoji=stage.emoji, best=int(best), standard=int(best), standard_at=moment, computed_at=moment, phase="pending",
+    )
+    session.add(restaurant)
+    await session.commit()
+    background.add_task(write_concept, restaurant.id)
+    return {**await street_view(session, user), "opened": str(restaurant.id)}
+
+
+@router.get("/{restaurant_id}")
+async def get_restaurant(restaurant_id: UUID, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    return await detail_view(session, await own_restaurant(session, restaurant_id, user), user, background)
+
+
+@router.post("/{restaurant_id}/collect")
+async def collect(restaurant_id: UUID, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Empties the register into the street's money; milestones of everything ever collected pay Safran."""
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    profile = await reise.locked_profile(session, user.id)
+    settle(restaurant, now_utc())
+    amount = math.floor(restaurant.cash)
+    restaurant.cash -= amount
+    state = dict(profile.restaurant or {})
+    total = int(state.get("total", 0)) + amount
+    reached = list(state.get("milestones") or [])
+    saffron = 0
+    for euro, reward in MILESTONES:
+        if total >= euro and euro not in reached:
+            reached.append(euro)
+            saffron += reward
+    profile.saffron += saffron
+    profile.restaurant = {**state, "euro": int(state.get("euro", 0)) + amount, "total": total, "milestones": reached}
+    return await detail_view(session, restaurant, user, background, {"collected": amount, "saffron_reward": saffron, "saffron": profile.saffron})
+
+
+@router.post("/{restaurant_id}/hire")
+async def hire(restaurant_id: UUID, request: HireRequest, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Hires one of today's applicants (each person works in one restaurant only); the first cook is free."""
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    profile = await reise.locked_profile(session, user.id)
+    person = STAFF_BY_KEY.get(request.key)
+    if person is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Diese Person gibt es nicht.")
+    moment = now_utc()
+    others = await user_restaurants(session, user.id)
+    hired = {entry["key"] for other in others for entry in other.staff or []} | {entry["key"] for entry in restaurant.staff or []}
+    state = candidates(dict(profile.restaurant or {}), user.id, hired, [str(other.id) for other in others], moment)
+    keys = applicants(state, str(restaurant.id), hired)
+    if request.key in hired:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"{person['name']} arbeitet schon bei dir.")
+    if request.key not in keys:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"{person['name']} hat sich heute nicht vorgestellt.")
+    role_count = sum(1 for entry in restaurant.staff or [] if STAFF_BY_KEY.get(entry["key"], {}).get("role") == person["role"])
+    if role_count >= LEVELS[restaurant.level - 1]["slots"][person["role"]]:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Mehr {ROLES[person['role']]['plural']} passen erst nach einem Ausbau hinein.")
+    free = person["role"] == "koch" and restaurant.hires == 0
+    fee = 0 if free else hire_fee(person)
+    if int(state.get("euro", 0)) < fee:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Dafür fehlen dir noch {fee - int(state.get('euro', 0))} €.")
+    settle(restaurant, moment)
+    restaurant.staff = [*(restaurant.staff or []), {"key": person["key"], "hired_at": moment.isoformat()}]
+    restaurant.hires += 1
+    profile.restaurant = {**state, "euro": int(state.get("euro", 0)) - fee}
+    return await detail_view(session, restaurant, user, background, {"hired": person["key"], "fee": fee})
+
+
+@router.post("/{restaurant_id}/fire")
+async def fire(restaurant_id: UUID, request: HireRequest, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Lets someone go; they are back in the pool and may apply again another day."""
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    if not any(entry["key"] == request.key for entry in restaurant.staff or []):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Diese Person arbeitet hier nicht.")
+    settle(restaurant, now_utc())
+    restaurant.staff = [entry for entry in restaurant.staff or [] if entry["key"] != request.key]
+    return await detail_view(session, restaurant, user, background)
+
+
+@router.put("/{restaurant_id}/price")
+async def set_price(restaurant_id: UUID, request: PriceRequest, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    settle(restaurant, now_utc())
+    restaurant.price = request.tier
+    return await detail_view(session, restaurant, user, background)
+
+
+@router.post("/{restaurant_id}/upgrade")
+async def upgrade(restaurant_id: UUID, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Starts the rebuild to the next level: it costs euro and takes real hours; the restaurant stays open meanwhile."""
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    profile = await reise.locked_profile(session, user.id)
+    moment = now_utc()
+    settle(restaurant, moment)
+    if restaurant.upgrade:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Hier wird schon umgebaut.")
+    if restaurant.level >= len(LEVELS):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Größer geht es nicht.")
+    following = LEVELS[restaurant.level]
+    state = dict(profile.restaurant or {})
+    if int(state.get("euro", 0)) < following["cost"]:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Dafür fehlen dir noch {following['cost'] - int(state.get('euro', 0))} €.")
+    profile.restaurant = {**state, "euro": int(state.get("euro", 0)) - following["cost"]}
+    restaurant.upgrade = {"to": restaurant.level + 1, "ready_at": (moment + timedelta(hours=following["hours"])).isoformat()}
+    return await detail_view(session, restaurant, user, background)

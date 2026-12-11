@@ -303,6 +303,9 @@ class LearnProfile(Base):
     # Phase 8, the rival: {"since": stations since his last duel, "wins", "losses", "draws"} – the record counts every
     # station once, with its best result.
     rival: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Phase 9, the restaurants: {"euro": the street's own money, "started": start capital paid, "total": euro ever collected,
+    # "milestones": [reached], "candidates": {"day", "by": {restaurant id: [keys]}}} (docs/reise.md → Dein Restaurant).
+    restaurant: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -430,6 +433,49 @@ class LearnStage(Base):
     # with the recipe (score, level, lines, flaws, picture) and stays hidden until the tasting; "best" is the best duel
     # result so far (loss → draw → win), and after a win he doesn't come back to this station.
     rival: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class LearnRestaurant(Base):
+    """Phase 9: a restaurant in the person's street, born from one of their three-star stations; it sells only that dish.
+    The economy is settled lazily (computed_at): every read or change first books the hours since then."""
+
+    __tablename__ = "learn_restaurants"
+    __table_args__ = (Index("ix_learn_restaurants_user_stage", "user_id", "stage_id", unique=True),)
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    stage_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("learn_stages.id", ondelete="CASCADE"), nullable=False)
+    world_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("learn_worlds.id", ondelete="CASCADE"), nullable=False)
+    slot: Mapped[int] = mapped_column(Integer, nullable=False)
+    # pending (the concept is being written) -> ready, or failed
+    phase: Mapped[str] = mapped_column(String(8), nullable=False, default="pending")
+    name: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    style: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    slogan: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    emoji: Mapped[str] = mapped_column(String(16), nullable=False, default="🍽️")
+    dish: Mapped[str] = mapped_column(String(200), nullable=False)
+    motif: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # The storefront as a clay diorama, painted again with every level: none -> pending -> ready, or failed.
+    image_data: Mapped[str | None] = mapped_column(Text)
+    image_phase: Mapped[str] = mapped_column(String(8), nullable=False, default="none")
+    level: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    price: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    best: Mapped[int] = mapped_column(Integer, nullable=False)
+    standard: Mapped[int] = mapped_column(Integer, nullable=False)
+    standard_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    cash: Mapped[float] = mapped_column(Float, nullable=False, default=0)
+    earned: Mapped[float] = mapped_column(Float, nullable=False, default=0)
+    reputation: Mapped[float] = mapped_column(Float, nullable=False, default=3.0)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    boost_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A rebuild to the next level: {"to", "ready_at"}.
+    upgrade: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    # The team: [{"key", "hired_at"}] – keys from STAFF in backend/app/restaurant.py; hires counts every hiring.
+    staff: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    hires: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    reviews: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    reviews_day: Mapped[str | None] = mapped_column(String(10))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

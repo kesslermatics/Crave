@@ -38,7 +38,7 @@ from app.ai import (
 from app.auth import get_current_user
 from app.db import get_session, get_session_factory
 from app.events import generate_image_data, recipe_image_prompt
-from app.models import LearnAttempt, LearnProfile, LearnRegion, LearnStage, LearnWorld, Recipe, User
+from app.models import LearnAttempt, LearnProfile, LearnRegion, LearnRestaurant, LearnStage, LearnWorld, Recipe, User
 from app.recipe_schemas import RecipeCreate
 from app.recipes import create_recipe
 from app.thumbnails import make_thumbnail, same_picture
@@ -2097,6 +2097,17 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
                     "line": duel.line.strip() if duel else (current_rival.get("lines") or {}).get(outcome, ""),
                     "record": {key: int(record.get(key, 0)) for key in RECORD_KEYS.values()},
                 }
+            # Phase 9: a restaurant's dish cooked again (Probekochen), or a three-star dish a scout would put on a menu.
+            restaurant_data: dict[str, Any] | None = None
+            scout: dict[str, Any] | None = None
+            if not is_exam:
+                from app import restaurant as street  # the street builds on this module
+                own = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.user_id == user_id, LearnRestaurant.stage_id == stage.id)
+                                             .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+                if own is not None and own.phase == "ready":
+                    restaurant_data = street.probekochen(own, score, datetime.now(UTC))
+                elif own is None:
+                    scout = await street.scout_offer(session, profile, stage, score)
             attempt.phase, attempt.error, attempt.score, attempt.xp = "judged", None, score, awarded
             await session.flush()
             # A region becomes perfect with the last missing third star or the gold seal.
@@ -2115,6 +2126,7 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
                 "score": score, "jury_score": jury_score, "stars": stars_for(score), "xp": awarded, "xp_before": xp_before,
                 "best_before": max(scored) if scored else None, "step_photos": step_photos, "skills": skill_rows, "exam": exam_result,
                 "gear": new_gear, "perfect_region": perfect_region, "visit": visit_data, "rival": rival_data,
+                "restaurant": restaurant_data, "scout": scout,
                 "saffron": {"items": earned, "total": attempt.saffron, "before": saffron_before},
             }
             await session.commit()
