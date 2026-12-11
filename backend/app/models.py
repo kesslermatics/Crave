@@ -323,6 +323,12 @@ class LearnWorld(Base):
     # Region planning runs in the background; the map shows the fog meanwhile.
     planning: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     plan_error: Mapped[str | None] = mapped_column(Text)
+    # Phase 6: a theme the person switched on ({"label", "emoji", "note", "text", "since"}); new dishes fit it until it is removed.
+    theme: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    # Holiday dishes this world already had: {"weihnachten-2026": "<stage id>"} – one dish per holiday and year.
+    holidays: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Archived worlds leave the world picker; stars, XP and progress stay and the world can come back any time.
+    archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -394,6 +400,9 @@ class LearnStage(Base):
     # Visit (phase 5), rolled when the station is generated: {"key": None} for nobody, otherwise the visitor's key, whether
     # it is announced, its task (photos, request, question …) and "done" with the attempt it came to.
     visit: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    # Phase 6: the world theme or holiday this dish was made for ({"kind": "theme" | "holiday", "key", "label", "emoji", "note"}),
+    # fixed when the station is generated.
+    special: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

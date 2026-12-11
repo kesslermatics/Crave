@@ -3,9 +3,11 @@
 
 import { CSSProperties, KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
-import { Check, ChevronLeft, LoaderCircle, RotateCcw, Star } from "lucide-react";
+import { Check, ChevronLeft, LoaderCircle, RotateCcw, ShoppingBasket, Star } from "lucide-react";
 
+import { CartButton, useIngredientCart } from "@/components/ingredient-cart";
 import { tick } from "@/lib/haptics";
+import { parseAmountText } from "@/lib/shopping-list";
 import { Attempt, Chef, avatarSrc, shortDate, starsFor } from "@/lib/reise";
 
 /** Punkt auf dem Bildschirm, von dem aus sich eine Ebene öffnet (z. B. die angetippte Station). */
@@ -212,4 +214,42 @@ export function Seal({ emoji, gold, size }: { emoji: string; gold: boolean; size
         <span aria-hidden="true" className={`absolute inset-[12%] rounded-full border-2 border-dashed ${gold ? "border-[#fff3c4]/60" : "border-white/25"}`} />
         <span className="relative leading-none drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)]">{emoji}</span>
     </span>;
+}
+
+/** Zutatenliste der Reise (Lektion und Prüfung): rechts neben jeder Zutat das Wagen-Symbol für die Einkaufsliste, darunter
+ *  „Alle auf die Einkaufsliste“. Neue Zutaten (note) tragen „NEU“ und klappen ihre Erklärung auf. source: Name des Gerichts auf der Liste. */
+export function IngredientList({ items, source, notify }: {
+    items: { name: string; amount: string; note?: string | null }[]; source: string; notify: (message: string, action?: ReactNode) => void;
+}) {
+    const cart = useIngredientCart(source, notify);
+    const draft = (item: { name: string; amount: string }) => ({ name: item.name, ...parseAmountText(item.amount) });
+    const all = items.length > 0 && items.every((item) => cart.has(item.name));
+    return <>
+        <ul className="mt-3 divide-y divide-r-line rounded-[1.5rem] border border-r-line bg-r-surface pr-1.5 pl-4">
+            {items.map((item) => {
+                const carted = cart.has(item.name);
+                return <li key={item.name} className="flex items-start gap-1 py-1">
+                    <div className="min-w-0 flex-1 py-2.5">
+                        {item.note
+                            ? <details className="group">
+                                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                                    <span className="flex min-w-0 items-center gap-2 text-[15px] text-r-ink">{item.name}<span className="rounded-full bg-r-accent px-2 py-0.5 text-[10px] font-bold text-r-on-accent">NEU</span></span>
+                                    <span className="shrink-0 text-sm text-r-muted tabular-nums">{item.amount}</span>
+                                </summary>
+                                <p className="mt-2 rounded-xl bg-r-accent/10 px-3 py-2.5 text-sm leading-6 text-r-ink">{item.note}</p>
+                            </details>
+                            : <span className="flex items-center justify-between gap-3"><span className="min-w-0 text-[15px] text-r-ink">{item.name}</span><span className="shrink-0 text-sm text-r-muted tabular-nums">{item.amount}</span></span>}
+                    </div>
+                    <CartButton name={item.name} active={carted} onClick={() => cart.add([draft(item)])}
+                        className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full transition active:scale-90 ${carted ? "bg-r-accent/20 text-r-accent" : "text-r-muted"}`} />
+                </li>;
+            })}
+        </ul>
+        {items.length > 1 && <div className="mt-1.5 flex justify-end">
+            <button type="button" onClick={() => cart.add(items.map(draft))}
+                className="-mr-1 flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-r-accent transition active:scale-95 active:bg-r-accent/10">
+                {all ? <Check size={14} aria-hidden="true" /> : <ShoppingBasket size={14} aria-hidden="true" />}{all ? "Alles auf der Einkaufsliste" : "Alle auf die Einkaufsliste"}
+            </button>
+        </div>}
+    </>;
 }

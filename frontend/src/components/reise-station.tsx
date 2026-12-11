@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- Fotos sind generierte Data-URLs */
 
-import { useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
     BookMarked, BookmarkPlus, Camera, Check, ChefHat, Clock, CookingPot, Dumbbell, Eye, Flame, FlaskConical, GraduationCap,
@@ -9,13 +9,13 @@ import {
 } from "lucide-react";
 
 import { success, tick, warn } from "@/lib/haptics";
-import { Attempt, Chef, EXAM_JURY, Lesson as LessonData, LessonCard, LessonCardKind, Region, SKILLS, Station, StageDetail, StationVisit, TastingResult, juryName, lastTip, stationLabel, stationStars } from "@/lib/reise";
+import { Attempt, Chef, EXAM_JURY, Lesson as LessonData, LessonCard, LessonCardKind, Region, SKILLS, Station, StageDetail, StationVisit, TastingResult, juryName, lastTip, specialLabel, stationLabel, stationStars } from "@/lib/reise";
 import { SubmissionInput, reiseApi } from "@/lib/reise-api";
 import { ExamView } from "@/components/reise-exam";
 import { Submit } from "@/components/reise-submit";
 import { TastingLoader } from "@/components/reise-tasting";
 import { FridgeCheck, VisitBanner, VisitEntrance } from "@/components/reise-visit";
-import { Attempts, BackButton, CyclingLine, DiveLayer, Point, Stars, ease, tint } from "@/components/reise-ui";
+import { Attempts, BackButton, CyclingLine, DiveLayer, IngredientList, Point, Stars, ease, tint } from "@/components/reise-ui";
 
 /** Was die Station von der Reise-Ansicht braucht, um Abgabe und Verkostung zu zeigen. */
 export type StationContext = {
@@ -23,6 +23,8 @@ export type StationContext = {
     /** Abgabe hochladen; danach übernimmt die Reise-Ansicht mit der Verkostung. Wirft bei Fehlern. */
     onSubmit: (stage: StageDetail, input: SubmissionInput) => Promise<void>;
     onJudged: (result: TastingResult) => void;
+    /** Kurze Rückmeldung als Toast der Reise (z. B. „Auf der Einkaufsliste“). */
+    notify: (message: string, action?: ReactNode) => void;
 };
 
 const CARDS: Record<LessonCardKind, { label: string; icon: LucideIcon; color: string }> = {
@@ -267,6 +269,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
                 <h1 className="mt-1 font-display text-[2.3rem] leading-[1.05] font-semibold tracking-[-0.01em] text-r-ink">{lesson.title}</h1>
                 <p className="mt-3 text-[15px] leading-7 text-r-muted">{lesson.description}</p>
                 <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-r-ink">
+                    {station.special && <span className="flex items-center gap-1.5 rounded-full border border-r-gold/50 bg-r-gold/15 px-3 py-1.5"><span aria-hidden="true">{station.special.emoji}</span>{specialLabel(station.special)}</span>}
                     {[[Clock, `${lesson.minutes} Min.`], [Flame, `${lesson.kcal} kcal`], [Dumbbell, `${lesson.protein} g Protein`], [ChefHat, lesson.difficulty]].map(([Icon, label]) => {
                         const ChipIcon = Icon as LucideIcon;
                         return <span key={label as string} className="flex items-center gap-1.5 rounded-full border border-r-line bg-r-surface px-3 py-1.5"><ChipIcon size={13} className="text-r-accent" aria-hidden="true" />{label as string}</span>;
@@ -291,19 +294,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
             <>
                 <section className="mt-8">
                     <h2 className="flex items-baseline justify-between gap-3 font-display text-2xl font-semibold text-r-ink">Zutaten{lesson.servings && <span className="font-sans text-xs font-semibold text-r-muted">{lesson.servings === 1 ? "1 Portion" : `${lesson.servings} Portionen`}</span>}</h2>
-                    <ul className="mt-3 divide-y divide-r-line rounded-[1.5rem] border border-r-line bg-r-surface px-4">
-                        {lesson.ingredients.map((ingredient) => <li key={ingredient.name} className="py-3">
-                            {ingredient.note
-                                ? <details className="group">
-                                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-                                        <span className="flex items-center gap-2 text-[15px] text-r-ink">{ingredient.name}<span className="rounded-full bg-r-accent px-2 py-0.5 text-[10px] font-bold text-r-on-accent">NEU</span></span>
-                                        <span className="text-sm text-r-muted tabular-nums">{ingredient.amount}</span>
-                                    </summary>
-                                    <p className="mt-2 rounded-xl bg-r-accent/10 px-3 py-2.5 text-sm leading-6 text-r-ink">{ingredient.note}</p>
-                                </details>
-                                : <span className="flex items-center justify-between gap-3"><span className="text-[15px] text-r-ink">{ingredient.name}</span><span className="text-sm text-r-muted tabular-nums">{ingredient.amount}</span></span>}
-                        </li>)}
-                    </ul>
+                    <IngredientList items={lesson.ingredients} source={lesson.title} notify={context.notify} />
                 </section>
 
                 {tip && <section className="mt-8"><LessonCardView card={{ kind: "letztes", text: tip }} /></section>}

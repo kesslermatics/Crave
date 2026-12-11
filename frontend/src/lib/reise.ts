@@ -118,6 +118,8 @@ export type Station = {
     retake: boolean;
     /** Ein angekündigter Besuch, der noch auf die Abgabe wartet (Überraschungsgäste stehen hier nie). */
     visit?: StationVisit | null;
+    /** Das Gericht wurde für das Welt-Thema oder einen Feiertag gekocht (Phase 6). */
+    special?: StationSpecial | null;
 };
 export type Region = {
     id: string; number: number; name: string; theme: string; emoji: string; tone: string; decor: string[]; exam_quote: string; stations: Station[];
@@ -136,7 +138,18 @@ export type WorldSummary = {
     accent: string;
     started: string; planning: boolean; plan_error: string | null;
     region?: { number: number; name: string } | null; done?: number;
+    /** Welt-Thema (Phase 6): Neue Gerichte passen dazu, bis man es herausnimmt. note: wie die KI das Thema in dieser Welt umsetzt. */
+    theme: WorldTheme | null;
+    /** Archivierte Welten stehen nicht mehr in der Auswahl; Sterne, XP und Fortschritt bleiben. */
+    archived: boolean;
 };
+export type WorldTheme = { label: string; emoji: string; note: string };
+/** Wofür eine Station gekocht wurde: das Welt-Thema oder ein Feiertag (je Welt ein Gericht pro Feiertag). */
+export type StationSpecial = { kind: "theme" | "holiday"; key: string | null; label: string; emoji: string; occasion?: string | null };
+/** Wofür die Station gekocht wurde, als kurzer Text: „Gericht zum Nikolaus“ oder „Thema: Advent“. occasion bringt die richtige Präposition mit. */
+export const specialLabel = (special: StationSpecial) => special.kind === "holiday" ? `Gericht ${special.occasion ?? `zu ${special.label}`}` : `Thema: ${special.label}`;
+/** Ein Feiertag, dessen Fenster gerade offen ist und für den diese Welt noch kein Gericht hatte: Das nächste neue Gericht wird festlich. */
+export type OpenHoliday = { key: string; label: string; emoji: string; until: string; occasion: string };
 export type World = WorldSummary & {
     regions: Region[];
     /** Nächste, noch unentdeckte Region – liegt im Nebel. */
@@ -144,6 +157,7 @@ export type World = WorldSummary & {
     /** Wunsch-Stationen (ab der Gesellenprüfung): wie viele pro Region, wie viele in der aktuellen noch frei sind und
      *  welche Station dein Wunsch würde. null vor der Gesellenprüfung. */
     wish: { allowed: number; left: number; target: string | null } | null;
+    holiday: OpenHoliday | null;
 };
 
 export type LessonCardKind = "warum" | "tipp" | "fehler" | "erkennen" | "wissen" | "zusatz" | "foto" | "letztes";

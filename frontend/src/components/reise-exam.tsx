@@ -13,7 +13,7 @@ import { Attempt, EXAM_TITLES, ExamInfo, ExamQuestion, ExamType, GOLD_SEAL, Regi
 import { reiseApi } from "@/lib/reise-api";
 import { Submit } from "@/components/reise-submit";
 import type { StationContext } from "@/components/reise-station";
-import { Attempts, BackButton, DiveLayer, HoldButton, Point, Seal, ease, tint } from "@/components/reise-ui";
+import { Attempts, BackButton, DiveLayer, HoldButton, IngredientList, Point, Seal, ease, tint } from "@/components/reise-ui";
 
 /** Was in der Prüfung gilt (docs/reise.md). */
 function examRules(type: ExamType): { icon: LucideIcon; text: string }[] {
@@ -218,7 +218,7 @@ export function ExamView({ stage, exam, region, scrolled, context, onClose, onSa
             </Part>
 
             <Part number={part++} title={type === "region" ? "Deine Aufgabe" : "Dein Warenkorb"} done={theoryDone} locked={!theoryDone} lockedText="Öffnet nach der Theorie.">
-                <Task exam={exam} type={type} />
+                <Task exam={exam} type={type} source={stage.title} notify={context.notify} />
             </Part>
 
             {type !== "region" && <Part number={part++} title={type === "meister" ? "Dein Menü & Zeitplan" : "Dein Plan"} done={Boolean(exam.plan)} locked={!theoryDone} lockedText="Öffnet nach der Theorie.">
@@ -376,7 +376,7 @@ function Theory({ stageId, questions, onChanged }: { stageId: string; questions:
 }
 
 /** Die Aufgabe ohne Anleitung: Ziel, Zutaten oder Warenkorb, drei Hinweise und was die Pflicht-Fotos zeigen. */
-function Task({ exam, type }: { exam: ExamInfo; type: ExamType }) {
+function Task({ exam, type, source, notify }: { exam: ExamInfo; type: ExamType; source: string; notify: StationContext["notify"] }) {
     return <div className="space-y-4">
         <p className="font-display text-xl leading-snug text-r-ink">{exam.task}</p>
         {exam.courses.length === 2 && <div className="flex flex-wrap gap-2">
@@ -389,11 +389,7 @@ function Task({ exam, type }: { exam: ExamInfo; type: ExamType }) {
 
         <div>
             <h3 className="text-sm font-semibold text-r-ink">{type === "region" ? "Zutaten" : "Im Warenkorb"}</h3>
-            <ul className="mt-2 divide-y divide-r-line rounded-[1.5rem] border border-r-line bg-r-surface px-4">
-                {exam.ingredients.map((item) => <li key={item.name} className="flex items-center justify-between gap-3 py-3">
-                    <span className="text-[15px] text-r-ink">{item.name}</span><span className="text-sm text-r-muted tabular-nums">{item.amount}</span>
-                </li>)}
-            </ul>
+            <IngredientList items={exam.ingredients} source={source} notify={notify} />
             {exam.pantry.length > 0 && <>
                 <p className="mt-3 text-xs font-semibold text-r-muted">Aus dem Vorrat erlaubt</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">{exam.pantry.map((item) => <span key={item} className="rounded-full border border-r-line px-2.5 py-1 text-xs text-r-ink">{item}</span>)}</div>

@@ -375,6 +375,20 @@ export async function parseShoppingInput(input: { text: string } | { ingredients
     return result.items;
 }
 
+/** Mengentext wie „200 g“, „1,5 EL“ oder „2–3 Stück“ → Zahl und Einheit (bei Spannen die größere Zahl); ohne Zahl nur der Name. */
+export function parseAmountText(text: string): { amount: number | null; unit: string } {
+    const match = text.trim().match(/^(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|bis)\s*(\d+(?:[.,]\d+)?))?\s*(.*)$/);
+    if (!match) return { amount: null, unit: "" };
+    const number = (value: string | undefined) => value ? Number(value.replace(",", ".")) : 0;
+    return { amount: Math.max(number(match[1]), number(match[2])) || null, unit: match[3].trim() };
+}
+
+/** Steht die Zutat schon auf der Liste, und zwar für dieses Rezept (Quelle, auch mit Portionsangabe dahinter)? */
+export function onShoppingList(items: ShoppingItem[], name: string, source: string) {
+    const key = normaliseName(name);
+    return items.some((item) => normaliseName(item.name) === key && item.sources.some((entry) => entry === source || entry.startsWith(`${source} (`)));
+}
+
 /** Einfache Zerlegung ohne KI: „2 Eier, Mehl und 200 g Butter“. */
 export function parseShoppingTextLocally(text: string): ShoppingDraft[] {
     return text.split(/,|;|\n|\bund\b|\s&\s/i).map((part) => part.trim()).filter(Boolean).map((part) => {

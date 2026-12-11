@@ -104,6 +104,10 @@ async def initialize_database() -> None:
         await connection.execute(text("ALTER TABLE learn_profiles ADD COLUMN IF NOT EXISTS visits JSONB NOT NULL DEFAULT '{}'::jsonb"))
         await connection.execute(text("ALTER TABLE learn_stages ADD COLUMN IF NOT EXISTS visit JSONB"))
         await connection.execute(text("ALTER TABLE learn_attempts ADD COLUMN IF NOT EXISTS visit_images JSONB NOT NULL DEFAULT '[]'::jsonb"))
+        # Reise phase 6: world themes, holiday dishes and archived worlds.
+        for column in ("theme JSONB", "holidays JSONB NOT NULL DEFAULT '{}'::jsonb", "archived BOOLEAN NOT NULL DEFAULT false"):
+            await connection.execute(text(f"ALTER TABLE learn_worlds ADD COLUMN IF NOT EXISTS {column}"))
+        await connection.execute(text("ALTER TABLE learn_stages ADD COLUMN IF NOT EXISTS special JSONB"))
 
     await extend_recipe_type_enum()
     await backfill_thumbnails()

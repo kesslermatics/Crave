@@ -1,6 +1,6 @@
 # Reise – Kochen lernen als Spiel
 
-Stand: 10.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1–4 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`). Phase 1 und 2 wurden mit den echten Modellen durchgespielt; Phase 3 und 4 im Browser mit einer Fake-KI und ihre neuen Prompts einmal mit den echten Modellen.
+Stand: 11.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1–6 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`). Phase 1 und 2 wurden mit den echten Modellen durchgespielt; Phase 3–5 im Browser mit einer Fake-KI und ihre neuen Prompts einmal mit den echten Modellen, Phase 6 bisher nur mit der Fake-KI.
 
 ## Idee
 
@@ -200,6 +200,36 @@ Regeln:
 - **Technik:** gewürfelt in `POST /reise/stages/{id}/generate` (`learn_stages.visit`, Zähler in `learn_profiles.visits`), Kontrollfotos in `learn_attempts.visit_images`, das Urteil in `verdict.visit`, Gästebuch über `GET /reise/guestbook`. Die Namen, Farben und Ausrufe stehen in `VISITORS` in `frontend/src/lib/reise.ts`, Gewichte, Aufgaben und Bonus in `backend/app/reise.py` (gleiche Schlüssel).
 - **Bilder:** 26 feste Ton-Icons in `frontend/public/reise/visitors/<schlüssel>.webp`, erzeugt mit `backend/scripts/reise_visitors.py`, dazu freigestellt in `visitors/cut/` für die Auftritte (`backend/scripts/reise_cutouts.py`). Die Jury (Ausbilder, Küchenchef, Prüfungsausschuss) hat eigene Figuren in `reise/jury`, die in der Verkostung je nach Ergebnis springen oder den Kopf schütteln; beim Rang-Aufstieg steht der freigestellte Koch im Vollbild (siehe `docs/reise-avatare.md`).
 
+## Themen und Feiertage
+
+**Welt-Thema.** Auf der Karte steht unter den Regeln der Welt „Thema wählen“. Man gibt ein Thema ein oder tippt einen Vorschlag an (passend zur Jahreszeit, dazu „Streetfood“ und „Omas Küche“). Der Reiseplaner prüft, ob es zur Welt passt: zum Format, zu den Regeln und zum Küchenprofil. Passt es auch angepasst nicht (z. B. „Steakhouse“ in einer veganen Welt), lehnt er freundlich ab und schlägt etwas vor. Sonst gibt er dem Thema einen Namen, ein Emoji und einen Satz, wie Gerichte dieser Welt dazu werden. Ab dann passt jedes neu generierte Gericht der Welt zum Thema, bis man es herausnimmt. Regionen, Lernziele, Schwierigkeit und Regeln bleiben, nur der Arbeitstitel des Gerichts darf sich ändern. Schon generierte Stationen behalten ihr Gericht.
+
+**Feiertage.** Ein fester Kalender in `backend/app/reise.py` (`holidays_of`), jeweils mit einem Fenster von ein paar Tagen bis zum Tag selbst (deutsche Zeit):
+
+| Feiertag | Fenster |
+|---|---|
+| Valentinstag | 12.–14.2. |
+| Fasching | Weiberfastnacht bis Faschingsdienstag (an Ostern gekoppelt) |
+| Ostern | Gründonnerstag bis Ostermontag |
+| Muttertag | Freitag bis Sonntag (2. Sonntag im Mai) |
+| Oktoberfest | Samstag nach dem 15.9. bis zum ersten Sonntag im Oktober, mindestens bis 3.10. |
+| Halloween | 29.–31.10. |
+| Sankt Martin | 9.–11.11. |
+| Nikolaus | 4.–6.12. |
+| Weihnachten | 20.–26.12. |
+| Silvester | 28.–31.12. |
+
+Die erste Station einer Welt, die im Fenster neu generiert wird, wird zum Gericht für diesen Feiertag (typische Zutaten und Anlässe stehen als Beispiele im Prompt, Welt-Regeln und Küchenprofil gehen vor). Pro Welt und Feiertag gibt es genau ein solches Gericht. Solange das Fenster offen ist und die Welt noch keins hatte, kündigt ein Banner auf der Karte es an. Überschneiden sich zwei Fenster (Valentinstag und Fasching), kommen beide nacheinander dran.
+
+Regeln:
+
+- Ein Feiertag geht dem Welt-Thema vor; das Thema gilt danach weiter.
+- Wunsch-Stationen bleiben, wie gewünscht. Die Regionsprüfung folgt dem Welt-Thema, aber keinem Feiertag; Gesellen- und Meisterprüfung (Warenkorb) bleiben ohne.
+- Ein Kühlschrank-Check kocht aus dem Kühlschrank und lässt den Feiertag für die nächste Station liegen.
+- Weil Stationen erst beim Öffnen generiert werden, zählt der Tag, an dem man die Station öffnet.
+- Auf der Karte trägt eine solche Station oben das Emoji von Thema oder Feiertag, in der Lektion steht „Gericht zu Weihnachten“ bzw. „Thema: Advent“. Das Emoji der Station folgt dem fertigen Gericht.
+- **Technik:** `learn_worlds.theme` (Name, Emoji, Satz für den Koch), `learn_worlds.holidays` (welche Feiertage die Welt schon hatte, z. B. `weihnachten-2026`), `learn_stages.special` (festgelegt in `POST /reise/stages/{id}/generate`, beim Wiederholen nach einem Fehler bleibt es). Thema setzen und herausnehmen über `PUT`/`DELETE /reise/worlds/{id}/theme`.
+
 ## Phasen
 
 0. **Look & Feel** ✅: Karte, Eintauchen, Lektion, Verkostungs-Show (scrollt mit), Prüfungs-Intro, Stempel, Rang-Aufstieg, Haptik und schwebende Zutaten als Mockup mit Testdaten. Die Testdaten sind inzwischen durch echte ersetzt; die letzte Vorschau (✨-Menü für die Prüfung) ist mit Phase 3 entfallen.
@@ -208,12 +238,12 @@ Regeln:
 3. **Prüfungen** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Regionsprüfung mit Theorie, Nachhilfe und Nachprüfung, Tor-Animation, Siegel, Gesellen- und Meisterprüfung, Jury-Wechsel. Details unter „Prüfungen“.
 4. **Immersion & Sammeln** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Wahrzeichen-Bilder pro Region, Avatar-Ausrüstung, Profil mit Fähigkeiten-Netz, Lexikon und Urkunden, perfekte Regionen in Gold, Wunsch-Stationen. Details unter „Sammeln“.
 5. **Besuche & Sterne-Ära** (gebaut, mit Fake-KI im Browser durchgespielt, Besuchs-Prompts einmal mit den echten Modellen): Inspektor mit den Sterne-Rängen, alle Besuche mit Vollbild-Auftritt, Gästebuch und Zeitungsarchiv, Jury-Figuren und Rang-Aufstieg im Vollbild. Details unter „Besuche“.
-6. **Welt-Themen & Feiertage:** Pro Welt lässt sich ein Thema zuschalten (z. B. „passend zum Advent“). Bis man es wieder herausnimmt, werden die Gerichte thematisch passend, alles andere (Regionen, Lernziele, Regeln) bleibt gleich. Dazu eine automatische Feiertagserkennung, die einzelne Gerichte zum Feiertag passend macht. Stationen werden deshalb weiter erst beim Öffnen generiert und nicht vorab.
+6. **Welt-Themen & Feiertage** (gebaut, mit Fake-KI im Browser durchgespielt): Pro Welt ein Thema mit KI-Prüfung, das neue Gerichte prägt, bis man es herausnimmt; ein Feiertagskalender, der pro Welt und Feiertag ein Gericht festlich macht. Stationen werden deshalb weiter erst beim Öffnen generiert und nicht vorab. Details unter „Themen und Feiertage“.
 7. **Währung & Shop:** Münzen für gute Gerichte und ein Shop, z. B. um eine Station gegen ein anderes Gericht zu tauschen. Tauschen soll selten bleiben, denn die Reise soll gerade auch Neues beibringen.
 8. **Der Rivale:** eine feste Figur, die immer wieder dasselbe Gericht kocht (KI-Bild). Die Jury vergleicht beide Teller, und über die ganze Reise läuft eine Bilanz. Er wächst mit dir und kommentiert deine Fortschritte. Dazu Duelle mit Freunden: Beide kochen dasselbe Gericht, und die Jury entscheidet.
 9. **Dein Restaurant:** Gerichte mit 90+ setzt ein Scout auf deine eigene Speisekarte. Das Restaurant verdient passiv Münzen (Phase 7), abhängig von Karte und Ruf; der Ruf macht seltene Gäste wahrscheinlicher.
 
-Zwischendurch, unabhängig von den Phasen:
+Zwischendurch, unabhängig von den Phasen (beide gebaut am 11.12.2026):
 
-- **Einkaufswagen an jeder Zutat:** rechts neben jeder Zutat ein Symbol, das sie auf die Crave-Einkaufsliste legt, wie bei den Events. In der Reise und bei normalen Rezepten.
-- **Welten archivieren:** Die Welt verschwindet aus der Auswahl, Sterne, XP und Fortschritt bleiben, und man kann sie jederzeit zurückholen.
+- **Einkaufswagen an jeder Zutat:** rechts neben jeder Zutat ein Symbol, das sie sofort und ohne KI auf die Crave-Einkaufsliste legt, wie bei den Events; danach steht dort ein Haken. In der Lektion, in der Zutatenliste der Prüfung (dazu „Alle auf die Einkaufsliste“) und bei normalen Rezepten (dort mit der gewählten Portionenzahl). Der Haken prüft, ob die Zutat für dieses Gericht schon auf der Liste steht (`components/ingredient-cart.tsx`).
+- **Welten archivieren:** In „Deine Welten“ neben dem Papierkorb. Die Welt verschwindet aus der Auswahl und steht unten im Archiv; Sterne, XP und Fortschritt bleiben, und „Zurückholen“ öffnet sie wieder (`POST /reise/worlds/{id}/archive`, `learn_worlds.archived`). Liegen alle Welten im Archiv, bietet die Reise das Archiv oder eine neue Welt an.

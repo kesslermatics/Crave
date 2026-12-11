@@ -36,6 +36,10 @@ export const reiseApi = {
     save: (id: string) => api<{ id: string; already_saved: boolean }>(`/reise/stages/${id}/save`, { method: "POST" }),
     /** Wunsch-Station: Die KI passt das Gericht in die Welt ein (oder sagt, warum es nicht passt) und gibt die Welt zurück. */
     wish: (worldId: string, text: string) => api<World>(`/reise/worlds/${worldId}/wish`, { method: "POST", body: { text } }),
+    /** Welt-Thema: Die KI prüft, ob es zur Welt passt (sonst Fehler mit Begründung), und gibt die Welt zurück. */
+    setTheme: (worldId: string, text: string) => api<World>(`/reise/worlds/${worldId}/theme`, { method: "PUT", body: { text } }),
+    clearTheme: (worldId: string) => api<World>(`/reise/worlds/${worldId}/theme`, { method: "DELETE" }),
+    archive: (worldId: string, archived: boolean) => api<{ id: string; archived: boolean }>(`/reise/worlds/${worldId}/archive`, { method: "POST", body: { archived } }),
     lexicon: () => api<Lexicon>("/reise/lexicon"),
     /** Alle Besuche bisher, neueste zuerst (Gästebuch und Zeitungsarchiv). */
     guestbook: () => api<{ visits: GuestbookEntry[] }>("/reise/guestbook"),

@@ -7,7 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Award, Crown, Flag, Lock, RotateCcw, ScrollText, Sparkles, X } from "lucide-react";
 
 import { celebrate, pop } from "@/lib/haptics";
-import { Chef, EXAM_TITLES, GOLD_SEAL, GearKey, Region, Station, World, examPassed, examType, gearItem, gearSrc, regionPerfect, shortDate, stationLabel, stationStars, visitorSrc } from "@/lib/reise";
+import { Chef, EXAM_TITLES, GOLD_SEAL, GearKey, Region, Station, World, examPassed, examType, gearItem, gearSrc, regionPerfect, shortDate, specialLabel, stationLabel, stationStars, visitorSrc } from "@/lib/reise";
 import { ShineSweep } from "@/components/reise-collection";
 import { Burst, ChefPortrait, CyclingLine, Plate, Point, Seal, Stars, ease, tint } from "@/components/reise-ui";
 
@@ -428,7 +428,7 @@ function StationNode({ node, center, shaking, sparkle, onClick }: { node: MapNod
         <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.9 }}
             animate={shaking ? { x: [0, -9, 8, -6, 4, 0] } : sparkle && !reduceMotion ? { scale: [1, 1.25, 1] } : { x: 0 }}
             transition={shaking ? { duration: 0.4 } : sparkle ? { duration: 0.6, delay: 0.7, ease: "easeOut" } : { type: "spring", stiffness: 500, damping: 25 }}
-            aria-label={`${stationLabel(station)}: ${locked && !wish ? station.teaser : station.title}${locked ? " (gesperrt)" : ""}${passed ? ", bestanden" : failed ? ", nicht bestanden" : ""}${stars ? `, ${stars} Sterne` : ""}`}
+            aria-label={`${stationLabel(station)}: ${locked && !wish ? station.teaser : station.title}${locked ? " (gesperrt)" : ""}${passed ? ", bestanden" : failed ? ", nicht bestanden" : ""}${stars ? `, ${stars} Sterne` : ""}${station.special ? `, ${specialLabel(station.special)}` : ""}`}
             className="relative block h-full w-full rounded-full focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-r-accent/50">
             {face}
         </motion.button>
@@ -439,6 +439,13 @@ function StationNode({ node, center, shaking, sparkle, onClick }: { node: MapNod
             className={`pointer-events-none absolute -bottom-3 h-10 w-10 rounded-full border-2 border-r-gold object-cover shadow-[0_6px_14px_-4px_rgba(0,0,0,0.6)] ${labelLeft ? "-left-4" : "-right-4"}`}
             initial={reduceMotion ? false : { scale: 0 }} animate={reduceMotion ? { scale: 1 } : { scale: 1, y: [0, -4, 0] }}
             transition={reduceMotion ? undefined : { scale: { type: "spring", stiffness: 400, damping: 14, delay: 0.4 }, y: { duration: 2.2, repeat: Infinity, ease: "easeInOut" } }} />}
+
+        {/* Für ein Thema oder einen Feiertag gekocht: dessen Emoji oben an der Station, auf der Seite der Beschriftung. */}
+        {station.special && <motion.span aria-hidden="true" title={station.special.label}
+            className={`pointer-events-none absolute -top-2 grid h-8 w-8 place-items-center rounded-full border border-r-gold/60 bg-r-raised text-base leading-none shadow-[0_6px_14px_-4px_rgba(0,0,0,0.6)] ${labelLeft ? "-left-3" : "-right-3"}`}
+            initial={reduceMotion ? false : { scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 420, damping: 14, delay: 0.5 }}>
+            {station.special.emoji}
+        </motion.span>}
 
         {/* Schlüsselzutaten schweben versetzt neben dem Teller – auf der Seite ohne Beschriftung */}
         {!exam && !locked && (!isCurrent || generated) && station.float?.slice(0, 2).map((emoji, index) => {

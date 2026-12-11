@@ -20,6 +20,7 @@ import { apiUrl } from "@/lib/api";
 import { addShoppingItems, parseShoppingInput, shareText, syncShoppingList, type ShoppingDraft } from "@/lib/shopping-list";
 import { recipeShareText } from "@/lib/recipe-text";
 import { CopyIngredients } from "@/components/copy-ingredients";
+import { useIngredientCart } from "@/components/ingredient-cart";
 import { formatDuration } from "@/lib/duration";
 import { recipeListHref } from "@/lib/recipe-filter";
 import { success, tick, warn } from "@/lib/haptics";
@@ -103,7 +104,10 @@ function ServingStepper({ servings, original, onChange }: { servings: number; or
     </div>;
 }
 
-function RecipeBody({ recipe, servings, onServingsChange, ingredients, shoppingActions }: { recipe: Recipe; servings: number; onServingsChange: (value: number) => void; ingredients: Ingredient[]; shoppingActions: ReactNode }) {
+function RecipeBody({ recipe, servings, onServingsChange, ingredients, shoppingActions, cart }: {
+    recipe: Recipe; servings: number; onServingsChange: (value: number) => void; ingredients: Ingredient[]; shoppingActions: ReactNode;
+    cart: { has: (index: number) => boolean; add: (index: number) => void };
+}) {
     const cooking = useCookingProgress(recipe.id ?? recipe.title, recipe.instructions.length);
     useWakeLock(cooking.started && !cooking.finished);
     const stepCount = recipe.instructions.length;
@@ -113,7 +117,7 @@ function RecipeBody({ recipe, servings, onServingsChange, ingredients, shoppingA
             <section>
                 <SectionTitle>Zutaten</SectionTitle>
                 <ServingStepper servings={servings} original={recipe.servings} onChange={onServingsChange} />
-                <IngredientChecklist ingredients={ingredients} checked={cooking.checkedIngredients} onToggle={cooking.toggleIngredient} />
+                <IngredientChecklist ingredients={ingredients} checked={cooking.checkedIngredients} onToggle={cooking.toggleIngredient} cart={cart} />
                 {shoppingActions}
             </section>
             <NutritionPanel recipe={recipe} servings={servings} />
@@ -266,6 +270,16 @@ function FullView({ recipe, proposal, children }: { recipe: Recipe; proposal: bo
     const bottomSaveVisible = useInView(bottomSaveRef, { margin: "0px 0px -24px 0px" });
     const [isAddingToList, setIsAddingToList] = useState(false);
     const listSource = servings === originalServings ? recipe.title : `${recipe.title} (${servings} P.)`;
+    // Einzelne Zutaten über das Wagen-Symbol: sofort und ohne KI. Nach „Zur Einkaufsliste“ (mit KI, die Namen vereinheitlicht) zeigen alle Zeilen den Haken.
+    const cart = useIngredientCart(recipe.title, showToast);
+    const [allCarted, setAllCarted] = useState(false);
+    const ingredientCart = {
+        has: (index: number) => allCarted || cart.has(scaledIngredients[index]?.name ?? ""),
+        add: (index: number) => {
+            const item = scaledIngredients[index];
+            if (item) cart.add([{ name: item.name, amount: item.amount > 0 ? Math.round(item.amount * 100) / 100 : null, unit: item.unit }], listSource);
+        },
+    };
 
     async function addToShoppingList() {
         tick();
@@ -283,6 +297,7 @@ function FullView({ recipe, proposal, children }: { recipe: Recipe; proposal: bo
         }
         const { added, merged } = addShoppingItems(drafts, listSource);
         setIsAddingToList(false);
+        setAllCarted(true);
         success();
         const count = added + merged;
         showToast(`${count} ${count === 1 ? "Zutat" : "Zutaten"} auf der Liste${merged ? ` · ${merged} zusammengefasst` : ""}${offline ? " (ohne KI sortiert)" : ""}`, <Link href="/einkaufsliste" className={toastActionClass}>Ansehen</Link>);
@@ -319,7 +334,7 @@ function FullView({ recipe, proposal, children }: { recipe: Recipe; proposal: bo
             </div>
 
             <RecipeHero recipe={recipe} proposal={proposal} servings={servings} />
-            <RecipeBody recipe={recipe} servings={servings} onServingsChange={changeServings} ingredients={scaledIngredients} shoppingActions={shoppingActions} />
+            <RecipeBody recipe={recipe} servings={servings} onServingsChange={changeServings} ingredients={scaledIngredients} shoppingActions={shoppingActions} cart={ingredientCart} />
 
             <AnimatePresence initial={false}>
                 {error && <motion.p key="error" role="alert" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25, ease }} className="mt-10 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{error}</motion.p>}

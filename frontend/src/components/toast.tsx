@@ -33,8 +33,8 @@ export function Toast({ toast, onDismiss, lifted = false }: { toast: ToastState;
                 dragConstraints={{ top: 0, bottom: 0 }}
                 dragElastic={{ top: 0.05, bottom: 0.7 }}
                 onDragEnd={(_, info) => { if (info.offset.y > 28 || info.velocity.y > 400) onDismiss?.(); }}
-                className="pointer-events-auto flex max-w-md items-center gap-4 rounded-full bg-espresso py-2.5 pr-2.5 pl-5 text-sm text-white shadow-[0_16px_40px_-12px_rgba(66,52,33,0.55)]">
-                <motion.span key={toast.message} initial={{ opacity: 0.3 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="min-w-0 truncate">{toast.message}</motion.span>
+                className="pointer-events-auto flex min-w-0 max-w-md items-center gap-4 rounded-[1.6rem] bg-espresso py-2.5 pr-2.5 pl-5 text-sm text-white shadow-[0_16px_40px_-12px_rgba(66,52,33,0.55)]">
+                <motion.span key={toast.message} initial={{ opacity: 0.3 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="line-clamp-2 min-w-0 leading-snug">{toast.message}</motion.span>
                 {toast.action}
             </motion.div>}
         </AnimatePresence>

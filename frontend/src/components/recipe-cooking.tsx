@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { RotateCcw, SunMedium } from "lucide-react";
 
+import { CartButton } from "@/components/ingredient-cart";
 import { Roll } from "@/components/roll";
 import { formatQuantity, stepParts } from "@/lib/amount";
 import { success, tick } from "@/lib/haptics";
@@ -83,13 +84,17 @@ export function useWakeLock(active: boolean) {
     }, [active]);
 }
 
-export function IngredientChecklist({ ingredients, checked, onToggle }: { ingredients: { name: string; amount: number; unit: string }[]; checked: Set<number>; onToggle: (index: number) => void }) {
+/** cart: rechts neben jeder Zutat das Wagen-Symbol für die Einkaufsliste (has: steht schon drauf). */
+export function IngredientChecklist({ ingredients, checked, onToggle, cart }: {
+    ingredients: { name: string; amount: number; unit: string }[]; checked: Set<number>; onToggle: (index: number) => void;
+    cart?: { has: (index: number) => boolean; add: (index: number) => void };
+}) {
     return <ul className="mt-3">
         {ingredients.map((ingredient, index) => {
             const isChecked = checked.has(index);
-            return <li key={`${ingredient.name}-${index}`} className="border-b border-espresso/[0.07] last:border-0">
+            return <li key={`${ingredient.name}-${index}`} className="flex items-center gap-1 border-b border-espresso/[0.07] last:border-0">
                 <button type="button" role="checkbox" aria-checked={isChecked} onClick={() => onToggle(index)}
-                    className="group flex w-full items-center gap-3 py-3 text-left text-[15px] select-none [-webkit-touch-callout:none] focus-visible:outline-none">
+                    className="group flex min-w-0 flex-1 items-center gap-3 py-3 text-left text-[15px] select-none [-webkit-touch-callout:none] focus-visible:outline-none">
                     <CheckCircle checked={isChecked} />
                     <span className="min-w-0 flex-1 leading-snug">
                         <span className={`strike ${isChecked ? "text-bark/50" : "text-espresso"}`} data-checked={isChecked}>{ingredient.name}</span>
@@ -98,6 +103,8 @@ export function IngredientChecklist({ ingredients, checked, onToggle }: { ingred
                         <Roll value={formatQuantity(ingredient.amount, ingredient.unit)} from="below" />
                     </span>
                 </button>
+                {cart && <CartButton name={ingredient.name} active={cart.has(index)} onClick={() => cart.add(index)}
+                    className={`-mr-2 grid h-10 w-10 shrink-0 place-items-center rounded-full transition active:scale-90 ${cart.has(index) ? "bg-saffron/30 text-espresso" : "text-bark/70 hover:bg-cream hover:text-espresso"}`} />}
             </li>;
         })}
     </ul>;

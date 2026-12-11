@@ -3,7 +3,7 @@
 
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { BookOpen, Check, ChevronDown, LoaderCircle, Plus, RotateCcw, Sparkles, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Check, ChevronDown, LoaderCircle, Palette, Plus, RotateCcw, Sparkles, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
 
 import { dive, success, tick, warn } from "@/lib/haptics";
 import { Chef, EXAM_JURY, KitchenProfile, Region, SkillInfo, StageDetail, Station, World, WorldSummary, examType, juryName, rankLabel, stationLabel, worldStars, xpProgress } from "@/lib/reise";
@@ -15,6 +15,7 @@ import { Point, ReiseMap } from "@/components/reise-map";
 import { StationContext, StationView } from "@/components/reise-station";
 import { TastingLoader } from "@/components/reise-tasting";
 import { Guestbook } from "@/components/reise-visit";
+import { ThemeForm } from "@/components/reise-theme";
 import { ChefPortrait, XpBar, cssVars, ease } from "@/components/reise-ui";
 import { Toast, useToast } from "@/components/toast";
 
@@ -41,7 +42,7 @@ function summarize(world: World): WorldSummary {
     return {
         id: world.id, name: world.name, emoji: world.emoji, icon: world.icon, icon_pending: world.icon_pending,
         meal: world.meal, recipe_type: world.recipe_type, tagline: world.tagline, rules: world.rules, accent: world.accent,
-        started: world.started, planning: world.planning, plan_error: world.plan_error,
+        started: world.started, planning: world.planning, plan_error: world.plan_error, theme: world.theme, archived: world.archived,
         region: region ? { number: region.number, name: region.name } : null, done,
     };
 }
@@ -55,13 +56,17 @@ export function ReiseView() {
     const [arrivedFrom, setArrivedFrom] = useState<string | null>(null);
     const [shaking, setShaking] = useState<string | null>(null);
     const [layer, setLayer] = useState<Layer | null>(null);
-    const [sheet, setSheet] = useState<"worlds" | "profile" | "lexicon" | "wish" | null>(null);
+    const [sheet, setSheet] = useState<"worlds" | "profile" | "lexicon" | "wish" | "theme" | null>(null);
+    const [archiveOpen, setArchiveOpen] = useState(false);
     const [sparkle, setSparkle] = useState<string | null>(null);
     const [deleting, setDeleting] = useState<string | null>(null);
     const { toast, show, hide } = useToast(4000);
     const pushed = useRef(false);
 
     const shownWorld = world && world.id === worldId ? world : null;
+    // Archivierte Welten stehen nur noch im Archiv-Teil der Welten-Auswahl.
+    const activeWorlds = worlds?.filter((item) => !item.archived) ?? null;
+    const archivedWorlds = worlds?.filter((item) => item.archived) ?? [];
     const cleared = profile?.cleared ?? NO_EXAMS;
     const progress = xpProgress(profile?.xp ?? 0, cleared);
     const stars = shownWorld ? worldStars(shownWorld) : null;
@@ -77,7 +82,8 @@ export function ReiseView() {
                 setWorlds(list);
                 setLoadError(null);
                 const stored = localStorage.getItem(WORLD_KEY);
-                setWorldId((current) => list.some((item) => item.id === current) ? current : (list.find((item) => item.id === stored) ?? list[list.length - 1])?.id ?? null);
+                const active = list.filter((item) => !item.archived);
+                setWorldId((current) => active.some((item) => item.id === current) ? current : (active.find((item) => item.id === stored) ?? active[active.length - 1])?.id ?? null);
             })
             .catch((error) => setLoadError(message(error)));
     }, []);
@@ -191,7 +197,7 @@ export function ReiseView() {
         try {
             const result = await reiseApi.save(stage.id);
             success();
-            show(result.already_saved ? "Steht schon in deinem Kochbuch." : "Im Kochbuch gespeichert – nur das Rezept, ohne Lernkarten.");
+            show(result.already_saved ? "Steht schon in deinem Kochbuch." : "Rezept im Kochbuch gespeichert.");
             return true;
         } catch (error) {
             warn();
@@ -216,13 +222,46 @@ export function ReiseView() {
             await reiseApi.deleteWorld(id);
             tick();
             const rest = (worlds ?? []).filter((item) => item.id !== id);
+            const active = rest.filter((item) => !item.archived);
             setWorlds(rest);
             setDeleting(null);
-            if (worldId === id) { setWorld(null); setWorldId(rest[rest.length - 1]?.id ?? null); }
+            if (worldId === id) { setWorld(null); setWorldId(active[active.length - 1]?.id ?? null); }
             if (!rest.length) setSheet(null);
         } catch (error) {
             show(message(error));
         }
+    }
+
+    /** Ins Archiv oder zurück. Eine zurückgeholte Welt wird gleich geöffnet. */
+    async function archiveWorld(item: WorldSummary, archived: boolean) {
+        tick();
+        try {
+            await reiseApi.archive(item.id, archived);
+            const next = (worlds ?? []).map((entry) => entry.id === item.id ? { ...entry, archived } : entry);
+            const active = next.filter((entry) => !entry.archived);
+            setWorlds(next);
+            setDeleting(null);
+            if (archived) {
+                if (worldId === item.id) { setWorld(null); setArrivedFrom(null); setWorldId(active[active.length - 1]?.id ?? null); }
+                show(`„${item.name}“ ist im Archiv.`);
+            } else {
+                setArrivedFrom(null);
+                setWorldId(item.id);
+                setSheet(null);
+                show(`„${item.name}“ ist zurück.`);
+            }
+        } catch (error) {
+            warn();
+            show(message(error));
+        }
+    }
+
+    /** Thema gesetzt, gewechselt oder herausgenommen. */
+    function themed(next: World, note: string) {
+        setWorld(next);
+        setWorlds((list) => list?.map((item) => item.id === next.id ? summarize(next) : item) ?? list);
+        setSheet(null);
+        show(note);
     }
 
     /** Der Wunsch ist eingeplant: Die Station funkelt auf der Karte. */
@@ -253,7 +292,7 @@ export function ReiseView() {
 
     const open = layer && (layer.kind === "station" || layer.kind === "exam") ? allStations.find((item) => item.station.id === layer.stationId) ?? null : null;
     const chef = profile?.chef ?? "m";
-    const stationContext: StationContext = { recipeType: shownWorld?.recipe_type ?? "meal", cleared, chef, onSubmit: submit, onJudged: judged };
+    const stationContext: StationContext = { recipeType: shownWorld?.recipe_type ?? "meal", cleared, chef, onSubmit: submit, onJudged: judged, notify: show };
     const accent = shownWorld?.accent ?? worlds?.find((item) => item.id === worldId)?.accent ?? "#f0b429";
 
     return <MotionConfig reducedMotion="user">
@@ -302,6 +341,14 @@ export function ReiseView() {
                     ? <Centered><LoaderCircle size={28} className="animate-spin text-r-accent" aria-label="Lädt" /></Centered>
                     : worlds.length === 0
                         ? <Welcome chef={chef} onCreate={openCreator} />
+                        : !activeWorlds?.length
+                            ? <Centered>
+                                <Archive size={30} className="text-r-muted" aria-hidden="true" />
+                                <p className="mt-4 font-display text-2xl text-r-ink">Alle Welten liegen im Archiv</p>
+                                <p className="mt-2 text-sm leading-6 text-r-muted">Hol eine zurück oder erschaffe eine neue. Sterne, XP und Fortschritt sind alle noch da.</p>
+                                <button type="button" onClick={() => { tick(); setArchiveOpen(true); setSheet("worlds"); }} className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-full bg-r-accent px-6 text-sm font-bold text-r-on-accent"><ArchiveRestore size={16} aria-hidden="true" />Archiv öffnen</button>
+                                <button type="button" onClick={openCreator} className="mt-2 inline-flex min-h-12 items-center gap-2 rounded-full px-6 text-sm font-semibold text-r-muted"><Plus size={16} aria-hidden="true" />Neue Welt erschaffen</button>
+                            </Centered>
                         : !shownWorld
                             ? <Centered><LoaderCircle size={28} className="animate-spin text-r-accent" aria-label="Lädt" /></Centered>
                             : <>
@@ -310,7 +357,24 @@ export function ReiseView() {
                                     <div className="mt-2 flex flex-wrap gap-1.5">
                                         <span className="flex items-center gap-1.5 rounded-full bg-r-accent/15 px-2.5 py-1 text-[11px] font-semibold text-r-accent"><UtensilsCrossed size={12} aria-hidden="true" />Jede Station: {shownWorld.meal}</span>
                                         {shownWorld.rules.map((rule) => <span key={rule} className="rounded-full border border-r-line px-2.5 py-1 text-[11px] font-semibold text-r-muted">{rule}</span>)}
+                                        {shownWorld.theme
+                                            ? <button type="button" onClick={() => { tick(); setSheet("theme"); }} aria-label={`Thema: ${shownWorld.theme.label}. Ändern oder herausnehmen`}
+                                                className="flex items-center gap-1.5 rounded-full bg-r-accent px-2.5 py-1 text-[11px] font-bold text-r-on-accent transition active:scale-95">
+                                                <span aria-hidden="true">{shownWorld.theme.emoji}</span>Thema: {shownWorld.theme.label}
+                                            </button>
+                                            : <button type="button" onClick={() => { tick(); setSheet("theme"); }}
+                                                className="flex items-center gap-1.5 rounded-full border border-dashed border-r-line px-2.5 py-1 text-[11px] font-semibold text-r-muted transition active:scale-95">
+                                                <Palette size={12} aria-hidden="true" />Thema wählen
+                                            </button>}
                                     </div>
+                                    {shownWorld.holiday && <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}
+                                        className="mt-3 flex items-center gap-3 rounded-2xl border border-r-gold/40 bg-r-gold/10 px-4 py-3">
+                                        <motion.span animate={{ rotate: [0, -10, 10, -6, 0] }} transition={{ duration: 1.2, repeat: Infinity, repeatDelay: 2.4 }} className="text-2xl leading-none" aria-hidden="true">{shownWorld.holiday.emoji}</motion.span>
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block text-sm font-semibold text-r-ink">{shownWorld.holiday.label} steht an</span>
+                                            <span className="block text-xs leading-5 text-r-muted">Das nächste Gericht, das hier neu gekocht wird, ist ein Gericht {shownWorld.holiday.occasion}.</span>
+                                        </span>
+                                    </motion.div>}
                                     <AnimatePresence initial={false}>
                                         {wishTarget && <motion.button key="wish" type="button" onClick={() => { tick(); setSheet("wish"); }}
                                             initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
@@ -346,11 +410,11 @@ export function ReiseView() {
             <AnimatePresence>
                 {sheet === "worlds" && worlds && <Sheet key="worlds" title="Deine Welten" onClose={() => setSheet(null)}>
                     <ul className="space-y-2">
-                        {worlds.map((item) => {
+                        {(activeWorlds ?? []).map((item) => {
                             const active = item.id === worldId;
                             return <li key={item.id} className="relative">
                                 <button type="button" onClick={() => { tick(); setArrivedFrom(null); setWorldId(item.id); setSheet(null); }}
-                                    className={`flex w-full items-center gap-3 rounded-[1.4rem] border p-3 pr-14 text-left transition active:scale-[0.98] ${active ? "border-r-accent bg-r-accent/10" : "border-r-line bg-r-surface"}`}
+                                    className={`flex w-full items-center gap-3 rounded-[1.4rem] border p-3 pr-24 text-left transition active:scale-[0.98] ${active ? "border-r-accent bg-r-accent/10" : "border-r-line bg-r-surface"}`}
                                     style={cssVars({ "--r-accent": item.accent })}>
                                     <WorldIcon world={item} size="h-14 w-14" text="text-3xl" />
                                     <span className="min-w-0 flex-1">
@@ -366,7 +430,10 @@ export function ReiseView() {
                                             <button type="button" onClick={() => removeWorld(item.id)} className="min-h-9 rounded-full bg-r-exam px-3 text-xs font-bold text-white">Löschen</button>
                                             <button type="button" onClick={() => setDeleting(null)} aria-label="Abbrechen" className="grid h-9 w-9 place-items-center rounded-full text-r-muted"><X size={16} aria-hidden="true" /></button>
                                         </span>
-                                        : <button type="button" onClick={() => { tick(); setDeleting(item.id); }} aria-label={`${item.name} löschen`} className="grid h-10 w-10 place-items-center rounded-full text-r-muted transition active:scale-90"><Trash2 size={16} aria-hidden="true" /></button>}
+                                        : <span className="flex items-center">
+                                            <button type="button" onClick={() => archiveWorld(item, true)} aria-label={`${item.name} archivieren`} className="grid h-10 w-10 place-items-center rounded-full text-r-muted transition active:scale-90"><Archive size={16} aria-hidden="true" /></button>
+                                            <button type="button" onClick={() => { tick(); setDeleting(item.id); }} aria-label={`${item.name} löschen`} className="grid h-10 w-10 place-items-center rounded-full text-r-muted transition active:scale-90"><Trash2 size={16} aria-hidden="true" /></button>
+                                        </span>}
                                 </div>
                             </li>;
                         })}
@@ -375,6 +442,35 @@ export function ReiseView() {
                         className="mt-3 flex min-h-14 w-full items-center justify-center gap-2 rounded-[1.4rem] border-2 border-dashed border-r-line text-sm font-semibold text-r-muted transition active:scale-[0.98]">
                         <Plus size={16} aria-hidden="true" />Neue Welt erschaffen
                     </button>
+                    {archivedWorlds.length > 0 && <section className="mt-6">
+                        <button type="button" onClick={() => { tick(); setArchiveOpen((open) => !open); }} aria-expanded={archiveOpen}
+                            className="flex w-full items-center gap-2 py-1 text-left text-sm font-semibold text-r-muted transition active:scale-[0.99]">
+                            <Archive size={15} aria-hidden="true" />Archiv<span className="rounded-full bg-r-surface px-2 py-0.5 text-xs tabular-nums">{archivedWorlds.length}</span>
+                            <ChevronDown size={15} className={`ml-auto transition-transform ${archiveOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                        </button>
+                        <AnimatePresence initial={false}>
+                            {archiveOpen && <motion.ul key="archive" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease }} className="overflow-hidden">
+                                {archivedWorlds.map((item) => <li key={item.id} className="mt-2 flex items-center gap-3 rounded-[1.4rem] border border-r-line p-3" style={cssVars({ "--r-accent": item.accent })}>
+                                    <span className="opacity-60 grayscale-[0.5]"><WorldIcon world={item} size="h-11 w-11" text="text-2xl" /></span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate font-display text-base leading-tight font-semibold text-r-ink/80">{item.name}</span>
+                                        <span className="mt-0.5 block truncate text-xs text-r-muted">{item.region ? `Region ${item.region.number}` : item.meal}{item.done ? ` · ${item.done} gekocht` : ""}</span>
+                                    </span>
+                                    {deleting === item.id
+                                        ? <span className="flex shrink-0 items-center gap-1 rounded-full border border-r-line bg-r-raised p-1 shadow-lg">
+                                            <button type="button" onClick={() => removeWorld(item.id)} className="min-h-9 rounded-full bg-r-exam px-3 text-xs font-bold text-white">Löschen</button>
+                                            <button type="button" onClick={() => setDeleting(null)} aria-label="Abbrechen" className="grid h-9 w-9 place-items-center rounded-full text-r-muted"><X size={16} aria-hidden="true" /></button>
+                                        </span>
+                                        : <span className="flex shrink-0 items-center gap-0.5">
+                                            <button type="button" onClick={() => archiveWorld(item, false)} className="flex min-h-9 items-center gap-1.5 rounded-full bg-r-accent/15 px-3 text-xs font-bold text-r-accent transition active:scale-95">
+                                                <ArchiveRestore size={14} aria-hidden="true" />Zurückholen
+                                            </button>
+                                            <button type="button" onClick={() => { tick(); setDeleting(item.id); }} aria-label={`${item.name} löschen`} className="grid h-9 w-9 place-items-center rounded-full text-r-muted transition active:scale-90"><Trash2 size={15} aria-hidden="true" /></button>
+                                        </span>}
+                                </li>)}
+                            </motion.ul>}
+                        </AnimatePresence>
+                    </section>}
                 </Sheet>}
                 {sheet === "profile" && profile && <Sheet key="profile" title={chef === "f" ? "Deine Köchin" : "Dein Koch"} onClose={() => setSheet(null)}>
                     <div className="flex items-center gap-4">
@@ -413,12 +509,16 @@ export function ReiseView() {
                     }} />
                 </Sheet>}
                 {sheet === "lexicon" && <Sheet key="lexicon" title="Lexikon" onClose={() => setSheet(null)}><LexiconView /></Sheet>}
+                {sheet === "theme" && shownWorld && <Sheet key="theme" title="Thema der Welt" onClose={() => setSheet(null)}>
+                    <ThemeForm world={shownWorld} onChanged={themed} />
+                </Sheet>}
                 {sheet === "wish" && shownWorld && wishTarget && <Sheet key="wish" title="Wunsch-Station" onClose={() => setSheet(null)}>
                     <WishForm world={shownWorld} stationLabel={stationLabel(wishTarget)} onWished={wished} />
                 </Sheet>}
             </AnimatePresence>
 
-            <Toast toast={toast} onDismiss={hide} />
+            {/* Über Station und Blättern (z-60/65), damit „Auf der Einkaufsliste“ oder „Gespeichert“ dort auch zu sehen ist. */}
+            <div className="relative z-[70]"><Toast toast={toast} onDismiss={hide} lifted={layer !== null} /></div>
         </main>
     </MotionConfig>;
 }
