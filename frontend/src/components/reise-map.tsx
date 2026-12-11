@@ -7,7 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Award, Crown, Flag, Lock, RotateCcw, ScrollText, Sparkles, X } from "lucide-react";
 
 import { celebrate, pop } from "@/lib/haptics";
-import { Chef, EXAM_TITLES, GOLD_SEAL, GearKey, Region, Station, World, examPassed, examType, gearItem, gearSrc, regionPerfect, shortDate, stationLabel, stationStars } from "@/lib/reise";
+import { Chef, EXAM_TITLES, GOLD_SEAL, GearKey, Region, Station, World, examPassed, examType, gearItem, gearSrc, regionPerfect, shortDate, stationLabel, stationStars, visitorSrc } from "@/lib/reise";
 import { ShineSweep } from "@/components/reise-collection";
 import { Burst, ChefPortrait, CyclingLine, Plate, Point, Seal, Stars, ease, tint } from "@/components/reise-ui";
 
@@ -433,6 +433,12 @@ function StationNode({ node, center, shaking, sparkle, onClick }: { node: MapNod
             {face}
         </motion.button>
         {sparkle && !reduceMotion && <Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={22} distance={110} delay={0.7} />}
+
+        {/* Angekündigter Besuch: sein Icon wartet an der Station. */}
+        {station.visit && <motion.img src={visitorSrc(station.visit.key)} alt="" aria-hidden="true" draggable={false}
+            className={`pointer-events-none absolute -bottom-3 h-10 w-10 rounded-full border-2 border-r-gold object-cover shadow-[0_6px_14px_-4px_rgba(0,0,0,0.6)] ${labelLeft ? "-left-4" : "-right-4"}`}
+            initial={reduceMotion ? false : { scale: 0 }} animate={reduceMotion ? { scale: 1 } : { scale: 1, y: [0, -4, 0] }}
+            transition={reduceMotion ? undefined : { scale: { type: "spring", stiffness: 400, damping: 14, delay: 0.4 }, y: { duration: 2.2, repeat: Infinity, ease: "easeInOut" } }} />}
 
         {/* Schlüsselzutaten schweben versetzt neben dem Teller – auf der Seite ohne Beschriftung */}
         {!exam && !locked && (!isCurrent || generated) && station.float?.slice(0, 2).map((emoji, index) => {

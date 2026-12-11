@@ -14,6 +14,7 @@ import { ExamIntro } from "@/components/reise-exam";
 import { Point, ReiseMap } from "@/components/reise-map";
 import { StationContext, StationView } from "@/components/reise-station";
 import { TastingLoader } from "@/components/reise-tasting";
+import { Guestbook } from "@/components/reise-visit";
 import { ChefPortrait, XpBar, cssVars, ease } from "@/components/reise-ui";
 import { Toast, useToast } from "@/components/toast";
 
@@ -385,10 +386,13 @@ export function ReiseView() {
                         </div>
                     </div>
                     {progress.blocked && progress.next && <p className="mt-4 rounded-2xl border border-r-gold/40 bg-r-gold/10 px-4 py-3 text-sm leading-6 text-r-ink">
-                        Die XP für {rankLabel(progress.next)} hast du. Es fehlt nur noch die {progress.next.exam}: Deine nächste Regionsprüfung – egal in welcher Welt – wird dazu.
+                        Die XP für {rankLabel(progress.next)} hast du. {progress.next.exam === "Inspektor"
+                            ? "Es fehlt nur noch der Stern vom Inspektor: Er kommt unangekündigt zu einer deiner nächsten fünf Stationen und will mindestens 85 Punkte sehen."
+                            : `Es fehlt nur noch die ${progress.next.exam}: Deine nächste Regionsprüfung – egal in welcher Welt – wird dazu.`}
                     </p>}
                     <GearGrid gear={profile.gear} />
                     <Certificates certificates={profile.certificates} />
+                    <Guestbook inspections={profile.inspections ?? 0} showInspections={cleared.includes(9)} />
                     <Skills skills={profile.skills} />
                     <section className="mt-7">
                         <h3 className="font-display text-xl font-semibold">Freischaltungen</h3>

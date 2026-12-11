@@ -292,6 +292,9 @@ class LearnProfile(Base):
     gear: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     # Gesellen- and Meisterbrief: rank, date, score, the exam photo (thumbnail), world and region – kept here for good.
     certificates: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # Visits (phase 5): cooldown (stations until the next visit may come), since_inspector (stations since the inspector's
+    # last visit) and passes (inspections with 85+, one per star rank).
+    visits: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -388,6 +391,9 @@ class LearnStage(Base):
     image_data: Mapped[str | None] = mapped_column(Text)
     thumbnail_data: Mapped[str | None] = mapped_column(Text)
     saved_recipe_id: Mapped[UUID | None] = mapped_column(Uuid)
+    # Visit (phase 5), rolled when the station is generated: {"key": None} for nobody, otherwise the visitor's key, whether
+    # it is announced, its task (photos, request, question …) and "done" with the attempt it came to.
+    visit: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -415,4 +421,6 @@ class LearnAttempt(Base):
     extra_images: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     # Meisterprüfung: the photo of the second course.
     second_image: Mapped[str | None] = mapped_column(Text)
+    # Photos an announced visit asked for (Lebensmittelkontrolle, Tellerwäscher).
+    visit_images: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

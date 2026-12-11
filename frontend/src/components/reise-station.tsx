@@ -9,11 +9,12 @@ import {
 } from "lucide-react";
 
 import { success, tick, warn } from "@/lib/haptics";
-import { Attempt, Chef, EXAM_JURY, Lesson as LessonData, LessonCard, LessonCardKind, Region, SKILLS, Station, StageDetail, TastingResult, juryName, lastTip, stationLabel, stationStars } from "@/lib/reise";
+import { Attempt, Chef, EXAM_JURY, Lesson as LessonData, LessonCard, LessonCardKind, Region, SKILLS, Station, StageDetail, StationVisit, TastingResult, juryName, lastTip, stationLabel, stationStars } from "@/lib/reise";
 import { SubmissionInput, reiseApi } from "@/lib/reise-api";
 import { ExamView } from "@/components/reise-exam";
 import { Submit } from "@/components/reise-submit";
 import { TastingLoader } from "@/components/reise-tasting";
+import { FridgeCheck, VisitBanner, VisitEntrance } from "@/components/reise-visit";
 import { Attempts, BackButton, CyclingLine, DiveLayer, Point, Stars, ease, tint } from "@/components/reise-ui";
 
 /** Was die Station von der Reise-Ansicht braucht, um Abgabe und Verkostung zu zeigen. */
@@ -53,6 +54,20 @@ const EXAM_LINES = [
     "Nichts wird verraten …",
 ];
 
+/** Ein angekündigter Besuch tritt einmal pro Station im Vollbild auf (danach nur noch über das Banner). */
+const seenKey = (stageId: string) => `reise-visit-seen-${stageId}`;
+function firstSight(stage: StageDetail): StationVisit | null {
+    const visit = stage.visit;
+    if (!visit || !(stage.phase === "ready" || visit.task.waiting)) return null;
+    try {
+        if (window.localStorage.getItem(seenKey(stage.id))) return null;
+        window.localStorage.setItem(seenKey(stage.id), "1");
+    } catch {
+        return null;
+    }
+    return visit;
+}
+
 /**
  * Eine Station: Beim ersten Öffnen erzeugt die KI das Gericht (Fortschritt kommt vom Backend), danach zeigt sie
  * die Lektion. Beim Zurückkehren ist alles sofort da.
@@ -66,6 +81,7 @@ export function StationView({ station, region, origin, radius, context, onClose,
     const [error, setError] = useState<string | null>(null);
     const [round, setRound] = useState(0);
     const [watching, setWatching] = useState<{ attempt: Attempt; replay: boolean } | null>(null);
+    const [entrance, setEntrance] = useState<StationVisit | null>(null);
     const lastPhase = useRef<string | null>(null);
 
     useEffect(() => {
@@ -84,6 +100,8 @@ export function StationView({ station, region, origin, radius, context, onClose,
                 lastPhase.current = stage.phase;
                 setDetail(stage);
                 setError(null);
+                const visit = firstSight(stage);
+                if (visit) setEntrance(visit);
                 if (stage.phase === "generating") timer = window.setTimeout(() => load(false), 1800);
             } catch (caught) {
                 if (!cancelled) setError(caught instanceof Error ? caught.message : "Die Station konnte nicht geladen werden.");
@@ -104,7 +122,16 @@ export function StationView({ station, region, origin, radius, context, onClose,
         }
     }
 
+    /** Kühlschrank-Check: erst das Foto (oder überspringen), dann kocht die KI. */
+    async function fridge(body: { fridge?: string; skip?: boolean }) {
+        await reiseApi.generate(station.id, body);
+        tick();
+        setDetail(null);
+        setRound((value) => value + 1);
+    }
+
     const ready = detail?.phase === "ready" && (detail.lesson || detail.exam) ? detail : null;
+    const waiting = detail?.phase === "planned" && detail.visit?.task.waiting ? detail.visit : null;
     const exam = station.kind === "exam";
     return <motion.div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={station.title}>
         <DiveLayer origin={origin} radius={radius} background={`linear-gradient(to bottom, ${exam ? tint("var(--r-exam)", 34) : tint(region.tone, 40)}, var(--r-bg) 55%)`} />
@@ -116,7 +143,10 @@ export function StationView({ station, region, origin, radius, context, onClose,
                         onChanged={(next) => setDetail((current) => current ? { ...current, exam: next } : current)} />
                     : ready && ready.lesson
                     ? <Lesson key="lesson" stage={ready} lesson={ready.lesson} region={region} scrolled={scrolled} context={context} onClose={onClose} onSave={onSave}
-                        onWatch={(attempt) => { tick(); setWatching({ attempt, replay: attempt.phase === "judged" }); }} />
+                        onWatch={(attempt) => { tick(); setWatching({ attempt, replay: attempt.phase === "judged" }); }}
+                        onReplayVisit={(visit) => { tick(); setEntrance(visit); }} />
+                    : waiting
+                    ? <FridgeCheck key="fridge" visit={waiting} onClose={onClose} onFridge={(photo) => fridge({ fridge: photo })} onSkip={() => fridge({ skip: true })} />
                     : <Kitchen key="kitchen" station={station} detail={detail} error={error ?? (detail?.phase === "failed" ? detail.error : null)} onRetry={retry} onClose={onClose} />}
             </AnimatePresence>
         </motion.div>
@@ -126,6 +156,9 @@ export function StationView({ station, region, origin, radius, context, onClose,
                 jury={exam ? EXAM_JURY : juryName(context.cleared)} exam={exam} cleared={context.cleared} chef={context.chef}
                 replay={watching.replay} onJudged={watching.replay ? undefined : context.onJudged}
                 onDone={() => { setWatching(null); reiseApi.stage(station.id).then(setDetail).catch(() => {}); }} />}
+        </AnimatePresence>
+        <AnimatePresence>
+            {entrance && <VisitEntrance key="visit" visitKey={entrance.key} line={entrance.intro} onDone={() => setEntrance(null)} />}
         </AnimatePresence>
     </motion.div>;
 }
@@ -173,9 +206,9 @@ function Kitchen({ station, detail, error, onRetry, onClose }: { station: Statio
     </motion.div>;
 }
 
-function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onWatch }: {
+function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onWatch, onReplayVisit }: {
     stage: StageDetail; lesson: LessonData; region: Region; scrolled: boolean; context: StationContext;
-    onClose: () => void; onSave: (stage: StageDetail) => Promise<boolean>; onWatch: (attempt: Attempt) => void;
+    onClose: () => void; onSave: (stage: StageDetail) => Promise<boolean>; onWatch: (attempt: Attempt) => void; onReplayVisit: (visit: StationVisit) => void;
 }) {
     const station = stage;
     const [cardsOn, setCardsOn] = useState(true);
@@ -240,6 +273,8 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
                     })}
                 </div>
             </motion.div>
+
+            {stage.visit && <motion.div {...reveal(0.16)}><VisitBanner visit={stage.visit} onReplay={() => stage.visit && onReplayVisit(stage.visit)} /></motion.div>}
 
             {station.attempts.length > 0 && <motion.div {...reveal(0.18)}><Attempts attempts={station.attempts} tone={region.tone} emoji={station.emoji} image={station.image} onWatch={onWatch} /></motion.div>}
 
@@ -331,7 +366,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
         </div>
 
         <AnimatePresence>
-            {submitting && <Submit key="submit" title={lesson.title} minutesHint={lesson.minutes} recipeType={context.recipeType} onClose={() => setSubmitting(false)}
+            {submitting && <Submit key="submit" title={lesson.title} minutesHint={lesson.minutes} recipeType={context.recipeType} visit={stage.visit ?? null} onClose={() => setSubmitting(false)}
                 photoHints={lesson.steps.flatMap((step) => step.cards.filter((card) => card.kind === "foto").map((card) => card.text))}
                 onSubmit={async (input) => { await context.onSubmit(stage, input); setSubmitting(false); }} />}
         </AnimatePresence>

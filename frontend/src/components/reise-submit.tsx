@@ -7,9 +7,10 @@ import { Camera, ChefHat, ImagePlus, LoaderCircle, ScrollText, Timer, X } from "
 
 import { tick, warn } from "@/lib/haptics";
 import { compressImage } from "@/lib/image";
-import { checkScales } from "@/lib/reise";
+import { StationVisit, checkScales, visitor } from "@/lib/reise";
 import { SubmissionInput } from "@/lib/reise-api";
 import { ease } from "@/components/reise-ui";
+import { VisitorIcon } from "@/components/reise-visit";
 
 const TASTE = ["", "ungenießbar", "schlecht", "mäßig", "geht so", "okay", "ordentlich", "gut", "sehr gut", "hervorragend", "grandios"];
 const MAX_STEP_PHOTOS = 2;
@@ -21,8 +22,10 @@ export type ExamSubmit = { limit: number | null; elapsed: number | null; courses
  * Die Abgabe: Foto vom fertigen Gericht (Pflicht), bis zu zwei Zwischenfotos (je +10 % XP) und die
  * Selbsteinschätzung. Die Jury kann nicht probieren – Geschmack und Skalen sind ihre Zunge.
  */
-export function Submit({ title, photoHints, minutesHint, recipeType, exam = null, onClose, onSubmit }: {
+export function Submit({ title, photoHints, minutesHint, recipeType, exam = null, visit = null, onClose, onSubmit }: {
     title: string; photoHints: string[]; minutesHint: number | null; recipeType: string; exam?: ExamSubmit | null;
+    /** Ein angekündigter Besuch: Kontrollfotos (Lebensmittelkontrolle, Tellerwäscher), Erklärung (Kochschüler), Zeit (Mittagsansturm). */
+    visit?: StationVisit | null;
     onClose: () => void; onSubmit: (input: SubmissionInput) => Promise<void>;
 }) {
     const scales = checkScales(recipeType);
@@ -36,18 +39,26 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
     const [issue, setIssue] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    const visitLabels = visit?.task.photos ?? [];
+    const [visitPhotos, setVisitPhotos] = useState<(string | null)[]>(visitLabels.map(() => null));
+    const [explanation, setExplanation] = useState("");
+    const student = visit?.key === "schueler";
+    const rush = visit?.key === "ansturm" ? visit.task.minutes ?? null : null;
+    const limit = exam?.limit ?? rush;
     const parsed = Number.parseInt(minutes, 10);
     const minutesValue = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-    const overTime = Boolean(exam?.limit && minutesValue && minutesValue > exam.limit);
+    const overTime = Boolean(limit && minutesValue && minutesValue > limit);
+    const missingVisitPhoto = visitLabels.findIndex((_, index) => !visitPhotos[index]);
 
-    async function pick(event: ChangeEvent<HTMLInputElement>, target: "photo" | "second" | "step") {
+    async function pick(event: ChangeEvent<HTMLInputElement>, target: "photo" | "second" | "step" | number) {
         const file = event.target.files?.[0];
         event.target.value = "";
         if (!file) return;
         try {
-            const image = await compressImage(file, target === "step" ? 1024 : 1280);
+            const image = await compressImage(file, target === "photo" || target === "second" ? 1280 : 1024);
             tick();
-            if (target === "step") setStepPhotos((current) => [...current, image].slice(0, MAX_STEP_PHOTOS));
+            if (typeof target === "number") setVisitPhotos((current) => current.map((item, index) => index === target ? image : item));
+            else if (target === "step") setStepPhotos((current) => [...current, image].slice(0, MAX_STEP_PHOTOS));
             else if (target === "second") setSecondPhoto(image);
             else setPhoto(image);
             setError("");
@@ -60,8 +71,10 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
     const missing = !photo ? (courses ? `Noch: Foto von „${courses[0]}“` : "Erst ein Foto")
         : courses && !secondPhoto ? `Noch: Foto von „${courses[1]}“`
             : exam && stepPhotos.length < MAX_STEP_PHOTOS ? `Noch: ${MAX_STEP_PHOTOS - stepPhotos.length === 1 ? "1 Zwischenfoto" : `${MAX_STEP_PHOTOS} Zwischenfotos`}`
-                : !taste ? "Noch: Wie hat es geschmeckt?"
-                    : exam && !minutesValue ? "Noch: Wie lange hast du gebraucht?" : "";
+                : missingVisitPhoto >= 0 ? `Noch: ${visitLabels.length > 1 ? `Kontrollfoto ${missingVisitPhoto + 1}` : "Foto für den Besuch"}`
+                    : student && explanation.trim().length < 15 ? "Noch: Deine Erklärung für den Schüler"
+                        : !taste ? "Noch: Wie hat es geschmeckt?"
+                            : (exam || rush) && !minutesValue ? "Noch: Wie lange hast du gebraucht?" : "";
 
     async function submit() {
         if (!photo || missing || busy) return;
@@ -70,6 +83,7 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
         try {
             await onSubmit({
                 photo, step_photos: stepPhotos, second_photo: courses ? secondPhoto : null,
+                visit_photos: visitPhotos.filter((item): item is string => Boolean(item)), explanation: student ? explanation.trim() : "",
                 check: {
                     taste, scales: scales.map((scale, index) => ({ label: scale.label, value: scale.values[picked[index]] })),
                     minutes: minutesValue, issue: issue.trim(),
@@ -132,6 +146,32 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
                 })}
             </div>
 
+            {visit && (visitLabels.length > 0 || student) && <section className="mt-9 rounded-[1.75rem] border-2 p-4" style={{ borderColor: `color-mix(in oklab, ${visitor(visit.key).color} 55%, transparent)` }}>
+                <div className="flex items-center gap-3">
+                    <VisitorIcon visitKey={visit.key} size={44} />
+                    <div>
+                        <p className="text-[10px] font-bold tracking-[0.2em] text-r-muted uppercase">Für deinen Besuch · Pflicht</p>
+                        <p className="font-display text-lg leading-tight font-semibold text-r-ink">{visitor(visit.key).name}</p>
+                    </div>
+                </div>
+                {visitLabels.length > 0 && <div className={`mt-3 grid gap-3 ${visitLabels.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+                    {visitLabels.map((label, index) => {
+                        const image = visitPhotos[index];
+                        return <label key={label} className="relative flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-[1.4rem] border-2 border-dashed border-r-line bg-r-surface p-3 text-center text-xs leading-4 font-semibold text-r-muted transition active:scale-[0.98]">
+                            {image
+                                ? <><img src={image} alt={label} className="absolute inset-0 h-full w-full object-cover" /><span className="absolute inset-x-2 bottom-2 rounded-full bg-black/60 px-2 py-1 text-[10px] text-white backdrop-blur">Foto ändern</span></>
+                                : <><Camera size={22} aria-hidden="true" />{label}</>}
+                            <input type="file" accept="image/*" onChange={(event) => pick(event, index)} className="sr-only" aria-label={label} />
+                        </label>;
+                    })}
+                </div>}
+                {student && <label className="mt-3 block">
+                    <span className="block text-sm leading-6 text-r-ink">{visit.task.question}</span>
+                    <textarea value={explanation} onChange={(event) => setExplanation(event.target.value.slice(0, 1000))} rows={4} placeholder="Erklär es in deinen Worten – so, dass der Schüler es versteht."
+                        className="mt-2.5 w-full resize-none rounded-2xl border border-r-line bg-r-surface px-4 py-3 text-base leading-6 text-r-ink outline-none placeholder:text-r-muted/60 focus:border-r-accent" />
+                </label>}
+            </section>}
+
             <h2 className="mt-9 font-display text-2xl font-semibold text-r-ink">Deine Einschätzung</h2>
             <p className="mt-1 text-sm leading-6 text-r-muted">Die Jury kann nicht probieren. Sei ehrlich – das bringt dich weiter als ein geschönter Score.</p>
 
@@ -171,10 +211,13 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
                 <span className="mt-2.5 flex items-center gap-2">
                     <input type="number" inputMode="numeric" min={1} max={1440} value={minutes} onChange={(event) => setMinutes(event.target.value)} placeholder={minutesHint ? String(minutesHint) : ""}
                         className={`h-12 w-28 rounded-2xl border bg-r-surface px-4 text-base text-r-ink outline-none placeholder:text-r-muted/60 focus:border-r-accent ${overTime ? "border-r-exam" : "border-r-line"}`} />
-                    <span className="text-sm text-r-muted">{exam ? `Minuten · Vorgabe ${exam.limit ?? "–"} Min.` : "Minuten · optional"}</span>
+                    <span className="text-sm text-r-muted">{exam ? `Minuten · Vorgabe ${exam.limit ?? "–"} Min.` : rush ? `Minuten · Ansturm: ${rush} Min.` : "Minuten · optional"}</span>
                 </span>
                 {exam && <span className={`mt-1.5 flex items-center gap-1.5 text-xs leading-5 ${overTime ? "text-r-exam" : "text-r-muted"}`}>
                     <Timer size={13} aria-hidden="true" />{overTime ? "Über der Zeitvorgabe – das kostet Punkte bei „Zeit & Sorgfalt“. Bleib ehrlich." : exam.elapsed ? "Von deiner Uhr übernommen. Stimmt das?" : "Pflicht in der Prüfung – ehrlich bleiben."}
+                </span>}
+                {!exam && rush && <span className={`mt-1.5 flex items-center gap-1.5 text-xs leading-5 ${overTime ? "text-r-exam" : "text-r-muted"}`}>
+                    <Timer size={13} aria-hidden="true" />{overTime ? "Über der Zeit – kein Bonus vom Ansturm. Bleib trotzdem ehrlich." : "Pflicht beim Mittagsansturm – in der Zeit gibt es +30 Bonus-XP."}
                 </span>}
             </label>
 

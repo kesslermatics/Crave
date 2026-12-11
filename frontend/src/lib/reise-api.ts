@@ -1,12 +1,13 @@
 import { eventApi as api } from "@/lib/events";
-import { AttemptDetail, ExamInfo, KitchenProfile, Lexicon, StageDetail, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
+import { AttemptDetail, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, StageDetail, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
 
 export type WorldAnswer = { id: string; question: string; answer: string | string[]; profile: "equipment" | null; options: string[] };
 export type ProfileInput = Pick<KitchenProfile, "allergies" | "dislikes" | "equipment" | "missing_equipment" | "chef">;
 /** Abgabe: Foto vom fertigen Gericht, bis zu zwei Zwischenfotos (in Prüfungen Pflicht) und die Selbsteinschätzung.
- *  second_photo: der zweite Gang der Meisterprüfung. */
+ *  second_photo: der zweite Gang der Meisterprüfung. visit_photos und explanation: was ein angekündigter Besuch
+ *  verlangt (Kontrollfotos, die Antwort an den Kochschüler). */
 export type SubmissionInput = {
-    photo: string; step_photos: string[]; second_photo?: string | null;
+    photo: string; step_photos: string[]; second_photo?: string | null; visit_photos?: string[]; explanation?: string;
     check: { taste: number; scales: { label: string; value: string }[]; minutes: number | null; issue: string };
 };
 /** first_time: Die Station war die aktuelle und ist jetzt erledigt. exam: Prüfung – was weitergeht, entscheidet erst die Jury. */
@@ -23,7 +24,8 @@ export const reiseApi = {
     deleteWorld: (id: string) => api<void>(`/reise/worlds/${id}`, { method: "DELETE" }),
     retryPlanning: (id: string) => api<WorldSummary>(`/reise/worlds/${id}/plan`, { method: "POST" }),
     stage: (id: string) => api<StageDetail>(`/reise/stages/${id}`),
-    generate: (id: string) => api<{ phase: string }>(`/reise/stages/${id}/generate`, { method: "POST" }),
+    /** waiting: Der Kühlschrank-Check wartet auf das Foto vom Kühlschrank (fridge) oder aufs Überspringen (skip). */
+    generate: (id: string, body?: { fridge?: string; skip?: boolean }) => api<{ phase: string; waiting?: boolean }>(`/reise/stages/${id}/generate`, { method: "POST", body }),
     submit: (id: string, body: SubmissionInput) => api<SubmitResult>(`/reise/stages/${id}/submit`, { method: "POST", body }),
     attempt: (id: string) => api<AttemptDetail>(`/reise/attempts/${id}`),
     rejudge: (id: string) => api<AttemptDetail>(`/reise/attempts/${id}/judge`, { method: "POST" }),
@@ -35,4 +37,6 @@ export const reiseApi = {
     /** Wunsch-Station: Die KI passt das Gericht in die Welt ein (oder sagt, warum es nicht passt) und gibt die Welt zurück. */
     wish: (worldId: string, text: string) => api<World>(`/reise/worlds/${worldId}/wish`, { method: "POST", body: { text } }),
     lexicon: () => api<Lexicon>("/reise/lexicon"),
+    /** Alle Besuche bisher, neueste zuerst (Gästebuch und Zeitungsarchiv). */
+    guestbook: () => api<{ visits: GuestbookEntry[] }>("/reise/guestbook"),
 };

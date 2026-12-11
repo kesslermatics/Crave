@@ -150,49 +150,55 @@ So ist es gebaut (Phase 4):
 - **Perfekte Regionen:** Haben alle Stationen einer Region drei Sterne und ist das Siegel golden, wird die Region golden: Band und Banner in Gold, Glitzern, „Perfekt“-Chip. Im Moment, in dem es passiert, gibt es eine Karte in der Verkostung und einen Funkenregen am Banner.
 - **Wunsch-Stationen:** Ab der Gesellenprüfung darf man sich pro Region eine Station wünschen, ab der Meisterprüfung zwei. Der Wunsch ersetzt die nächste noch nicht generierte Station der aktuellen Region (`role = "wunsch"`). Die KI prüft ihn gegen Format, Weltregeln und Küchenprofil, passt das Gericht an (z. B. leichter) oder lehnt freundlich mit Vorschlag ab; Allergien sind hart. Im Test mit den echten Modellen hat sie passende Wünsche angepasst, Kuchen in einer Mittagessen-Welt, Allergie-Konflikte und eine eingeschleuste Anweisung abgelehnt. Die Station leuchtet danach golden auf der Karte.
 
-## Besuche (Entwurf für Phase 5)
+## Besuche
 
-Ab und zu kommt jemand in deine Küche. Es gibt zwei Arten. Die meisten kommen **überraschend zur Verkostung**: Du kochst ganz normal, und erst bei der Auflösung steht jemand anderes in der Tür, mit eigenem Auftritt, eigener Stimme und eigenen Kriterien. Andere **kündigen sich vor dem Kochen an** und verändern die Aufgabe.
+Ab und zu kommt jemand in deine Küche. Es gibt zwei Arten. Die meisten kommen **überraschend zur Verkostung**: Du kochst ganz normal, und erst bei der Auflösung platzt jemand herein, mit eigenem Auftritt, eigener Stimme und eigenem Urteil. Andere **kündigen sich vor dem Kochen an** und verändern die Aufgabe. Die Jury der Station bewertet in beiden Fällen wie immer (Sterne, XP); der Besuch gibt sein Urteil obendrauf und bringt bei manchen Aufgaben Bonus-XP mit. Nur der Inspektor bewertet selbst.
+
+**Auftritt:** im Vollbild wie das „Objection!“-Meme: Blitz, Wackeln, Konzentrationslinien, der Ausruf in einer gezackten Comic-Blase, die freigestellte Figur rutscht von unten herein, dann tippt sich ihr Satz in eine Textbox mit Namensschild. Antippen beschleunigt und schließt. Überraschungsgäste platzen nach dem Feedback in die Verkostungs-Show (danach ihre Karte, dann die XP mit Bonus), der Inspektor gleich zu Beginn, angekündigte Besuche beim ersten Öffnen der Station (einmal pro Station, danach über das Banner in der Lektion). Ohne Animationen erscheint alles ruhig auf einmal.
 
 Überraschend zur Verkostung:
 
-| Besuch | Worauf er schaut | Belohnung / Besonderes |
+| Besuch | Worauf er schaut | Besonderes |
 |---|---|---|
-| Inspektor | alles, sehr streng; ab 85 Punkten bestanden | die Sterne-Ränge ★/★★/★★★, erst ab der Meisterprüfung |
-| Gordon Ramsay (selten, ca. 3 %) | roastet dich gnadenlos, egal wie gut es ist; ab 90 kommt widerwillig ein Lob | Roast-Urkunde, Bonus-XP fürs Überleben; öfter, je besser dein Ruf |
-| Restaurantkritiker | Gesamteindruck, Idee, Erzählung | eine kleine Zeitungskritik mit Schlagzeile |
-| Food-Influencerin | nur Optik und Foto | „Likes“-Zähler, Feed-Look |
+| Inspektor | alles, sehr streng; ab 85 Punkten bestanden | die Sterne-Ränge ★/★★/★★★, erst ab der Meisterprüfung (siehe unten) |
+| Gordon Ramsay (5 % aller Besuche) | roastet das Gericht gnadenlos, nie die Person; ab 90 kommt widerwillig ein Lob | +30 Bonus-XP fürs Überleben |
+| Restaurantkritiker (ab Chef de Partie) | Gesamteindruck, Idee, Erzählung | Kritik mit Schlagzeile im Feuilleton-Look |
+| Food-Influencerin | nur Optik und Foto | „Likes“-Zähler |
 | Oma | Herzhaftigkeit, Portion, „schmeckt wie früher“ | immer gnädig, dazu ein Geheimtipp |
-| Ernährungsberaterin | Gemüse, Balance, Nährwerte | Tipp zur Ernährung |
-| Hüter einer Küche: Nonna, Sushi-Meister, Saucier, Thai-Köchin | Echtheit (Sahne in der Carbonara …); kommt nur zu Gerichten seiner Küche | |
-| Kinder-Jury (der Neffe) | nur „lecker“ oder „igitt, was ist das Grüne“ | |
-| Fitness-Coach | Makros und Protein | |
-| Food-Wissenschaftler | erklärt, was in *deinem* Gericht chemisch passiert ist | Lernbonus |
-| Tellerwäscher | der Abwasch (Foto von der Spüle), Abwasch-Score pro Topf | |
+| Ernährungsberaterin | Gemüse, Balance, Nährwerte | nicht in Café-, Drink- und Cocktail-Welten |
+| Hüter einer Küche: Nonna, Sushi-Meister, Saucier, Thai-Köchin | Echtheit (Sahne in der Carbonara …) | nur zu Gerichten seiner Küche (die Lektion nennt die Küche); passt keine, kommt ein anderer Gast |
+| Der Neffe (5) | nur „lecker“ oder „igitt, was ist das Grüne“ | |
+| Fitness-Coach | Makros und Protein | nur in Welten mit ganzen Mahlzeiten |
+| Food-Wissenschaftler | erklärt, was in *deinem* Gericht chemisch passiert ist | +15 Bonus-XP |
 | Sommelier | schlägt ein Getränk vor und bewertet, wie gut sich das Gericht kombinieren lässt | |
 | Die Katze des Hauses | nichts, klaut im Text das Beste vom Teller | reiner Gag, sehr selten |
-| Dinner-Runde | vier Gäste geben je 1–10 mit Kommentar und sind sich uneinig | |
+| Dinner-Runde | vier Gäste geben je 1–10 mit einem Satz und sind sich uneinig | |
 
 Vor dem Kochen angekündigt:
 
-| Ereignis | Was sich ändert |
-|---|---|
-| Lebensmittelkontrolle | zusätzliche Pflichtfotos (Arbeitsplatz, getrennte Bretter, Kerntemperatur), jedes Mal ein anderer Schwerpunkt; Ergebnis ist eine Hygiene-Plakette Grün/Gelb/Rot |
-| Stammgast mit Sonderwunsch | eine Zusatzregel nur für dieses Gericht (die Handicaps aus den Events wiederverwenden) |
-| Mittagsansturm | Zeitdruck: unter X Minuten gibt es Bonus-XP |
-| Dein früheres Ich | ein altes Foto mit ähnlicher Technik daneben, als Vorher-Nachher |
-| Mystery-Zutat | eine Überraschungszutat muss rein |
-| Stromausfall | kein Ofen, nur eine Pfanne |
-| Kühlschrank-Check | Foto vom Kühlschrank, die KI baut daraus ein Gericht mit dem Lernziel der Station |
-| Bauer mit Kiste | eine saisonale Zutat muss rein |
-| Der Schüler | du erklärst einen Schritt selbst, die Jury bewertet die Erklärung |
+| Ereignis | Was sich ändert | Bonus-XP |
+|---|---|---|
+| Lebensmittelkontrolle | zwei Pflichtfotos nach dem Kochen, zufällig aus Arbeitsplatz, Brettern, Kühlschrank-Lagerung, Lappen und Kerntemperatur; Ergebnis ist eine Hygiene-Plakette Grün (ab 8), Gelb (ab 5) oder Rot | 20 bei Grün |
+| Tellerwäscher | Pflichtfoto von der Spüle; je weniger Abwasch, desto besser | 10 ab 7/10 |
+| Stammgast mit Sonderwunsch | ein Wunsch für dieses Gericht (z. B. „ohne Knoblauch“), den der Koch einbaut | 15 ab 7/10 |
+| Mittagsansturm | Zeitlimit: Rezeptzeit minus ein Fünftel, auf 5 Minuten abgerundet, mindestens 10; die Zeit ist bei der Abgabe Pflicht | 30, wenn in der Zeit |
+| Dein früheres Ich | das älteste Gericht mit einer gemeinsamen Fähigkeit (mindestens eine Woche alt) kommt mit, als Vorher-Nachher | 15 |
+| Mystery-Zutat | eine Überraschungszutat muss rein (ohne Allergien und Abneigungen) | 20 ab 6/10 |
+| Stromausfall | kein Ofen, keine Geräte, nur Herd und eine Pfanne (nur Welten mit ganzen Mahlzeiten) | 15 |
+| Kühlschrank-Check | vor dem Kochen ein Foto vom Kühlschrank, der Koch baut daraus das Gericht mit dem Lernziel der Station; überspringen geht, dann ohne Besuch (nur Welten mit ganzen Mahlzeiten) | 20 |
+| Bauer mit Kiste | eine Zutat der deutschen Saison des aktuellen Monats muss rein | 15 ab 6/10 |
+| Der Kochschüler | fragt nach dem Warum eines Schritts (aus einer „Warum?“-Karte); bei der Abgabe erklärst du es, er bewertet die Erklärung | 20 ab 7/10 |
 
-Drumherum:
+Regeln:
 
-- **Gästebuch** im Profil: jeder Besuch mit Avatar, Datum und Urteil. Wer noch nie da war, steht als „???“ drin.
-- **Zeitungsarchiv:** Kritiken, Inspektor-Ergebnisse, Roasts und Hygiene-Plaketten als Zeitungsausschnitte.
-- **Häufigkeit:** höchstens ein Besuch alle 3–4 Stationen. Jeder Gast hat eine Seltenheit, manche einen Mindestrang (Kritiker ab Chef de Partie, Inspektor ab der Meisterprüfung).
-- **Bilder:** 26 feste Ton-Icons in `frontend/public/reise/visitors/<schlüssel>.webp`, erzeugt mit `backend/scripts/reise_visitors.py` (siehe `docs/reise-avatare.md`).
+- **Häufigkeit:** Beim ersten Öffnen einer Station wird gewürfelt: 8 % Chance auf einen Besuch, danach mindestens 5 Stationen Pause. Im Schnitt kommt so etwa jede 18. Station Besuch. Wer kommt, ist zufällig: Ramsay mit 5 %, alle anderen nach Gewicht (häufig Oma, Influencerin und die Hüter der Küche, selten die Katze). Prüfungen und Nachhilfe-Stationen bekommen nie Besuch.
+- **Inspektor:** Ab der bestandenen Meisterprüfung kommt er unangekündigt zu einer der nächsten fünf Stationen (gleich verteilt, spätestens zur fünften, im Schnitt jede dritte), unabhängig vom normalen Würfeln. Er ersetzt die Jury dieser Station und bewertet strenger. Ab 85 Punkten ist die Inspektion bestanden: Die erste gibt den Rang ★ frei, die zweite ★★, die dritte ★★★ (die XP-Schwellen gelten weiter). Nach drei bestandenen Inspektionen kommt er nicht mehr.
+- **Urteil:** Nach der Jury ein zweiter KI-Aufruf in der Stimme des Besuchs (Ausruf, erster Satz, Urteil, Note 0–10, je nach Gast Schlagzeile, Getränk oder vier Gäste). Fällt er aus, sagt der Besuch nur einen kurzen Ersatzsatz und es gibt keinen Bonus. Im Test mit den echten Modellen kamen Roast, Kritik mit Schlagzeile, die uneinige Dinner-Runde und die Bewertung der Schüler-Erklärung sauber im Format; die Mystery-Zutat landete im Rezept.
+- **Gästebuch** im Profil: alle 26 Gäste als Raster, wer schon da war mit Icon und Anzahl (antippen zeigt jedes Urteil), wer noch nie da war als schwarze Silhouette mit „???“. Ab der Meisterprüfung steht dort auch der Stand der Sterne-Inspektionen.
+- **Zeitungsarchiv:** Kritiken, Inspektionen, Ramsay-Roasts und Hygiene-Plaketten als Zeitungsausschnitte, neueste zuerst.
+- **Karte:** Eine Station mit angekündigtem Besuch trägt sein Icon.
+- **Technik:** gewürfelt in `POST /reise/stages/{id}/generate` (`learn_stages.visit`, Zähler in `learn_profiles.visits`), Kontrollfotos in `learn_attempts.visit_images`, das Urteil in `verdict.visit`, Gästebuch über `GET /reise/guestbook`. Die Namen, Farben und Ausrufe stehen in `VISITORS` in `frontend/src/lib/reise.ts`, Gewichte, Aufgaben und Bonus in `backend/app/reise.py` (gleiche Schlüssel).
+- **Bilder:** 26 feste Ton-Icons in `frontend/public/reise/visitors/<schlüssel>.webp`, erzeugt mit `backend/scripts/reise_visitors.py`, dazu freigestellt in `visitors/cut/` für die Auftritte (`backend/scripts/reise_cutouts.py`). Die Jury (Ausbilder, Küchenchef, Prüfungsausschuss) hat eigene Figuren in `reise/jury`, die in der Verkostung je nach Ergebnis springen oder den Kopf schütteln; beim Rang-Aufstieg steht der freigestellte Koch im Vollbild (siehe `docs/reise-avatare.md`).
 
 ## Phasen
 
@@ -201,7 +207,7 @@ Drumherum:
 2. **Verkostung, Sterne & XP** (gebaut, am 10.12.2026 mit den echten Modellen durchgespielt): Abgabe, Jury, Sterne, XP, Fähigkeiten (Stufe und Form), Versuche pro Station, beim Nachkochen Hinweise aus dem letzten Versuch, neues Porträt bei jedem Rang-Aufstieg (feste Bilder, siehe „Bilder und Deko“). Bis Phase 3 wurde die Regionsprüfung wie eine Station bewertet; solche alten, noch offenen Prüfungen bereitet der Server beim Start neu als echte Prüfung vor.
 3. **Prüfungen** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Regionsprüfung mit Theorie, Nachhilfe und Nachprüfung, Tor-Animation, Siegel, Gesellen- und Meisterprüfung, Jury-Wechsel. Details unter „Prüfungen“.
 4. **Immersion & Sammeln** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Wahrzeichen-Bilder pro Region, Avatar-Ausrüstung, Profil mit Fähigkeiten-Netz, Lexikon und Urkunden, perfekte Regionen in Gold, Wunsch-Stationen. Details unter „Sammeln“.
-5. **Besuche & Sterne-Ära:** Inspektor mit den Sterne-Rängen, alle Besuche aus „Besuche“, Gästebuch und Zeitungsarchiv. Die Icons sind schon erzeugt.
+5. **Besuche & Sterne-Ära** (gebaut, mit Fake-KI im Browser durchgespielt, Besuchs-Prompts einmal mit den echten Modellen): Inspektor mit den Sterne-Rängen, alle Besuche mit Vollbild-Auftritt, Gästebuch und Zeitungsarchiv, Jury-Figuren und Rang-Aufstieg im Vollbild. Details unter „Besuche“.
 6. **Welt-Themen & Feiertage:** Pro Welt lässt sich ein Thema zuschalten (z. B. „passend zum Advent“). Bis man es wieder herausnimmt, werden die Gerichte thematisch passend, alles andere (Regionen, Lernziele, Regeln) bleibt gleich. Dazu eine automatische Feiertagserkennung, die einzelne Gerichte zum Feiertag passend macht. Stationen werden deshalb weiter erst beim Öffnen generiert und nicht vorab.
 7. **Währung & Shop:** Münzen für gute Gerichte und ein Shop, z. B. um eine Station gegen ein anderes Gericht zu tauschen. Tauschen soll selten bleiben, denn die Reise soll gerade auch Neues beibringen.
 8. **Der Rivale:** eine feste Figur, die immer wieder dasselbe Gericht kocht (KI-Bild). Die Jury vergleicht beide Teller, und über die ganze Reise läuft eine Bilanz. Er wächst mit dir und kommentiert deine Fortschritte. Dazu Duelle mit Freunden: Beide kochen dasselbe Gericht, und die Jury entscheidet.

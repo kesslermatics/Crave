@@ -52,8 +52,8 @@ export const rankLabel = (rank: Rank) => rank.sub ? `${rank.title} · ${rank.sub
 export type Chef = "m" | "f";
 
 /** Das Bild des Kochs pro Rang: feste Bilder, einmal erzeugt mit backend/scripts/reise_avatars.py (gleiche Reihenfolge wie RANKS). */
-export const avatarSrc = (rankIndex: number, chef: Chef = "m") =>
-    `/reise/avatars/${chef === "f" ? "f" : "m"}/rank-${Math.min(RANKS.length - 1, Math.max(0, rankIndex))}.webp`;
+export const avatarSrc = (rankIndex: number, chef: Chef = "m", cut = false) =>
+    `/reise/avatars/${chef === "f" ? "f" : "m"}/${cut ? "cut/" : ""}rank-${Math.min(RANKS.length - 1, Math.max(0, rankIndex))}.webp`;
 
 /** Fester, weltübergreifender Fähigkeiten-Katalog. Jede Station trainiert ein bis zwei davon. */
 export const SKILLS = {
@@ -89,6 +89,8 @@ export type Attempt = {
     photo?: string | null;
     /** Nur bei Prüfungen: bestanden oder nicht (null bei Stationen). */
     passed?: boolean | null;
+    /** Wer bei diesem Versuch zu Besuch war (Phase 5). */
+    visit?: VisitKey | null;
 };
 export type StationState = "done" | "current" | "locked";
 /** planned → generating → ready (oder failed): Die KI erzeugt eine Station erst, wenn man sie öffnet. */
@@ -114,6 +116,8 @@ export type Station = {
     role: ExamType | "nachhilfe" | "wunsch" | null;
     /** Nachprüfung nach einer nicht bestandenen Prüfung. */
     retake: boolean;
+    /** Ein angekündigter Besuch, der noch auf die Abgabe wartet (Überraschungsgäste stehen hier nie). */
+    visit?: StationVisit | null;
 };
 export type Region = {
     id: string; number: number; name: string; theme: string; emoji: string; tone: string; decor: string[]; exam_quote: string; stations: Station[];
@@ -206,6 +210,8 @@ export type KitchenProfile = {
     certificates: Certificate[];
     /** Wunsch-Stationen pro Region (0 vor der Gesellenprüfung). */
     wishes: number;
+    /** Bestandene Inspektionen (0–3): jede gibt einen Sterne-Rang frei. */
+    inspections: number;
 };
 
 /** Ausrüstung: feste Gegenstände an Meilensteinen (gleiche Schlüssel und Reihenfolge wie GEAR in backend/app/reise.py).
@@ -254,6 +260,8 @@ export type TastingResult = {
     exam?: ExamResult | null;
     /** Ausrüstung, die mit diesem Versuch dazukam, und die Region, die damit perfekt wurde. */
     gear?: GearKey[]; perfect_region?: string | null;
+    /** Wer zu Besuch war und was er sagt (Phase 5); beim Inspektor bewertet er selbst und vergibt die Sterne-Ränge. */
+    visit?: VisitResult | null;
 };
 export type AttemptDetail = { id: string; stage_id: string; phase: Attempt["phase"]; error: string | null; photo: string | null; result: TastingResult | null };
 
@@ -302,3 +310,68 @@ export function worldStars(world: World) {
     const stations = world.regions.flatMap((region) => region.stations.filter((station) => station.kind === "station"));
     return { earned: stations.reduce((sum, station) => sum + stationStars(station), 0), total: stations.length * 3 };
 }
+
+/* ---------------------------------------------------------------- Besuche (Phase 5) */
+
+/** Wer zu Besuch kommen kann: gleiche Schlüssel wie VISITORS in backend/app/reise.py. Die Bilder liegen in
+ *  public/reise/visitors (rund) und public/reise/visitors/cut (freigestellt, für die Auftritte im Vollbild). */
+export type VisitKey =
+    | "inspektor" | "ramsay" | "kritiker" | "influencerin" | "oma" | "ernaehrung" | "nonna" | "sushi" | "saucier" | "thai" | "neffe"
+    | "fitness" | "wissenschaftler" | "sommelier" | "katze" | "dinner" | "lebensmittelkontrolle" | "tellerwaescher" | "stammgast"
+    | "ansturm" | "frueher" | "mystery" | "stromausfall" | "kuehlschrank" | "bauer" | "schueler";
+/** name, wer es ist (title), der Ausruf beim angekündigten Auftritt, die Farbe des Auftritts und was die Note misst. */
+export type Visitor = { name: string; title: string; shout: string; color: string; rating: string; announced: boolean };
+export const VISITORS: Record<VisitKey, Visitor> = {
+    inspektor: { name: "Der Inspektor", title: "Sterne-Inspektion", shout: "INSPEKTION!", color: "#d4a72c", rating: "Urteil", announced: false },
+    ramsay: { name: "Gordon Ramsay", title: "Fernsehkoch", shout: "WHAT IS THIS?!", color: "#e53935", rating: "Ramsay-Note", announced: false },
+    kritiker: { name: "Der Kritiker", title: "Restaurantkritik", shout: "KRITIK!", color: "#b23a48", rating: "Kritik", announced: false },
+    influencerin: { name: "Die Influencerin", title: "Food-Content", shout: "CONTENT!", color: "#ec4899", rating: "Viral-Faktor", announced: false },
+    oma: { name: "Oma", title: "Familienbesuch", shout: "KIND, ESSEN!", color: "#f59e0b", rating: "Omas Note", announced: false },
+    ernaehrung: { name: "Die Ernährungsberaterin", title: "Ernährungscheck", shout: "BALANCE!", color: "#22c55e", rating: "Ausgewogenheit", announced: false },
+    nonna: { name: "Nonna", title: "Hüterin der italienischen Küche", shout: "MAMMA MIA!", color: "#16a34a", rating: "Echtheit", announced: false },
+    sushi: { name: "Der Sushi-Meister", title: "Hüter der japanischen Küche", shout: "HALT!", color: "#dc2626", rating: "Echtheit", announced: false },
+    saucier: { name: "Der Saucier", title: "Hüter der französischen Küche", shout: "SACRÉ BLEU!", color: "#3b82f6", rating: "Echtheit", announced: false },
+    thai: { name: "Die Thai-Köchin", title: "Hüterin der Thai-Küche", shout: "SAWADEE!", color: "#f97316", rating: "Echtheit", announced: false },
+    neffe: { name: "Dein Neffe", title: "5 Jahre, ehrlich", shout: "IGITT?!", color: "#38bdf8", rating: "Lecker-Faktor", announced: false },
+    fitness: { name: "Der Fitness-Coach", title: "Makro-Check", shout: "GAINS!", color: "#ef4444", rating: "Gym-Tauglichkeit", announced: false },
+    wissenschaftler: { name: "Der Food-Wissenschaftler", title: "Küchenchemie", shout: "HEUREKA!", color: "#a78bfa", rating: "Chemie", announced: false },
+    sommelier: { name: "Der Sommelier", title: "Getränkebegleitung", shout: "SANTÉ!", color: "#be123c", rating: "Kombinierbarkeit", announced: false },
+    katze: { name: "Die Katze", title: "wohnt hier", shout: "MIAU!", color: "#fb923c", rating: "Klau-Faktor", announced: false },
+    dinner: { name: "Die Dinner-Runde", title: "Vier Gäste, vier Meinungen", shout: "WIR BEWERTEN!", color: "#eab308", rating: "Schnitt", announced: false },
+    lebensmittelkontrolle: { name: "Die Lebensmittelkontrolle", title: "Vom Amt", shout: "KONTROLLE!", color: "#0ea5e9", rating: "Hygiene", announced: true },
+    tellerwaescher: { name: "Der Tellerwäscher", title: "Will pünktlich Feierabend", shout: "SO VIEL ABWASCH?!", color: "#60a5fa", rating: "Abwasch", announced: true },
+    stammgast: { name: "Der Stammgast", title: "Hat einen Sonderwunsch", shout: "WIE IMMER, CHEF!", color: "#d97706", rating: "Wunsch erfüllt", announced: true },
+    ansturm: { name: "Mittagsansturm", title: "Der Laden ist voll", shout: "VOLLES HAUS!", color: "#f43f5e", rating: "Tempo", announced: true },
+    frueher: { name: "Dein früheres Ich", title: "Ein Blick zurück", shout: "WEISST DU NOCH?", color: "#ca8a04", rating: "Fortschritt", announced: true },
+    mystery: { name: "Die Mystery-Kiste", title: "Pflichtzutat", shout: "MYSTERY!", color: "#facc15", rating: "Eingebaut", announced: true },
+    stromausfall: { name: "Stromausfall", title: "Nur Herd und eine Pfanne", shout: "SICHERUNG RAUS!", color: "#818cf8", rating: "Improvisation", announced: true },
+    kuehlschrank: { name: "Kühlschrank-Check", title: "Gekocht wird, was da ist", shout: "KÜHLSCHRANK AUF!", color: "#22d3ee", rating: "Resteküche", announced: true },
+    bauer: { name: "Der Bauer", title: "Bringt die Saisonkiste", shout: "FRISCH VOM FELD!", color: "#84cc16", rating: "Saisonzutat", announced: true },
+    schueler: { name: "Der Kochschüler", title: "Hat eine Frage", shout: "DARF ICH FRAGEN?", color: "#8b5cf6", rating: "Erklärung", announced: true },
+};
+export const VISIT_KEYS = Object.keys(VISITORS) as VisitKey[];
+export const visitor = (key: string) => VISITORS[key as VisitKey] ?? VISITORS.kritiker;
+export const visitorSrc = (key: string, cut = false) => `/reise/visitors/${cut ? "cut/" : ""}${key}.webp`;
+
+/** Die Figuren der Jury (freigestellt): Ausbilder, Küchenchef, Prüfungsausschuss und der Inspektor. */
+export const INSPECTOR_JURY = "Der Inspektor";
+export const juryFigure = (jury: string, exam = false) =>
+    exam || jury === EXAM_JURY ? "/reise/jury/cut/ausschuss.webp"
+        : jury === INSPECTOR_JURY ? visitorSrc("inspektor", true)
+            : jury === "Dein Küchenchef" ? "/reise/jury/cut/kuechenchef.webp" : "/reise/jury/cut/ausbilder.webp";
+
+/** Was ein angekündigter Besuch verlangt (das Backend schickt nur, was vor dem Kochen sichtbar sein darf). */
+export type VisitTask = {
+    photos?: string[]; request?: string; ingredient?: string; month?: string; minutes?: number; question?: string;
+    title?: string; date?: string; photo?: string; waiting?: boolean;
+};
+export type StationVisit = { key: VisitKey; intro: string; task: VisitTask };
+/** Das Urteil eines Besuchs in der Verkostung. Beim Inspektor: bestanden, wie viele Inspektionen, welcher Stern. */
+export type VisitResult = {
+    key: VisitKey; shout: string; line: string; text: string; rating: number | null; announced: boolean; bonus_xp: number;
+    headline?: string; pairing?: string; guests?: { name: string; score: number; text: string }[]; likes?: number;
+    badge?: "gruen" | "gelb" | "rot"; minutes?: number | null; in_time?: boolean; task?: string | null; question?: string | null;
+    passed?: boolean; passes?: number; needed?: number; pass_score?: number; star_rank?: number | null;
+};
+/** Ein Eintrag im Gästebuch: der Besuch mit Gericht, Foto und Datum. */
+export type GuestbookEntry = VisitResult & { attempt_id: string; date: string; photo: string | null; stage_id: string; station: string; emoji: string; world: string; score: number | null };
