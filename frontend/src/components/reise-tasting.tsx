@@ -5,9 +5,9 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUp, Award, LoaderCircle, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp, Trophy } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
-import { AttemptDetail, Chef, ExamResult, GOLD_SEAL, Objection, Rank, TastingResult, VisitResult, avatarSrc, juryFigure, rankLabel, starsFor, weightedScore, xpProgress } from "@/lib/reise";
+import { AttemptDetail, Chef, ExamResult, GOLD_SEAL, Objection, Rank, TastingResult, VisitResult, avatarSrc, juryFigure, rankLabel, starsFor, visitor, weightedScore, xpProgress } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
-import { Burst, CountUp, CyclingLine, Seal, XpBar, ease, tint } from "@/components/reise-ui";
+import { Burst, CountUp, CyclingLine, Seal, Stars, XpBar, ease, tint } from "@/components/reise-ui";
 import { Rewards } from "@/components/reise-collection";
 import { InspectionCard, ShoutBurst, VisitCard, VisitEntrance } from "@/components/reise-visit";
 import { TastingExtras } from "@/components/reise-objection";
@@ -189,8 +189,11 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
     photo?: string | null; warm?: boolean; replay?: boolean; extras?: Extras; onDone: () => void;
 }) {
     const reduceMotion = useReducedMotion();
-    const score = result.score ?? weightedScore(result.criteria);
-    const stars = starsFor(score);
+    const finalScore = result.score ?? weightedScore(result.criteria);
+    // Phase 7: Ein Überraschungsgast legt bis zu 10 Punkte auf das Jury-Urteil. Bis er da war, zeigt die Show nur die Jury.
+    const juryScore = result.jury_score ?? finalScore;
+    const juryStars = starsFor(juryScore);
+    const visitPoints = result.visit && result.visit.key !== "inspektor" ? result.visit.points ?? 0 : 0;
     const examResult = result.exam ?? null;
     const exam = examResult !== null;
     const passed = examResult?.passed ?? true;
@@ -239,6 +242,10 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
     const [rankClosed, setRankClosed] = useState(false);
     const [scrolled, setScrolled] = useState(false);
     const shown = (index: number) => step > index;
+    // Mit dem Auftritt des Gastes kommen seine Punkte dazu: Der Score zählt hoch, vielleicht ploppt ein Stern auf.
+    const boosted = visitPoints > 0 && shown(idx.visit);
+    const score = boosted ? finalScore : juryScore;
+    const stars = starsFor(score);
 
     // Mitscrollen: Jedes neue Element wird ins Bild geholt – außer man hat selbst nach oben gescrollt
     // oder übersprungen. Wer wieder ganz nach unten scrollt, wird wieder mitgenommen.
@@ -291,9 +298,9 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
             const timer = window.setTimeout(thud, 380);
             return () => window.clearTimeout(timer);
         }
-        const timers = Array.from({ length: stars }, (_, index) => window.setTimeout(index === 2 ? celebrate : pop, 250 + index * 430));
+        const timers = Array.from({ length: juryStars }, (_, index) => window.setTimeout(index === 2 ? celebrate : pop, 250 + index * 430));
         return () => timers.forEach((timer) => window.clearTimeout(timer));
-    }, [verdictShown, exam, stars, reduceMotion]);
+    }, [verdictShown, exam, juryStars, reduceMotion]);
 
     const background = `linear-gradient(to bottom, ${tint(exam ? "var(--r-exam)" : tone, 36)}, var(--r-bg) 58%)`;
     const animateIn = { initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.45, ease } };
@@ -313,7 +320,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
         <motion.div className="mx-auto w-full max-w-xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]"
             animate={exam && verdictShown && !reduceMotion ? { x: [0, -12, 10, -7, 4, 0] } : { x: 0 }} transition={{ duration: 0.45, delay: 0.38 }}>
             <JuryRow name={result.jury} exam={exam} decided={shown(n)}
-                mood={!shown(n) ? "tasting" : !verdictShown ? "idle" : exam ? (passed ? "happy" : "sad") : stars === 3 ? "happy" : stars === 0 ? "sad" : "okay"} />
+                mood={!shown(n) ? "tasting" : !verdictShown ? "idle" : exam ? (passed ? "happy" : "sad") : juryStars === 3 ? "happy" : juryStars === 0 ? "sad" : "okay"} />
             {photo && <Photo src={photo} />}
 
             <ul className="mt-6 space-y-2.5">
@@ -331,11 +338,11 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
 
             {shown(idx.score) && <motion.div data-follow {...animateIn} className="relative mt-5 overflow-hidden rounded-[1.75rem] border border-r-line bg-r-raised p-6 text-center shadow-xl">
                 <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">Gesamt</p>
-                <p className="mt-1 font-display text-7xl leading-none font-semibold text-r-ink"><CountUp to={score} duration={1.2} /><span className="text-2xl text-r-muted">/100</span></p>
+                <p className="mt-1 font-display text-7xl leading-none font-semibold text-r-ink"><CountUp to={score} from={boosted ? juryScore : 0} duration={boosted ? 0.9 : 1.2} /><span className="text-2xl text-r-muted">/100</span></p>
                 <div className={`mt-5 flex items-center justify-center gap-3 ${!exam ? "h-16" : passed && !gold ? "h-14" : "h-20"}`}>
-                    {!exam && verdictShown && [0, 1, 2].map((index) => <motion.span key={index}
+                    {!exam && verdictShown && [0, 1, 2].map((index) => <motion.span key={`${index}-${index < stars}`}
                         initial={reduceMotion ? false : { scale: 0, rotate: -60, opacity: 0 }} animate={{ scale: index < stars ? 1 : 0.8, rotate: 0, opacity: 1 }}
-                        transition={{ delay: 0.25 + index * 0.43, type: "spring", stiffness: 420, damping: 13 }} className="relative">
+                        transition={{ delay: boosted && index >= juryStars ? 0.35 : 0.25 + index * 0.43, type: "spring", stiffness: 420, damping: 13 }} className="relative">
                         <Star size={index === 1 ? 54 : 44} strokeWidth={1.5} className={index < stars ? "fill-r-gold text-r-gold drop-shadow-[0_4px_10px_var(--r-gold)]" : "fill-r-line text-r-muted/30"} />
                         {index < stars && index === stars - 1 && !reduceMotion && <Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={stars === 3 ? 26 : 12} distance={stars === 3 ? 170 : 90} />}
                     </motion.span>)}
@@ -371,7 +378,10 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 </div>
             </motion.div>}
 
-            {guest && shown(idx.visit) && <motion.div data-follow {...animateIn} className="mt-5"><VisitCard visit={guest} /></motion.div>}
+            {guest && shown(idx.visit) && <motion.div data-follow {...animateIn} className="mt-5">
+                <VisitCard visit={guest} />
+                {visitPoints > 0 && <VisitBonus name={visitor(guest.key).name} points={visitPoints} from={juryScore} to={finalScore} replay={replay} />}
+            </motion.div>}
 
             {shown(idx.xp) && <motion.div data-follow {...animateIn} className="mt-5 rounded-[1.75rem] border border-r-line bg-r-raised p-5">
                 <div className="flex items-center justify-between">
@@ -451,6 +461,29 @@ function SaffronCard({ saffron, replay, onFlown }: { saffron: NonNullable<Tastin
                 <span>{item.label}</span><span className="font-semibold text-r-ink tabular-nums">+{item.amount}</span>
             </motion.li>)}
         </ul>
+    </motion.div>;
+}
+
+/** Was ein Überraschungsgast auf das Urteil legt: seine Punkte, der Score vorher und nachher, ein Stern mehr? */
+function VisitBonus({ name, points, from, to, replay }: { name: string; points: number; from: number; to: number; replay: boolean }) {
+    const reduceMotion = useReducedMotion();
+    const before = starsFor(from);
+    const after = starsFor(to);
+    const more = after > before;
+    useEffect(() => { if (!replay && !reduceMotion) { if (more) celebrate(); else pop(); } }, [replay, reduceMotion, more]);
+    return <motion.div initial={reduceMotion || replay ? false : { opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.25, type: "spring", stiffness: 380, damping: 20 }}
+        className={`relative mt-2.5 overflow-hidden rounded-[1.5rem] border p-4 ${more ? "border-r-gold/60 bg-[radial-gradient(circle_at_80%_0%,color-mix(in_oklab,var(--r-gold)_22%,transparent),transparent_65%),var(--r-surface)]" : "border-r-line bg-r-surface"}`}>
+        <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-semibold text-r-ink">{name} legt drauf</p>
+            <span className="rounded-full bg-r-accent px-3 py-1 text-sm font-black text-r-on-accent tabular-nums">+{points} Punkte</span>
+        </div>
+        <div className="mt-2 flex items-center gap-3 text-r-ink">
+            <span className="font-display text-2xl font-semibold tabular-nums">{from}</span>
+            <span className="text-r-muted">→</span>
+            <span className="font-display text-2xl font-semibold text-r-gold tabular-nums">{to}</span>
+            <span className="relative ml-auto"><Stars count={after} size={18} />{more && !reduceMotion && !replay && <span className="absolute top-1/2 right-2"><Burst colors={["var(--r-gold)", "#ffffff"]} count={16} distance={80} delay={0.3} /></span>}</span>
+        </div>
+        <p className="mt-1 text-xs text-r-muted">{more ? (after === 3 ? "Damit sind es drei Sterne!" : "Damit gibt es einen Stern mehr!") : "Gezählt wird der Score mit den Punkten des Gastes."}</p>
     </motion.div>;
 }
 

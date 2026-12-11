@@ -1,6 +1,6 @@
 # Reise – Kochen lernen als Spiel
 
-Stand: 11.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1–7 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`). Phase 1 und 2 wurden mit den echten Modellen durchgespielt; Phase 3–6 im Browser mit einer Fake-KI und ihre neuen Prompts einmal mit den echten Modellen; Phase 7 bisher nur mit der Fake-KI.
+Stand: 11.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1–7 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`). Phase 1 und 2 wurden mit den echten Modellen durchgespielt; Phase 3–7 im Browser mit einer Fake-KI und ihre neuen Prompts einmal mit den echten Modellen.
 
 ## Idee
 
@@ -152,7 +152,9 @@ So ist es gebaut (Phase 4):
 
 ## Besuche
 
-Ab und zu kommt jemand in deine Küche. Es gibt zwei Arten. Die meisten kommen **überraschend zur Verkostung**: Du kochst ganz normal, und erst bei der Auflösung platzt jemand herein, mit eigenem Auftritt, eigener Stimme und eigenem Urteil. Andere **kündigen sich vor dem Kochen an** und verändern die Aufgabe. Die Jury der Station bewertet in beiden Fällen wie immer (Sterne, XP); der Besuch gibt sein Urteil obendrauf und bringt bei manchen Aufgaben Bonus-XP mit. Nur der Inspektor bewertet selbst.
+Ab und zu kommt jemand in deine Küche. Es gibt zwei Arten. Die meisten kommen **überraschend zur Verkostung**: Du kochst ganz normal, und erst bei der Auflösung platzt jemand herein, mit eigenem Auftritt, eigener Stimme und eigenem Urteil. Andere **kündigen sich vor dem Kochen an** und verändern die Aufgabe. Die Jury der Station bewertet in beiden Fällen wie immer; der Besuch gibt sein Urteil obendrauf und bringt bei manchen Aufgaben Bonus-XP mit. Nur der Inspektor bewertet selbst.
+
+**Bonuspunkte (seit Phase 7):** Ein Überraschungsgast legt aus seiner eigenen Note Punkte auf das Jury-Urteil: Note 6 → +2, 7 → +4, 8 → +6, 9 → +8, 10 → +10 (höchstens 100). Sterne, XP und Safran zählen nach dem Score mit den Punkten; in der Verkostung zählt der Score hoch, sobald der Gast aufgetreten ist, vielleicht mit einem Stern mehr. Es gibt nur Pluspunkte: Besuche sind Zufall, und viele Gäste bewerten gar nicht das Kochen (Klau-Faktor, Viral-Faktor). Angekündigte Besuche haben ihre Aufgabe statt Punkten, eingeladene Gäste geben keine (eine Einladung soll keine Sterne kaufen), der Inspektor ist selbst die Jury. Ein Einspruch prüft nur das Jury-Urteil neu; die Punkte des Gastes bleiben obendrauf.
 
 **Auftritt:** im Vollbild wie das „Objection!“-Meme: Blitz, Wackeln, Konzentrationslinien, der Ausruf in einer gezackten Comic-Blase, die freigestellte Figur rutscht von unten herein, dann tippt sich ihr Satz in eine Textbox mit Namensschild. Antippen beschleunigt und schließt. Überraschungsgäste platzen nach dem Feedback in die Verkostungs-Show (danach ihre Karte, dann die XP mit Bonus), der Inspektor gleich zu Beginn, angekündigte Besuche beim ersten Öffnen der Station (einmal pro Station, danach über das Banner in der Lektion). Ohne Animationen erscheint alles ruhig auf einmal.
 
@@ -185,7 +187,7 @@ Vor dem Kochen angekündigt:
 | Dein früheres Ich | das älteste Gericht mit einer gemeinsamen Fähigkeit (mindestens eine Woche alt) kommt mit, als Vorher-Nachher | 15 |
 | Mystery-Zutat | eine Überraschungszutat muss rein (ohne Allergien und Abneigungen) | 20 ab 6/10 |
 | Stromausfall | kein Ofen, keine Geräte, nur Herd und eine Pfanne (nur Welten mit ganzen Mahlzeiten) | 15 |
-| Kühlschrank-Check | vor dem Kochen ein Foto vom Kühlschrank, der Koch baut daraus das Gericht mit dem Lernziel der Station; überspringen geht, dann ohne Besuch (nur Welten mit ganzen Mahlzeiten) | 20 |
+| ~~Kühlschrank-Check~~ | abgeschafft am 11.12.2026 (der Kühlschrank ist meist leer): kommt nicht mehr und lässt sich nicht einladen; schon gezogene Stationen funktionieren weiter, im Gästebuch zählt er nur, wenn er schon da war | – |
 | Bauer mit Kiste | eine Zutat der deutschen Saison des aktuellen Monats muss rein | 15 ab 6/10 |
 | Der Kochschüler | fragt nach dem Warum eines Schritts (aus einer „Warum?“-Karte); bei der Abgabe erklärst du es, er bewertet die Erklärung | 20 ab 7/10 |
 
@@ -276,7 +278,7 @@ Bewusst nicht im Laden: Prüfungen überspringen oder Sterne kaufen.
 4. **Immersion & Sammeln** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Wahrzeichen-Bilder pro Region, Avatar-Ausrüstung, Profil mit Fähigkeiten-Netz, Lexikon und Urkunden, perfekte Regionen in Gold, Wunsch-Stationen. Details unter „Sammeln“.
 5. **Besuche & Sterne-Ära** (gebaut, mit Fake-KI im Browser durchgespielt, Besuchs-Prompts einmal mit den echten Modellen): Inspektor mit den Sterne-Rängen, alle Besuche mit Vollbild-Auftritt, Gästebuch und Zeitungsarchiv, Jury-Figuren und Rang-Aufstieg im Vollbild. Details unter „Besuche“.
 6. **Welt-Themen & Feiertage** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts mit den echten Modellen getestet und nachgeschärft): Pro Welt ein Thema mit KI-Prüfung, das neue Gerichte prägt, bis man es herausnimmt; ein Feiertagskalender, der pro Welt und Feiertag ein Gericht festlich macht. Stationen werden deshalb weiter erst beim Öffnen generiert und nicht vorab. Details unter „Themen und Feiertage“.
-7. **Safran & Laden** (gebaut, mit Fake-KI im Browser durchgespielt): Safran als Währung mit Flug in die Leiste, Laden mit Kartenstilen, Gästen, Trainings- und Extra-Wunsch-Stationen, Neu malen, dazu unterwegs 50:50-Joker, Einspruch, Zeitungskritik und Station tauschen; kostenloser Chat pro Station. Details unter „Safran und Laden“.
+7. **Safran & Laden** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Safran als Währung mit Flug in die Leiste, Laden mit Kartenstilen, Gästen, Trainings- und Extra-Wunsch-Stationen, Neu malen, dazu unterwegs 50:50-Joker, Einspruch, Zeitungskritik und Station tauschen; kostenloser Chat pro Station. Details unter „Safran und Laden“.
 8. **Der Rivale:** eine feste Figur, die immer wieder dasselbe Gericht kocht (KI-Bild). Die Jury vergleicht beide Teller, und über die ganze Reise läuft eine Bilanz. Er wächst mit dir und kommentiert deine Fortschritte. Dazu Duelle mit Freunden: Beide kochen dasselbe Gericht, und die Jury entscheidet.
 9. **Dein Restaurant:** Gerichte mit 90+ setzt ein Scout auf deine eigene Speisekarte. Das Restaurant verdient passiv Safran (Phase 7), abhängig von Karte und Ruf; der Ruf macht seltene Gäste wahrscheinlicher.
 

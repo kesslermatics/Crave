@@ -295,6 +295,8 @@ export type TastingResult = {
     visit?: VisitResult | null;
     /** Safran aus diesem Urteil (Phase 7): Posten, Summe und der Stand davor. */
     saffron?: { items: SaffronItem[]; total: number; before: number } | null;
+    /** Score der Jury allein; score enthält dazu die Bonuspunkte eines Überraschungsgastes (Phase 7). */
+    jury_score?: number;
 };
 export type SaffronItem = { key: string; label: string; amount: number };
 /** Einspruch gegen ein Urteil: was die Person schrieb, was die Jury antwortet, Score vorher und nachher. */
@@ -392,6 +394,8 @@ export const VISITORS: Record<VisitKey, Visitor> = {
     schueler: { name: "Der Kochschüler", title: "Hat eine Frage", shout: "DARF ICH FRAGEN?", color: "#8b5cf6", rating: "Erklärung", announced: true },
 };
 export const VISIT_KEYS = Object.keys(VISITORS) as VisitKey[];
+/** Gäste, die nicht mehr kommen (Kühlschrank-Check seit 11.12.2026). Im Gästebuch zählen sie nur, wenn sie schon da waren. */
+export const RETIRED_VISITORS: VisitKey[] = ["kuehlschrank"];
 export const visitor = (key: string) => VISITORS[key as VisitKey] ?? VISITORS.kritiker;
 export const visitorSrc = (key: string, cut = false) => `/reise/visitors/${cut ? "cut/" : ""}${key}.webp`;
 
@@ -414,8 +418,8 @@ export type VisitResult = {
     headline?: string; pairing?: string; guests?: { name: string; score: number; text: string }[]; likes?: number;
     badge?: "gruen" | "gelb" | "rot"; minutes?: number | null; in_time?: boolean; task?: string | null; question?: string | null;
     passed?: boolean; passes?: number; needed?: number; pass_score?: number; star_rank?: number | null;
-    /** Phase 7: im Laden bestellte Kritik, eingeladener Gast. */
-    commissioned?: boolean; invited?: boolean;
+    /** Phase 7: im Laden bestellte Kritik, eingeladener Gast, Bonuspunkte eines Überraschungsgastes auf das Jury-Urteil (0–10). */
+    commissioned?: boolean; invited?: boolean; points?: number;
 };
 /** Ein Eintrag im Gästebuch: der Besuch mit Gericht, Foto und Datum. */
 export type GuestbookEntry = VisitResult & { attempt_id: string; date: string; photo: string | null; stage_id: string; station: string; emoji: string; world: string; score: number | null;

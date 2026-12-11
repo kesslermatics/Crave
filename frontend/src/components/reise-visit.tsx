@@ -7,7 +7,7 @@ import { Camera, Clock, Heart, LoaderCircle, Newspaper, ShieldCheck, SkipForward
 
 import { pop, thud, tick } from "@/lib/haptics";
 import { compressImage } from "@/lib/image";
-import { GuestbookEntry, RANKS, StationVisit, VISIT_KEYS, VisitKey, VisitResult, VisitTask, shortDate, visitor, visitorSrc } from "@/lib/reise";
+import { GuestbookEntry, RANKS, RETIRED_VISITORS, StationVisit, VISIT_KEYS, VisitKey, VisitResult, VisitTask, shortDate, visitor, visitorSrc } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
 import { BackButton, Burst, CountUp, ease } from "@/components/reise-ui";
 
@@ -226,6 +226,7 @@ export function VisitCard({ visit, compact = false }: { visit: VisitResult; comp
         {visit.task && <p className="mt-3 text-xs text-r-muted">Aufgabe: <span className="font-semibold text-r-ink">{visit.task}</span></p>}
         {visit.question && <p className="mt-3 text-xs leading-5 text-r-muted">Die Frage: <span className="text-r-ink">{visit.question}</span></p>}
 
+        {compact && (visit.points ?? 0) > 0 && <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-r-accent/15 px-3 py-1 text-xs font-bold text-r-accent">+{visit.points} Punkte aufs Urteil</p>}
         {!compact && bonus && <p className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${visit.bonus_xp > 0 ? "bg-r-accent text-r-on-accent" : "bg-r-line text-r-muted"}`}>
             <Sparkles size={13} aria-hidden="true" />{visit.bonus_xp > 0 ? `+${visit.bonus_xp} Bonus-XP` : `Kein Bonus – den gibt es ${bonus.when}`}
         </p>}
@@ -368,12 +369,14 @@ export function Guestbook({ inspections, showInspections }: { inspections: numbe
         return map;
     }, [visits]);
     const news = (visits ?? []).filter((entry) => NEWS[entry.key]);
+    // Abgeschaffte Gäste (Kühlschrank-Check) stehen nur im Gästebuch, wenn sie schon da waren.
+    const keys = VISIT_KEYS.filter((key) => !RETIRED_VISITORS.includes(key) || byKey.has(key));
     const opened = open ? byKey.get(open) ?? [] : [];
 
     return <section className="mt-7">
         <div className="flex items-baseline justify-between gap-3">
             <h3 className="flex items-center gap-2 font-display text-xl font-semibold"><Users size={18} className="text-r-accent" aria-hidden="true" />Gästebuch</h3>
-            {visits && <span className="text-xs font-semibold text-r-muted">{byKey.size} von {VISIT_KEYS.length} Gästen</span>}
+            {visits && <span className="text-xs font-semibold text-r-muted">{byKey.size} von {keys.length} Gästen</span>}
         </div>
         {showInspections && <p className="mt-2 flex items-center gap-3 rounded-2xl border border-r-gold/40 bg-r-gold/10 px-4 py-3 text-sm leading-6 text-r-ink">
             <span className="flex shrink-0 gap-0.5">{[0, 1, 2].map((index) => <Star key={index} size={16} className={index < inspections ? "fill-r-gold text-r-gold" : "fill-r-line text-r-muted/40"} aria-hidden="true" />)}</span>
@@ -384,7 +387,7 @@ export function Guestbook({ inspections, showInspections }: { inspections: numbe
         {visits && <>
             {visits.length === 0 && <p className="mt-2 text-sm leading-6 text-r-muted">Noch war niemand da. Besuche kommen selten und unangekündigt – manche kündigen sich an, wenn du eine Station öffnest.</p>}
             <ul className="mt-3 grid grid-cols-4 gap-2">
-                {VISIT_KEYS.map((key) => {
+                {keys.map((key) => {
                     const seen = byKey.get(key);
                     return <li key={key}>
                         <button type="button" disabled={!seen} onClick={() => { tick(); setOpen(open === key ? null : key); }} aria-expanded={open === key}
