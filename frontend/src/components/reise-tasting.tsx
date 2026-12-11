@@ -10,6 +10,7 @@ import { reiseApi } from "@/lib/reise-api";
 import { Burst, CountUp, CyclingLine, Seal, Stars, XpBar, ease, tint } from "@/components/reise-ui";
 import { Rewards } from "@/components/reise-collection";
 import { InspectionCard, ShoutBurst, VisitCard, VisitEntrance } from "@/components/reise-visit";
+import { RivalBattle, RivalCard } from "@/components/reise-rival";
 import { TastingExtras } from "@/components/reise-objection";
 import { SaffronBar, SaffronIcon, useSaffron } from "@/components/reise-saffron";
 
@@ -214,14 +215,18 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
     const best = result.best_before ?? null;
     const n = result.criteria.length;
     const visitSteps = guest ? 1 : 0;
+    // Der Rivale (Phase 8) platzt nach dem Feedback herein; nie zusammen mit einem Besuch.
+    const rivalDuel = result.rival ?? null;
+    const rivalSteps = rivalDuel ? 1 : 0;
     // Safran (Phase 7): eine eigene Karte nach den XP, die Fäden fliegen in die Leiste oben.
     const saffron = result.saffron && result.saffron.total > 0 ? result.saffron : null;
     const saffronSteps = saffron ? 1 : 0;
-    const idx = { score: n + 1, verdict: n + 2, feedback: n + 3, visit: n + 4, xp: n + 4 + visitSteps, saffron: n + 5 + visitSteps, rank: n + 5 + visitSteps + saffronSteps };
+    const extraSteps = visitSteps + rivalSteps;
+    const idx = { score: n + 1, verdict: n + 2, feedback: n + 3, visit: n + 4, rival: n + 4 + visitSteps, xp: n + 4 + extraSteps, saffron: n + 5 + extraSteps, rank: n + 5 + extraSteps + saffronSteps };
 
     // Wartezeit nach jeder Phase, bis die nächste erscheint. Kommt das Ergebnis nach dem Warten (warm), hat die Jury schon „probiert“.
-    const waits = useMemo(() => [warm ? 500 : 1600, ...result.criteria.map(() => 720), 1500, exam ? 1700 : 650 + 3 * 430, 1100, ...(guest ? [2400] : []), 1700, ...(saffron ? [1900] : [])],
-        [result.criteria, exam, warm, guest, saffron]);
+    const waits = useMemo(() => [warm ? 500 : 1600, ...result.criteria.map(() => 720), 1500, exam ? 1700 : 650 + 3 * 430, 1100, ...(guest ? [2400] : []), ...(rivalDuel ? [2400] : []), 1700, ...(saffron ? [1900] : [])],
+        [result.criteria, exam, warm, guest, rivalDuel, saffron]);
     const total = rankUp ? idx.rank + 1 : idx.xp + 1 + saffronSteps;
     // Die Safran-Leiste bleibt auf dem Stand vor diesem Urteil, bis die Fäden fliegen (auch wenn das Profil vorher nachlädt).
     const { hold } = useSaffron();
@@ -237,8 +242,9 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
     const saffronLanded = () => { saffronFlown.current = true; releaseHold.current?.(); };
     const [step, setStep] = useState(reduceMotion ? total : 0);
     // Der Auftritt im Vollbild: der Inspektor vor der Show, ein Gast vor seiner Karte (ohne Animationen gleich zu Beginn).
-    const [entrance, setEntrance] = useState<"inspector" | "guest" | null>(!replay && (inspection || (guest && reduceMotion)) ? (inspection ? "inspector" : "guest") : null);
+    const [entrance, setEntrance] = useState<"inspector" | "guest" | "rival" | null>(replay ? null : inspection ? "inspector" : reduceMotion && guest ? "guest" : reduceMotion && rivalDuel ? "rival" : null);
     const guestShown = useRef(Boolean(replay || reduceMotion));
+    const rivalShown = useRef(Boolean(replay || reduceMotion));
     const [rankClosed, setRankClosed] = useState(false);
     const [scrolled, setScrolled] = useState(false);
     const shown = (index: number) => step > index;
@@ -276,6 +282,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
         if (step >= total || entrance) return;
         const timer = window.setTimeout(() => {
             if (guest && step === idx.visit && !guestShown.current) { guestShown.current = true; setEntrance("guest"); return; }
+            if (rivalDuel && step === idx.rival && !rivalShown.current) { rivalShown.current = true; setEntrance("rival"); return; }
             if (step >= 1 && step <= n) tick();
             else if (step === idx.score) tick();
             else if (step === idx.xp && gained > 0) success();
@@ -283,10 +290,11 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
             setStep(step + 1);
         }, step === 0 ? 250 : waits[step - 1]);
         return () => window.clearTimeout(timer);
-    }, [step, total, waits, n, idx.score, idx.visit, idx.xp, idx.rank, gained, entrance, guest]);
+    }, [step, total, waits, n, idx.score, idx.visit, idx.rival, idx.xp, idx.rank, gained, entrance, guest, rivalDuel]);
 
     function entranceDone() {
         if (entrance === "guest" && step === idx.visit) setStep(idx.visit + 1);
+        if (entrance === "rival" && step === idx.rival) setStep(idx.rival + 1);
         setEntrance(null);
     }
 
@@ -383,6 +391,10 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 {visitPoints > 0 && <VisitBonus name={visitor(guest.key).name} points={visitPoints} from={juryScore} to={finalScore} replay={replay} />}
             </motion.div>}
 
+            {rivalDuel && shown(idx.rival) && <motion.div data-follow {...animateIn} className="mt-5">
+                <RivalCard duel={rivalDuel} score={finalScore} photo={photo} />
+            </motion.div>}
+
             {shown(idx.xp) && <motion.div data-follow {...animateIn} className="mt-5 rounded-[1.75rem] border border-r-line bg-r-raised p-5">
                 <div className="flex items-center justify-between">
                     <span className="text-sm font-semibold text-r-ink">{rankLabel((rankUp && !rankClosed ? before : after).rank)}</span>
@@ -428,6 +440,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
             {entrance === "inspector" && inspection && <VisitEntrance key="inspector" visitKey="inspektor" shout={inspection.shout}
                 line={`Heute probiere ich. Ab ${inspection.pass_score ?? 85} Punkten gibt es einen Stern – geschenkt wird hier nichts.`} onDone={entranceDone} />}
             {entrance === "guest" && guest && <VisitEntrance key="guest" visitKey={guest.key} shout={guest.shout} line={guest.line} onDone={entranceDone} />}
+            {entrance === "rival" && rivalDuel && <RivalBattle key="rival" duel={rivalDuel} score={finalScore} photo={photo} onDone={entranceDone} />}
         </AnimatePresence>
     </motion.div>;
 }

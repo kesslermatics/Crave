@@ -3,6 +3,7 @@ chef on a rank-up. Reads the square pictures and writes a transparent WEBP of th
 
     frontend/public/reise/visitors/<key>.webp  →  frontend/public/reise/visitors/cut/<key>.webp
     frontend/public/reise/jury/<key>.webp      →  frontend/public/reise/jury/cut/<key>.webp
+    frontend/public/reise/rival/<look>.webp    →  frontend/public/reise/rival/cut/<look>.webp
     frontend/public/reise/avatars/m/rank-3.webp →  frontend/public/reise/avatars/m/cut/rank-3.webp
 
 Runs locally with no API calls (the background-removal model is downloaded once, about 180 MB):
@@ -21,10 +22,10 @@ from PIL import Image
 from rembg import new_session, remove
 
 ROOT = Path(__file__).resolve().parents[2] / "frontend" / "public" / "reise"
-FOLDERS = ["visitors", "jury", "avatars/m", "avatars/f"]
+FOLDERS = ["visitors", "jury", "rival", "avatars/m", "avatars/f"]
 MODEL = "isnet-general-use"
 # Pictures where the default model cuts away parts of the figure (light, round shapes in a group): u2net keeps them.
-MODEL_FOR = {"visitors/dinner": "u2net"}
+MODEL_FOR = {"visitors/dinner": "u2net", "rival/2": "u2net"}
 
 
 def sources(only: list[str]) -> list[Path]:

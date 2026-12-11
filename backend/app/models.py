@@ -300,6 +300,9 @@ class LearnProfile(Base):
     # Shop state: {"skins": [owned map styles], "invite": a guest invited to the next station, "credited": progress from
     # before phase 7 paid out}.
     shop: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Phase 8, the rival: {"since": stations since his last duel, "wins", "losses", "draws"} – the record counts every
+    # station once, with its best result.
+    rival: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -423,6 +426,10 @@ class LearnStage(Base):
     # ([{"role": "user" | "chef", "text", "photo", "at"}]).
     swapped: Mapped[str | None] = mapped_column(String(200))
     chat: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # Phase 8: the rival, rolled when the station is first opened ({"key": None} for nobody). If he comes, his dish is made
+    # with the recipe (score, level, lines, flaws, picture) and stays hidden until the tasting; "best" is the best duel
+    # result so far (loss → draw → win), and after a win he doesn't come back to this station.
+    rival: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

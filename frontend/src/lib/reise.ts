@@ -93,6 +93,8 @@ export type Attempt = {
     visit?: VisitKey | null;
     /** Phase 7: Einspruch eingelegt, Zeitungskritik bestellt. */
     objection?: boolean; review?: boolean;
+    /** Phase 8: das Duell gegen den Rivalen bei diesem Versuch, aus deiner Sicht. */
+    rival?: DuelOutcome | null;
 };
 export type StationState = "done" | "current" | "locked";
 /** planned → generating → ready (oder failed): Die KI erzeugt eine Station erst, wenn man sie öffnet. */
@@ -125,6 +127,8 @@ export type Station = {
     special?: StationSpecial | null;
     /** Im Laden getauscht (Phase 7). */
     swapped?: boolean;
+    /** Phase 8: Der Rivale war hier; best ist dein bestes Duell. Vor dem ersten Duell steht hier nichts – niemand soll ihn kommen sehen. */
+    rival?: { best: DuelOutcome } | null;
 };
 export type Region = {
     id: string; number: number; name: string; theme: string; emoji: string; tone: string; decor: string[]; exam_quote: string; stations: Station[];
@@ -268,6 +272,8 @@ export type KitchenProfile = {
     wishes: number;
     /** Bestandene Inspektionen (0–3): jede gibt einen Sterne-Rang frei. */
     inspections: number;
+    /** Phase 8: die Bilanz gegen den Rivalen (null, bis er zum ersten Mal da war). figure: sein Aussehen, wächst mit deinem Rang. */
+    rival?: RivalRecord & { name: string; figure: number } | null;
     /** Phase 7: Safran, die einmalige Gutschrift für alten Fortschritt (nur in der Antwort, die sie gebucht hat),
      *  gekaufte Kartenstile und ein eingeladener Gast, der zur nächsten Station kommt. */
     saffron: number; gift?: number; skins: SkinKey[]; invite: VisitKey | null;
@@ -329,7 +335,28 @@ export type TastingResult = {
     saffron?: { items: SaffronItem[]; total: number; before: number } | null;
     /** Score der Jury allein; score enthält dazu die Bonuspunkte eines Überraschungsgastes (Phase 7). */
     jury_score?: number;
+    /** Phase 8: Der Rivale hat dasselbe Gericht gekocht. */
+    rival?: RivalDuel | null;
 };
+
+/* ---------------------------------------------------------------- Der Rivale (Phase 8) */
+
+/** Aus deiner Sicht: win heißt, du hast ihn geschlagen. */
+export type DuelOutcome = "win" | "loss" | "draw";
+export type RivalRecord = { wins: number; losses: number; draws: number };
+export type RivalDuel = {
+    name: string; figure: number; level: string; intro: string; dish: string; strengths: string[]; flaws: string[];
+    score: number; outcome: DuelOutcome; comparison: string; line: string;
+    /** Revanche: Er war schon einmal an dieser Station. */
+    rematch: boolean;
+    record: RivalRecord;
+    /** Sein Teller (kommt mit dem Versuch, nicht im gespeicherten Urteil). */
+    image?: string | null;
+};
+export const RIVAL_NAME = "Günther";
+/** Sein Aussehen in drei Stufen: Lehrling, Koch (ab der Gesellenprüfung), Meister (ab der Meisterprüfung). */
+export const rivalSrc = (figure: number, cut = false) => `/reise/rival/${cut ? "cut/" : ""}${Math.min(3, Math.max(1, figure))}.webp`;
+export const DUEL_LABELS: Record<DuelOutcome, string> = { win: "Sieg", loss: "Niederlage", draw: "Unentschieden" };
 export type SaffronItem = { key: string; label: string; amount: number };
 /** Einspruch gegen ein Urteil: was die Person schrieb, was die Jury antwortet, Score vorher und nachher. */
 export type Objection = {
@@ -470,6 +497,7 @@ export const SAFFRON_EARN: { label: string; amount: string }[] = [
     { label: "Besuch (Ramsay)", amount: "10 (40)" },
     { label: "Sterne-Inspektion bestanden", amount: "100" },
     { label: "Lehrplan / Spezialisierung abgeschlossen", amount: "150 / 100" },
+    { label: "Sieg gegen den Rivalen", amount: "20" },
 ];
 /** Preise im Laden (gleiche Werte wie PRICES und SKINS in backend/app/reise.py). */
 export const PRICES = {

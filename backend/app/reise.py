@@ -1734,7 +1734,8 @@ async def generate_stage(stage_id: UUID, fridge: str | None = None) -> None:
         await set_progress(stage_id, "Dein Ausbilder schreibt Lernkarten, das Foto wird angerichtet…")
         lesson_task = ask_json(lesson_prompt(world, region, stage, recipe, known), LessonOut, max_tokens=8_000)
         image_task = generate_image_data(recipe_image_prompt(recipe), STAGE_IMAGE_SIDE)
-        lesson, image = await asyncio.gather(lesson_task, image_task)
+        # The rival's dish is made right away with the recipe, so the tasting can reveal it (phase 8).
+        lesson, image, rival = await asyncio.gather(lesson_task, image_task, make_rival(world, recipe, stage.rival))
         thumbnail = await asyncio.to_thread(make_thumbnail, image, STAGE_THUMBNAIL_SIDE) if image else None
 
         steps = len(recipe["instructions"])
@@ -1751,6 +1752,7 @@ async def generate_stage(stage_id: UUID, fridge: str | None = None) -> None:
             await session.execute(update(LearnStage).where(LearnStage.id == stage_id).values(
                 title=recipe["title"][:200], recipe=recipe, lesson=lesson_data, image_data=image, thumbnail_data=thumbnail,
                 floating=floating, phase="ready", progress="", error=None, **({"visit": visit} if visit is not None else {}),
+                **({"rival": rival} if rival is not None else {}),
                 # A theme or holiday changed the planned dish, so the planned emoji may not fit any more.
                 **({"emoji": clean_emoji(lesson.emoji, stage.emoji)} if stage.special and lesson.emoji else {}),
             ))
@@ -1935,6 +1937,7 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
                 jury = "Der Inspektor" if inspector else jury_name(profile)
             if is_exam:
                 visit, inspector = None, False
+            rival = None if is_exam else active_rival(stage)
             # „Dein früheres Ich“ brings the old photo along.
             past_image = None
             if visit and visit["key"] == "frueher" and (visit.get("task") or {}).get("attempt_id"):
@@ -1967,6 +1970,9 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
         jury_score = score
         points = visitor_points(visit, visit_out)
         score = min(100, score + points)
+        # Phase 8: the rival's plate against the person's, and his reaction.
+        outcome = duel_outcome(score, int(rival["score"])) if rival else None
+        duel = await ask_duel(duel_prompt(world, stage, rival, score, verdict, outcome)) if rival and outcome else None
 
         async with factory() as session:
             # Lock the profile: two juries finishing at once must not lose XP.
@@ -2068,6 +2074,29 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
                         visit_data = {**visit_result(visit, visit_out, score, (attempt.self_check or {}).get("minutes")), "points": points}
                         profile.xp += visit_data["bonus_xp"]
 
+            # The duel counts once per station in the record, with its best result; a first win pays Safran.
+            rival_data: dict[str, Any] | None = None
+            rival_win = False
+            current_rival = dict(stage.rival or {})
+            if rival and outcome and current_rival.get("key") == "rivale" and current_rival.get("best") != "win":
+                before_best = current_rival.get("best")
+                best = outcome if before_best not in OUTCOMES or OUTCOMES.index(outcome) > OUTCOMES.index(before_best) else before_best
+                record = dict(profile.rival or {})
+                if best != before_best:
+                    if before_best in RECORD_KEYS:
+                        record[RECORD_KEYS[before_best]] = max(0, int(record.get(RECORD_KEYS[before_best], 0)) - 1)
+                    record[RECORD_KEYS[best]] = int(record.get(RECORD_KEYS[best], 0)) + 1
+                profile.rival = record
+                stage.rival = {**current_rival, "best": best, "duels": int(current_rival.get("duels", 0)) + 1}
+                rival_win = outcome == "win"
+                rival_data = {
+                    "name": RIVAL_NAME, "figure": current_rival.get("figure", 1), "level": current_rival.get("level"), "intro": current_rival.get("intro", ""),
+                    "dish": current_rival.get("dish", ""), "strengths": current_rival.get("strengths", []), "flaws": current_rival.get("flaws", []),
+                    "score": int(current_rival["score"]), "outcome": outcome, "rematch": before_best is not None,
+                    "comparison": duel.comparison.strip() if duel else "",
+                    "line": duel.line.strip() if duel else (current_rival.get("lines") or {}).get(outcome, ""),
+                    "record": {key: int(record.get(key, 0)) for key in RECORD_KEYS.values()},
+                }
             attempt.phase, attempt.error, attempt.score, attempt.xp = "judged", None, score, awarded
             await session.flush()
             # A region becomes perfect with the last missing third star or the gold seal.
@@ -2077,7 +2106,7 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
                 perfect_region = region.name if was_short else None
             new_gear = await sync_gear(session, profile)
             earned = saffron_items(score, max(scored) if scored else None, stage.role if is_exam else None, first_pass,
-                                   passed and score >= GOLD_SEAL and (exam_before or 0) < GOLD_SEAL, perfect_region is not None, visit_data, milestone)
+                                   passed and score >= GOLD_SEAL and (exam_before or 0) < GOLD_SEAL, perfect_region is not None, visit_data, milestone, rival_win)
             saffron_before = profile.saffron
             attempt.saffron = sum(item["amount"] for item in earned)
             profile.saffron = saffron_before + attempt.saffron
@@ -2085,7 +2114,7 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
                 "jury": jury, "criteria": criteria, "strong": verdict.strong.strip(), "next": verdict.next.strip(),
                 "score": score, "jury_score": jury_score, "stars": stars_for(score), "xp": awarded, "xp_before": xp_before,
                 "best_before": max(scored) if scored else None, "step_photos": step_photos, "skills": skill_rows, "exam": exam_result,
-                "gear": new_gear, "perfect_region": perfect_region, "visit": visit_data,
+                "gear": new_gear, "perfect_region": perfect_region, "visit": visit_data, "rival": rival_data,
                 "saffron": {"items": earned, "total": attempt.saffron, "before": saffron_before},
             }
             await session.commit()
@@ -2767,6 +2796,193 @@ def visit_result(visit: dict[str, Any], out: VisitOut | None, score: int, minute
     return result
 
 
+# ---------------------------------------------------------------- the rival (phase 8)
+
+# Der Rivale (docs/reise.md → Der Rivale): Günther shows up at about every fifth station, never twice in a row and never
+# together with a visit. Nobody sees it coming: his dish is made with the recipe and stays hidden until the tasting,
+# where he challenges the person, both plates are compared and he reacts. He is as good as the person's recent form,
+# capped by their rank, with some luck either way – so early on his plate is clearly imperfect and later hard to beat. He never changes
+# the jury's score; a win pays Safran, and after a loss or a draw he waits at the station for the rematch.
+RIVAL_NAME = "Günther"
+# 25 % per station and never twice in a row: about every fifth station.
+RIVAL_CHANCE = 0.25
+RIVAL_COOLDOWN = 1
+RIVAL_IMAGE_SIDE = 512
+RIVAL_THUMBNAIL_SIDE = 256
+RIVAL_FORM_ATTEMPTS = 5
+SAFFRON_RIVAL = 20
+# His level by the score his dish gets: the name for the prompts and how the plate looks in the picture.
+RIVAL_LEVELS: list[tuple[int, str, str, str]] = [
+    (55, "Anfänger", "2–3 deutliche Fehler, die man sieht und schmeckt",
+     "a home cook's clumsy first try: uneven, messy plating, smears on the rim, some parts clearly overcooked or pale"),
+    (70, "Fortgeschritten", "1–2 Fehler, die einem geübten Auge auffallen",
+     "decent home cooking, plated with care but a little clumsy, with one or two visible flaws such as a dark edge or a thin sauce"),
+    (85, "Profi", "genau ein kleiner Fehler",
+     "neat restaurant-style plating, appetising, with one small imperfection a critical eye would notice"),
+    (101, "Meister", "höchstens eine winzige Kleinigkeit",
+     "refined, precise fine-dining plating, nearly flawless"),
+]
+OUTCOMES = ("loss", "draw", "win")
+RECORD_KEYS = {"win": "wins", "loss": "losses", "draw": "draws"}
+
+
+class RivalOut(BaseModel):
+    intro: str = Field(min_length=1, max_length=240)
+    dish: str = Field(min_length=1, max_length=320)
+    strengths: list[str] = Field(default_factory=list, max_length=3)
+    flaws: list[str] = Field(default_factory=list, max_length=4)
+    motif: str = Field(min_length=1, max_length=700)
+    win: str = Field(min_length=1, max_length=240)
+    lose: str = Field(min_length=1, max_length=240)
+    draw: str = Field(min_length=1, max_length=240)
+
+
+class DuelOut(BaseModel):
+    comparison: str = Field(min_length=1, max_length=400)
+    line: str = Field(min_length=1, max_length=240)
+
+
+def rival_level(score: int) -> tuple[str, str, str]:
+    return next((name, flaws, look) for limit, name, flaws, look in RIVAL_LEVELS if score < limit)
+
+
+def rival_figure(rank: int) -> int:
+    """His look grows too: apprentice until the Gesellenprüfung, then cook, from the Meisterprüfung on master."""
+    return 3 if rank >= 9 else 2 if rank >= 4 else 1
+
+
+def rival_score(rank: int, form: float | None) -> int:
+    """As good as the person's recent form (a duel at about even odds), but capped by their rank, so early on his plate is
+    clearly imperfect and he only reaches the top with the person. Without a form yet: a baseline by rank."""
+    target = form if form is not None else 48 + 3.5 * rank
+    cap = 64 + 3 * rank
+    return max(30, min(97, round(min(target, cap) + random.uniform(-10, 9))))
+
+
+async def recent_form(session: AsyncSession, user_id: str) -> float | None:
+    """Mean score of the person's last judged stations (all worlds)."""
+    scores = (await session.scalars(select(LearnAttempt.score).join(LearnStage, LearnStage.id == LearnAttempt.stage_id).where(
+        LearnAttempt.user_id == user_id, LearnAttempt.phase == "judged", LearnAttempt.score.is_not(None), LearnStage.kind == "station")
+        .order_by(LearnAttempt.created_at.desc()).limit(RIVAL_FORM_ATTEMPTS))).all()
+    return sum(scores) / len(scores) if scores else None
+
+
+def roll_rival(profile: LearnProfile, stage: LearnStage, visit: dict[str, Any] | None, form: float | None) -> dict[str, Any]:
+    """Decides whether the rival comes to a station that is about to be generated, and moves his counter on."""
+    if stage.kind != "station" or stage.role == "nachhilfe" or (visit or {}).get("key"):
+        return {"key": None}
+    state = dict(profile.rival or {})
+    since = int(state.get("since", RIVAL_COOLDOWN))
+    try:
+        if since < RIVAL_COOLDOWN or random.random() >= RIVAL_CHANCE:
+            state["since"] = since + 1
+            return {"key": None}
+        state["since"] = 0
+        rank = rank_index(profile.xp, profile.cleared_ranks)
+        score = rival_score(rank, form)
+        return {"key": "rivale", "score": score, "level": rival_level(score)[0], "figure": rival_figure(rank)}
+    finally:
+        profile.rival = state
+
+
+def rival_prompt(world: LearnWorld, recipe: dict[str, Any], rival: dict[str, Any]) -> str:
+    name, flaws, _ = rival_level(int(rival["score"]))
+    dish = {key: recipe.get(key) for key in ("title", "description")} | {"zutaten": [item.get("name") for item in recipe.get("ingredients", [])][:14]}
+    return f"""Du schreibst für {RIVAL_NAME}, den Rivalen der Person in der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave. {RIVAL_NAME} ist wie der Rivale in einem Videospiel: selbstsicher, frech, ein bisschen angeberisch und ehrgeizig – aber nie gemein, beleidigend oder herablassend über Herkunft, Aussehen oder Ähnliches. Er duzt die Person und spricht sie nie mit Namen an. Er taucht unangekündigt auf und kocht dasselbe Gericht wie sie, um zu zeigen, dass er es besser kann. Er lernt mit der Person mit: Je besser sie wird, desto besser wird er.
+
+Das Gericht heute (Daten): {data(dish)}
+Format der Welt „{world.name}“: {world.meal}. Regeln der Welt: {data(world.rules or [])}
+Sein Können heute: {name}. Sein Teller bekommt etwa {rival["score"]} von 100 Punkten, also: {flaws}.
+
+Antworte mit:
+- intro: sein Spruch, wenn er auftaucht und die Person herausfordert, 1–2 kurze Sätze, höchstens 150 Zeichen, mit einem konkreten Bezug zu genau diesem Gericht (eine Zutat, eine Technik oder der Name) – z. B. „Ach, du machst auch Shakshuka? Süß. Meine Eier sind schon perfekt gestockt.“
+- dish: wie er das Gericht gekocht hat, ein Satz (dasselbe Gericht mit einer kleinen eigenen Note, im Rahmen der Regeln der Welt).
+- strengths: 1–2 Dinge, die ihm gelungen sind, kurz und konkret zu diesem Gericht.
+- flaws: seine Fehler passend zu seinem Können ({flaws}), kurz und konkret zu diesem Gericht – bei einem Meister darf die Liste leer sein.
+- motif: auf Englisch, wie sein Teller auf dem Foto aussieht, mit genau den sichtbaren Fehlern und Stärken von oben (für ein Bild; keine Menschen, keine Hände, kein Text).
+- win: sein Satz, wenn er das Duell gewinnt – großspurig, 1–2 kurze Sätze.
+- lose: sein Satz, wenn er verliert – angefressen, aber ehrgeizig („Pah! Glück gehabt. Nächstes Mal …“), 1–2 kurze Sätze.
+- draw: sein Satz bei Gleichstand, 1–2 kurze Sätze.
+Alles außer motif auf Deutsch, keine Markdown-Formatierung.
+{json_format_instruction(RivalOut)}"""
+
+
+def rival_image_prompt(recipe: dict[str, Any], rival: dict[str, Any]) -> str:
+    look = rival_level(int(rival["score"]))[2]
+    return (
+        "Create a photorealistic photograph of a home cook's plate of the dish below, square 1:1, seen from slightly above. It is the dish of a "
+        "competing cook, so make it look like his own photo, not a studio shot: a plain dark slate plate or a worn wooden board, cooler daylight, "
+        "a kitchen counter in the soft background, no text, no labels, no people, no hands, no logos. "
+        f"Cooking level: {look}. What the plate shows: {rival.get('motif', '')} Dish: {recipe.get('title', '')}: {recipe.get('description', '')}"
+    )
+
+
+async def make_rival(world: LearnWorld, recipe: dict[str, Any], rival: dict[str, Any] | None) -> dict[str, Any] | None:
+    """His lines and his dish for this recipe, then its picture. If that fails, he simply doesn't come this time."""
+    if not rival or rival.get("key") != "rivale":
+        return rival
+    try:
+        out: RivalOut = await ask_json(rival_prompt(world, recipe, rival), RivalOut, max_tokens=3_000)
+        content = {
+            "intro": out.intro.strip(), "dish": out.dish.strip(), "strengths": clean_list(out.strengths, 3, 200), "flaws": clean_list(out.flaws, 4, 200),
+            # Keyed by the person's result, like the record: when the person wins, he says his losing line.
+            "motif": out.motif.strip(), "lines": {"win": out.lose.strip(), "loss": out.win.strip(), "draw": out.draw.strip()},
+        }
+        image = await generate_image_data(rival_image_prompt(recipe, {**rival, **content}), RIVAL_IMAGE_SIDE)
+        if not image:
+            raise RuntimeError("no rival picture")
+        thumbnail = await asyncio.to_thread(make_thumbnail, image, RIVAL_THUMBNAIL_SIDE)
+        return {**{key: rival[key] for key in ("key", "score", "level", "figure")}, **content, "image": image, "thumbnail": thumbnail}
+    except Exception:
+        logger.exception("Reise rival failed, he stays away this time")
+        return {"key": None, "failed": True}
+
+
+def active_rival(stage: LearnStage) -> dict[str, Any] | None:
+    """The rival waiting at this station: ready (dish and picture) and not beaten yet."""
+    rival = stage.rival or {}
+    if rival.get("key") != "rivale" or not rival.get("image") or rival.get("best") == "win" or stage.kind != "station":
+        return None
+    return rival
+
+
+def duel_prompt(world: LearnWorld, stage: LearnStage, rival: dict[str, Any], score: int, verdict: "JuryVerdict", outcome: str) -> str:
+    result = {"win": "Die Person gewinnt", "loss": f"{RIVAL_NAME} gewinnt", "draw": "Gleichstand"}[outcome]
+    return f"""Du bist die Jury der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave. Heute hat {RIVAL_NAME}, der Rivale der Person, dasselbe Gericht gekocht: {data((stage.recipe or {}).get('title', stage.title))} (Welt „{world.name}“). Du hast beide Teller probiert.
+
+Der Teller der Person: {score} Punkte. Das hat die Jury gelobt: {data(verdict.strong.strip())} Das war schwächer: {data(verdict.next.strip())}
+{RIVAL_NAME}s Teller: {rival["score"]} Punkte. Wie er es gekocht hat: {data(rival.get('dish', ''))} Gelungen: {data(rival.get('strengths', []))} Fehler: {data(rival.get('flaws', []))}
+Ergebnis: {result}.
+
+Antworte mit:
+- comparison: 1–2 Sätze der Jury, die beide Teller direkt vergleichen (was beim einen besser war, was beim anderen) und das Ergebnis begründen. Sachlich, mit einem Augenzwinkern, an die Person (du).
+- line: {RIVAL_NAME}s Reaktion auf das Ergebnis, 1–2 kurze Sätze wie ein Rivale im Videospiel ({'angefressen, aber ehrgeizig' if outcome == 'win' else 'großspurig' if outcome == 'loss' else 'überrascht und kampfeslustig'}), mit Bezug auf das Gericht. Nie gemein oder beleidigend, nie mit Namen. Zur Einstimmung, so hätte er es gesagt: {data(rival.get('lines', {}).get(outcome, ''))}
+Alles auf Deutsch, keine Markdown-Formatierung.
+{json_format_instruction(DuelOut)}"""
+
+
+async def ask_duel(prompt: str) -> DuelOut | None:
+    try:
+        return await ask_json(prompt, DuelOut, max_tokens=1_500)
+    except RuntimeError:
+        logger.warning("Reise duel text failed, the rival uses his prepared line")
+        return None
+
+
+def duel_outcome(score: int, rival_points: int) -> str:
+    """The duel from the person's side, like the record: "win" means the person beat him."""
+    return "win" if score > rival_points else "loss" if score < rival_points else "draw"
+
+
+def rival_view(profile: LearnProfile) -> dict[str, Any] | None:
+    record = profile.rival or {}
+    wins, losses, draws = (int(record.get(key, 0)) for key in ("wins", "losses", "draws"))
+    if not wins + losses + draws:
+        return None
+    return {"name": RIVAL_NAME, "wins": wins, "losses": losses, "draws": draws,
+            "figure": rival_figure(rank_index(profile.xp, profile.cleared_ranks))}
+
+
 # ---------------------------------------------------------------- Safran and shop (phase 7)
 
 # Safran und Laden (docs/reise.md). Safran comes with the jury's verdict (saffron_items) and is spent in the shop. Whatever
@@ -2781,7 +2997,7 @@ def stars_saffron(best_before: int | None, score: int) -> tuple[int, int, int]:
 
 
 def saffron_items(score: int, best_before: int | None, exam_role: str | None, first_pass: bool, first_gold: bool, perfect: bool,
-                  visit: dict[str, Any] | None, milestone: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+                  visit: dict[str, Any] | None, milestone: dict[str, Any] | None = None, rival_win: bool = False) -> list[dict[str, Any]]:
     """What one verdict pays, item by item, for the tasting."""
     items: list[dict[str, Any]] = []
     before, now, gain = stars_saffron(best_before, score)
@@ -2805,6 +3021,8 @@ def saffron_items(score: int, best_before: int | None, exam_role: str | None, fi
         elif visit.get("text"):  # the visitor really spoke (no fallback)
             ramsay = visit.get("key") == "ramsay"
             items.append({"key": "besuch", "label": "Ramsay überlebt" if ramsay else "Trinkgeld vom Besuch", "amount": SAFFRON_RAMSAY if ramsay else SAFFRON_VISIT})
+    if rival_win:
+        items.append({"key": "rivale", "label": f"Sieg gegen {RIVAL_NAME}", "amount": SAFFRON_RIVAL})
     return items
 
 
@@ -3127,7 +3345,7 @@ def attempt_view(attempt: LearnAttempt, photo: bool = False) -> dict[str, Any]:
         "id": str(attempt.id), "date": attempt.created_at.isoformat(), "phase": attempt.phase, "score": attempt.score, "xp": attempt.xp,
         "note": attempt.note, "tip": (attempt.verdict or {}).get("next"), "error": attempt.error, "passed": exam.get("passed"),
         "visit": ((attempt.verdict or {}).get("visit") or {}).get("key"),
-        "objection": bool(attempt.objection), "review": bool(attempt.review),
+        "objection": bool(attempt.objection), "review": bool(attempt.review), "rival": ((attempt.verdict or {}).get("rival") or {}).get("outcome"),
     }
     if photo:
         view["photo"] = attempt.thumbnail_data
@@ -3143,6 +3361,8 @@ def stage_view(stage: LearnStage, attempts: list[LearnAttempt], photos: bool = F
         "role": role, "retake": stage.retake, "attempts": [attempt_view(attempt, photos) for attempt in attempts], "visit": visit_view(stage),
         "special": {key: stage.special.get(key) for key in ("kind", "key", "label", "occasion", "emoji")} if stage.special else None,
         "swapped": stage.swapped is not None,
+        # The rival only shows on the map once he was there (before that nobody may know).
+        "rival": {"best": stage.rival["best"]} if stage.rival and stage.rival.get("best") else None,
     }
 
 
@@ -3277,6 +3497,7 @@ async def get_profile(session: AsyncSession = Depends(get_session), user: User =
         "certificates": certificates_view(profile), "wishes": wishes_per_region(profile),
         "milestones": await milestones_view(session, user.id),
         "inspections": int((profile.visits or {}).get("passes", 0)),
+        "rival": rival_view(profile),
     }
 
 
@@ -3571,6 +3792,8 @@ async def start_generation(stage_id: UUID, background: BackgroundTasks, request:
         if not stage.visit and stage.kind == "station":
             profile = (await session.execute(select(LearnProfile).where(LearnProfile.user_id == user.id).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none() or await load_profile(session, user.id)
             stage.visit = roll_visit(profile, world, stage, await past_attempt(session, user.id, list(stage.skills)))
+            # Phase 8: the rival, never together with a visit. Nobody sees it before the tasting.
+            stage.rival = roll_rival(profile, stage, stage.visit, await recent_form(session, user.id))
         if stage.special is None:
             world = (await session.execute(select(LearnWorld).where(LearnWorld.id == world.id).with_for_update().execution_options(populate_existing=True))).scalar_one()
             stage.special = pick_special(world, stage)
@@ -3714,10 +3937,20 @@ def attempt_detail(attempt: LearnAttempt) -> dict[str, Any]:
             "objection": attempt.objection, "review": attempt.review}
 
 
+async def attempt_payload(session: AsyncSession, attempt: LearnAttempt) -> dict[str, Any]:
+    """The attempt for the tasting; a duel gets the rival's picture from the station (kept there once, not per attempt)."""
+    detail = attempt_detail(attempt)
+    result = detail["result"]
+    if result and result.get("rival"):
+        stage = await session.get(LearnStage, attempt.stage_id)
+        detail["result"] = {**result, "rival": {**result["rival"], "image": ((stage.rival if stage else None) or {}).get("image")}}
+    return detail
+
+
 @router.get("/attempts/{attempt_id}")
 async def get_attempt(attempt_id: UUID, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
     """Polled while the jury tastes; once judged it carries the whole verdict for the tasting show."""
-    return attempt_detail(await load_attempt(session, attempt_id, user))
+    return await attempt_payload(session, await load_attempt(session, attempt_id, user))
 
 
 @router.post("/attempts/{attempt_id}/judge", status_code=status.HTTP_202_ACCEPTED)
@@ -3958,7 +4191,7 @@ async def object_verdict(attempt_id: UUID, request: ObjectionRequest, session: A
     }
     await sync_gear(session, profile)
     await session.commit()
-    return {**attempt_detail(attempt), "saffron": profile.saffron}
+    return {**await attempt_payload(session, attempt), "saffron": profile.saffron}
 
 
 @router.post("/attempts/{attempt_id}/review")

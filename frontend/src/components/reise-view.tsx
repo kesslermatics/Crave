@@ -19,6 +19,7 @@ import { ThemeForm } from "@/components/reise-theme";
 import { SaffronBar, SaffronIcon, SaffronProvider, useSaffron } from "@/components/reise-saffron";
 import { Shop } from "@/components/reise-shop";
 import { ForkCard, Milestones, NewBranch, PathBar } from "@/components/reise-course";
+import { RivalProfile } from "@/components/reise-rival";
 import { ChefPortrait, XpBar, cssVars, ease } from "@/components/reise-ui";
 import { Toast, useToast } from "@/components/toast";
 
@@ -559,6 +560,7 @@ function ReiseApp() {
                     <GearGrid gear={profile.gear} />
                     <Certificates certificates={profile.certificates} />
                     <Milestones items={profile.milestones ?? []} />
+                    {profile.rival && <RivalProfile rival={profile.rival} />}
                     <Guestbook inspections={profile.inspections ?? 0} showInspections={cleared.includes(9)} />
                     <Skills skills={profile.skills} />
                     <section className="mt-7">

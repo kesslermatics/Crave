@@ -11,6 +11,7 @@ import { Chef, CoursePath, EXAM_TITLES, GOLD_SEAL, GearKey, Region, Station, Wor
 import { ShineSweep } from "@/components/reise-collection";
 import { Burst, ChefPortrait, CyclingLine, Plate, Point, Seal, Stars, cssVars, ease, tint } from "@/components/reise-ui";
 import { SKIN_STYLES, SkinBackdrop, SkinRoad } from "@/components/reise-skins";
+import { RivalBadge } from "@/components/reise-rival";
 
 export type { Point };
 
@@ -507,6 +508,9 @@ function StationNode({ node, center, shaking, sparkle, onClick }: { node: MapNod
             className={`pointer-events-none absolute -bottom-3 h-10 w-10 rounded-full border-2 border-r-gold object-cover shadow-[0_6px_14px_-4px_rgba(0,0,0,0.6)] ${labelLeft ? "-left-4" : "-right-4"}`}
             initial={reduceMotion ? false : { scale: 0 }} animate={reduceMotion ? { scale: 1 } : { scale: 1, y: [0, -4, 0] }}
             transition={reduceMotion ? undefined : { scale: { type: "spring", stiffness: 400, damping: 14, delay: 0.4 }, y: { duration: 2.2, repeat: Infinity, ease: "easeInOut" } }} />}
+
+        {/* Der Rivale war hier (Phase 8): gekreuzte Klingen, golden nach einem Sieg, sonst wartet die Revanche. */}
+        {station.rival && !station.visit && <RivalBadge best={station.rival.best} className={`absolute -bottom-3 ${labelLeft ? "-left-3" : "-right-3"}`} />}
 
         {/* Für ein Thema oder einen Feiertag gekocht: dessen Emoji oben an der Station, auf der Seite der Beschriftung. */}
         {station.special && <motion.span aria-hidden="true" title={station.special.label}

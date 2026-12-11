@@ -15,6 +15,7 @@ import { ExamView } from "@/components/reise-exam";
 import { Submit } from "@/components/reise-submit";
 import { TastingLoader } from "@/components/reise-tasting";
 import { FridgeCheck, VisitBanner, VisitEntrance } from "@/components/reise-visit";
+import { RivalRematch } from "@/components/reise-rival";
 import { Attempts, BackButton, CyclingLine, DiveLayer, IngredientList, Point, Stars, ease, tint } from "@/components/reise-ui";
 import { ChatButton, ChatSheet } from "@/components/reise-chat";
 import { Price, useSaffron } from "@/components/reise-saffron";
@@ -292,6 +293,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
             </motion.div>
 
             {stage.visit && <motion.div {...reveal(0.16)}><VisitBanner visit={stage.visit} onReplay={() => stage.visit && onReplayVisit(stage.visit)} /></motion.div>}
+            {stage.rival && stage.rival.best !== "win" && <motion.div {...reveal(0.16)}><RivalRematch best={stage.rival.best} /></motion.div>}
 
             {swappable && <motion.div {...reveal(0.17)}><SwapOffer stageId={stage.id} onSwapped={(world) => { context.onWorld(world); context.onProfile(); onSwapped(); }} notify={context.notify} /></motion.div>}
 

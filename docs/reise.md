@@ -243,6 +243,18 @@ Regeln:
 - Auf der Karte trägt eine solche Station oben das Emoji von Thema oder Feiertag, in der Lektion steht „Gericht zu Weihnachten“ bzw. „Thema: Advent“. Das Emoji der Station folgt dem fertigen Gericht.
 - **Technik:** `learn_worlds.theme` (Name, Emoji, Satz für den Koch), `learn_worlds.holidays` (welche Feiertage die Welt schon hatte, z. B. `weihnachten-2026`), `learn_stages.special` (festgelegt in `POST /reise/stages/{id}/generate`, beim Wiederholen nach einem Fehler bleibt es). Thema setzen und herausnehmen über `PUT`/`DELETE /reise/worlds/{id}/theme`.
 
+## Der Rivale
+
+Günther ist dein Rivale (Phase 8) – wie der Rivale in einem Videospiel: selbstsicher, frech, ein bisschen angeberisch, nie gemein. Er taucht unangekündigt auf und kocht dasselbe Gericht wie du, um zu zeigen, dass er es besser kann.
+
+- **Wann:** beim ersten Öffnen einer Station mit 25 % Chance, nie zwei Stationen hintereinander (also etwa jede fünfte Station), nie bei Prüfungen, Nachhilfe-Stationen oder zusammen mit einem Besuch.
+- **Versteckt:** Sein Gericht entsteht gleich mit deinem Rezept (Sprüche, seine Version, Stärken, Fehler und ein Foto seines Tellers), bleibt aber unsichtbar, bis die Verkostung beginnt. Weder Karte noch Station verraten vorher, dass er da ist.
+- **Das Duell** kommt nach dem Feedback der Jury, im Vollbild: Streifen-Übergang, „Rivale!“, er stellt sich mit einem Spruch zum Gericht vor (Textbox, Schreibmaschine). Dann stehen beide Teller nebeneinander, die Punkte zählen hoch, Sieg / Niederlage / Unentschieden wird gestempelt, die Jury vergleicht beide Teller in ein, zwei Sätzen, und Günther reagiert – großspurig, wenn er gewinnt, angefressen, aber ehrgeizig, wenn er verliert. Vergleich und Reaktion schreibt die KI nach dem Urteil; fällt sie aus, nimmt er einen seiner vorbereiteten Sätze.
+- **Er wächst mit dir:** Seine Punkte richten sich nach deiner Form (Schnitt der letzten fünf Stationen), gedeckelt durch deinen Rang (64 + 3 je Rang), mit etwas Glück in beide Richtungen. Am Anfang ist sein Teller also klar unperfekt (Niveau Anfänger oder Fortgeschritten, das Foto zeigt die Fehler), später Profi und Meister, und das Duell steht etwa 50:50. Auch sein Aussehen wächst: Lehrling, ab der Gesellenprüfung Koch, ab der Meisterprüfung Meister (drei feste Figuren, `backend/scripts/reise_rival.py`).
+- **Folgen:** Er ändert dein Urteil nie (keine Punkte, keine Sterne). Ein Sieg bringt 20 Safran. Nach einer Niederlage oder einem Unentschieden wartet er an der Station auf die Revanche: Beim nächsten Versuch dort tritt er wieder an, nach einem Sieg kommt er an diese Station nicht mehr. Die Bilanz zählt jede Station einmal, mit deinem besten Ergebnis, und steht im Profil; auf der Karte zeigen gekreuzte Klingen, wo er war (golden nach einem Sieg). Ein Einspruch prüft nur das Urteil der Jury, das Duell bleibt, wie es war.
+
+Technisch: `learn_stages.rival` (Wurf, sein Gericht samt Bild, bestes Ergebnis) und `learn_profiles.rival` (Bilanz, Stationen seit dem letzten Auftritt); das Duell steht im Urteil des Versuchs, das Bild seines Tellers nur einmal an der Station.
+
 ## Safran und Laden
 
 Safran ist die Währung der Reise (Phase 7). Die Preise sind bewusst hoch, damit sich nichts stapelt und Safran nie wertlos wird; später kommt das Restaurant (Phase 9) als großer Verbraucher dazu. Werte: `SAFFRON_*`, `PRICES` und `SKINS` in `backend/app/reise.py`, gleich in `frontend/src/lib/reise.ts`.
@@ -256,6 +268,7 @@ Safran ist die Währung der Reise (Phase 7). Die Preise sind bewusst hoch, damit
 | Erstes Gold-Siegel einer Region | 30 |
 | Region wird perfekt | 50 |
 | Lehrplan der Welt abgeschlossen / Spezialisierung eines Zweigs abgeschlossen | 150 / 100 |
+| Sieg gegen den Rivalen (einmal pro Station) | 20 |
 | Besuch hat ein Urteil gesprochen | 10 (Ramsay 40) |
 | Sterne-Inspektion bestanden | 100 |
 
@@ -291,7 +304,7 @@ Bewusst nicht im Laden: Prüfungen überspringen oder Sterne kaufen.
 5. **Besuche & Sterne-Ära** (gebaut, mit Fake-KI im Browser durchgespielt, Besuchs-Prompts einmal mit den echten Modellen): Inspektor mit den Sterne-Rängen, alle Besuche mit Vollbild-Auftritt, Gästebuch und Zeitungsarchiv, Jury-Figuren und Rang-Aufstieg im Vollbild. Details unter „Besuche“.
 6. **Welt-Themen & Feiertage** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts mit den echten Modellen getestet und nachgeschärft): Pro Welt ein Thema mit KI-Prüfung, das neue Gerichte prägt, bis man es herausnimmt; ein Feiertagskalender, der pro Welt und Feiertag ein Gericht festlich macht. Stationen werden deshalb weiter erst beim Öffnen generiert und nicht vorab. Details unter „Themen und Feiertage“.
 7. **Safran & Laden** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Safran als Währung mit Flug in die Leiste, Laden mit Kartenstilen, Gästen, Trainings- und Extra-Wunsch-Stationen, Neu malen, dazu unterwegs 50:50-Joker, Einspruch, Zeitungskritik und Station tauschen; kostenloser Chat pro Station. Details unter „Safran und Laden“.
-8. **Der Rivale:** eine feste Figur, die immer wieder dasselbe Gericht kocht (KI-Bild). Die Jury vergleicht beide Teller, und über die ganze Reise läuft eine Bilanz. Er wächst mit dir und kommentiert deine Fortschritte. Dazu Duelle mit Freunden: Beide kochen dasselbe Gericht, und die Jury entscheidet.
+8. **Der Rivale** (gebaut am 11.12.2026, mit Fake-KI im Browser durchgespielt, Prompts und ein Teller-Bild einmal mit den echten Modellen): Günther taucht bei etwa jeder fünften Station unangekündigt auf und kocht dasselbe Gericht; Duell in der Verkostung mit Sprüchen, beiden Tellern und Bilanz, er wächst mit dir. Details unter „Der Rivale“. Duelle mit Freunden sind bewusst weggelassen.
 9. **Dein Restaurant:** Gerichte mit 90+ setzt ein Scout auf deine eigene Speisekarte. Das Restaurant verdient passiv Safran (Phase 7), abhängig von Karte und Ruf; der Ruf macht seltene Gäste wahrscheinlicher.
 
 Zwischendurch, unabhängig von den Phasen (beide gebaut am 11.12.2026):
