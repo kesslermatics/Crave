@@ -482,6 +482,8 @@ export type VisitResult = {
     passed?: boolean; passes?: number; needed?: number; pass_score?: number; star_rank?: number | null;
     /** Phase 7: im Laden bestellte Kritik, eingeladener Gast, Bonuspunkte eines Überraschungsgastes auf das Jury-Urteil (0–10). */
     commissioned?: boolean; invited?: boolean; points?: number;
+    /** Phase 9: Die bestellte Kritik gilt dem Gericht eines eigenen Restaurants – sie hängt dort und wirkt auf die Gäste. */
+    restaurant?: { name: string; effect: string };
 };
 /** Ein Eintrag im Gästebuch: der Besuch mit Gericht, Foto und Datum. */
 export type GuestbookEntry = VisitResult & { attempt_id: string; date: string; photo: string | null; stage_id: string; station: string; emoji: string; world: string; score: number | null;
@@ -545,7 +547,10 @@ export const PRICE_TIERS = [
     { name: "Fair", text: "Der normale Preis für dein Lokal." },
     { name: "Gehoben", text: "Mehr pro Teller, weniger Gäste. Unter 85 Punkten Qualität nehmen sie dir das übel." },
 ] as const;
-export type Review = { name: string; text: string; stars: number; day: string };
+/** Eine Bewertung ist ein simulierter Besuch: wer gekocht und bedient hat (Vornamen) und wie lange der Gast gewartet hat. */
+export type Review = { name: string; text: string; stars: number; day: string; cook?: string; server?: string | null; wait?: number };
+/** Die Zeitungskritik an der Wand: Note 0–10, solange active wirkt sie auf die Gäste (factor). */
+export type Press = { headline: string | null; line: string | null; text: string | null; rating: number; date: string; until: string | null; factor: number; effect: string; active: boolean };
 export type Restaurant = {
     id: string; slot: number; phase: "pending" | "ready" | "failed"; name: string; style: string; slogan: string; emoji: string; dish: string;
     stage_id: string; world_id: string; image: string | null; image_pending: boolean;
@@ -561,10 +566,12 @@ export type Restaurant = {
     hint: string; staff: StaffMember[]; slots: Record<StaffRole, number>;
     upgrade: { to: number; ready_at: string; name: string } | null;
     next_level: { level: number; name: string; seats: number; cost: number; hours: number; slots: Record<StaffRole, number> } | null;
-    earned: number; free_cook: boolean;
+    earned: number; free_cook: boolean; press: Press | null;
 };
 export type RestaurantDetail = Restaurant & {
     reviews: Review[]; euro: number; candidates: StaffMember[];
+    /** Der Kritiker kann kommen, solange es einen Versuch dieses Gerichts ohne Kritik gibt. */
+    critic: { price: number; ready: boolean };
     /** Nur in der Antwort auf das Einsammeln: wie viel, und Safran für einen erreichten Meilenstein. */
     collected?: number; saffron_reward?: number; saffron?: number;
     hired?: string; fee?: number;

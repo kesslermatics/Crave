@@ -3,7 +3,7 @@
 
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Camera, ChevronRight, Gavel, LoaderCircle, Newspaper, X } from "lucide-react";
+import { Camera, ChevronRight, Gavel, LoaderCircle, Newspaper, Store, X } from "lucide-react";
 
 import { pop, success, thud, tick, warn } from "@/lib/haptics";
 import { compressImage } from "@/lib/image";
@@ -56,6 +56,10 @@ export function TastingExtras({ attemptId, objectable, objection, review, jury, 
     return <div className="mt-6">
         {objection && <ObjectionCard objection={objection} />}
         {review && <div className={objection ? "mt-3" : ""}><VisitCard visit={review} /></div>}
+        {review?.restaurant && <p className="mt-3 flex items-start gap-2 text-sm leading-6 text-r-muted">
+            <Store size={16} className="mt-1 shrink-0 text-r-gold" aria-hidden="true" />
+            <span>Die Kritik hängt jetzt in <span className="font-semibold text-r-ink">{review.restaurant.name}</span>: {review.restaurant.effect}.</span>
+        </p>}
         {(objectable && !objection) || !review ? <div className="mt-2 border-t border-r-line/70">
             {objectable && !objection && <button type="button" onClick={() => { tick(); setForm(true); }}
                 className="flex min-h-16 w-full items-center gap-3.5 border-b border-r-line/70 py-3 text-left transition active:opacity-60">

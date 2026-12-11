@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Armchair, CookingPot, Flame, Hammer, Lock, Plus, ReceiptText, Star, Store, Users } from "lucide-react";
+import { Armchair, CookingPot, Flame, Hammer, LoaderCircle, Lock, Newspaper, Plus, ReceiptText, Star, Store, TrendingDown, TrendingUp, Users } from "lucide-react";
 
 import { celebrate, success, thud, tick, warn } from "@/lib/haptics";
-import { BOTTLENECKS, Bottleneck, PRICE_TIERS, RestaurantDetail, STAFF_ROLES, StaffMember, StaffRole } from "@/lib/reise";
+import { BOTTLENECKS, Bottleneck, PRICES, PRICE_TIERS, Press, RestaurantDetail, Review, STAFF_ROLES, StaffMember, StaffRole } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
-import { BackButton, Burst, DiveLayer, HoldButton, MetaLine, Notice, Point, SectionTitle, ease } from "@/components/reise-ui";
-import { SaffronBar, useSaffron } from "@/components/reise-saffron";
+import { BackButton, Burst, CyclingLine, DiveLayer, HoldButton, MetaLine, Notice, Point, SectionTitle, ease } from "@/components/reise-ui";
+import { Price, SaffronBar, useSaffron } from "@/components/reise-saffron";
 import { Coin, EuroHud, Pips, ROLE_TONES, StaffPortrait, Storefront, StreetSheet, decimal, euro, hoursText, liveCash, plate, untilText, useEuro, useNow } from "@/components/reise-street-ui";
 
 /**
@@ -125,6 +125,14 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
 
     const setPrice = (tier: number) => { if (detail && tier !== detail.price) { tick(); run("price", () => reiseApi.setPrice(id, tier)); } };
 
+    const inviteCritic = () => run("critic", async () => {
+        const next = await reiseApi.critic(id);
+        saffron.spend(PRICES.kritik, next.saffron);
+        return next;
+    }, (next) => {
+        if ((next.press?.rating ?? 5) >= 7) success(); else thud();
+    });
+
     const upgrade = () => {
         const cost = detail?.next_level?.cost ?? 0;
         run("upgrade", () => reiseApi.upgrade(id), (next) => { success(); coins.spend(cost, next.euro); });
@@ -154,6 +162,7 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
                         <Team detail={detail} fresh={fresh} onHire={() => { tick(); setSheet("hire"); }} onPerson={(person) => { tick(); setSheet({ person }); }} />
                         <PriceControl detail={detail} busy={busy === "price"} onPick={setPrice} />
                         <Quality detail={detail} now={now} onCook={() => { tick(); onCook(detail.world_id, detail.stage_id); }} />
+                        <PressSection detail={detail} now={now} busy={busy === "critic"} onInvite={inviteCritic} />
                         <Upgrade detail={detail} now={now} busy={busy === "upgrade"} onUpgrade={upgrade} />
                         <Reviews detail={detail} />
                     </>}
@@ -559,24 +568,97 @@ function Upgrade({ detail, now, busy, onUpgrade }: { detail: RestaurantDetail; n
 
 /* ---------------------------------------------------------------- Bewertungen */
 
+/** Die Gäste von heute und den Tagen davor: jede Bewertung ein simulierter Besuch, darunter wer gekocht und bedient hat
+ *  und wie lange es gedauert hat. Gruppiert nach Tagen. */
 function Reviews({ detail }: { detail: RestaurantDetail }) {
+    const days: { day: string; reviews: Review[] }[] = [];
+    for (const review of detail.reviews.slice(0, 15)) {
+        const last = days[days.length - 1];
+        if (last && last.day === review.day) last.reviews.push(review); else days.push({ day: review.day, reviews: [review] });
+    }
     return <section className="mt-10">
         <SectionTitle aside={<span className="inline-flex items-center gap-1"><Star size={14} className="fill-r-gold text-r-gold" aria-hidden="true" />{decimal(detail.reputation)} von 5</span>}>Bewertungen</SectionTitle>
-        {detail.reviews.length
-            ? <ul className="mt-1">
-                {detail.reviews.slice(0, 12).map((review, index) => <motion.li key={`${review.day}-${index}`} className="border-b border-r-line/70 py-3.5 last:border-b-0"
-                    initial={{ opacity: 0, y: 8 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.35, delay: (index % 3) * 0.06 }}>
-                    <div className="flex items-center justify-between gap-3">
-                        <span className="truncate text-[15px] font-semibold text-r-ink">{review.name}</span>
-                        <span className="flex shrink-0 gap-0.5" aria-label={`${review.stars} von 5 Sternen`}>
-                            {[1, 2, 3, 4, 5].map((step) => <Star key={step} size={13} aria-hidden="true" className={step <= review.stars ? "fill-r-gold text-r-gold" : "fill-r-line text-r-line"} />)}
-                        </span>
-                    </div>
-                    <p className="mt-1 text-sm leading-6 text-r-muted">{review.text}</p>
-                </motion.li>)}
-            </ul>
-            : <p className="mt-1.5 text-sm leading-6 text-r-muted">Die ersten Gäste schreiben gerade. Gleich stehen hier ihre Bewertungen.</p>}
-        {detail.reviews.length > 0 && <p className="mt-3 text-xs text-r-muted/80">Jeden Tag kommen neue dazu.</p>}
+        <p className="mt-1 text-sm leading-6 text-r-muted">Echte Besuche: Was am Teller auffiel, wer bedient hat und wie lange es gedauert hat, macht die Sterne – und aus ihnen wird der Ruf.</p>
+        {days.length
+            ? days.map(({ day, reviews }) => <div key={day} className="mt-4">
+                <p className="text-xs font-semibold text-r-muted">{dayLabel(day)}</p>
+                <ul>
+                    {reviews.map((review, index) => <motion.li key={`${day}-${index}`} className="border-b border-r-line/70 py-3.5 last:border-b-0"
+                        initial={{ opacity: 0, y: 8 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.35, delay: index * 0.06 }}>
+                        <div className="flex items-center justify-between gap-3">
+                            <span className="truncate text-[15px] font-semibold text-r-ink">{review.name}</span>
+                            <span className="flex shrink-0 gap-0.5" aria-label={`${review.stars} von 5 Sternen`}>
+                                {[1, 2, 3, 4, 5].map((step) => <Star key={step} size={13} aria-hidden="true" className={step <= review.stars ? "fill-r-gold text-r-gold" : "fill-r-line text-r-line"} />)}
+                            </span>
+                        </div>
+                        <p className="mt-1 text-sm leading-6 text-r-muted">{review.text}</p>
+                        {review.cook && <p className="mt-1 text-xs text-r-muted/75">{[
+                            `Gekocht von ${review.cook}`, review.server ? `bedient von ${review.server}` : "ohne Bedienung", review.wait ? `${review.wait} Min. gewartet` : "",
+                        ].filter(Boolean).join(" · ")}</p>}
+                    </motion.li>)}
+                </ul>
+            </div>)
+            : <p className="mt-3 text-sm leading-6 text-r-muted">{detail.staff.some((member) => member.role === "koch") ? "Die ersten Gäste schreiben gerade. Gleich stehen hier ihre Bewertungen." : "Ohne Koch isst hier niemand – und niemand schreibt."}</p>}
     </section>;
+}
+
+/** „3 Tage“ ab einem Tag, sonst Stunden und Minuten. */
+function remaining(iso: string, now: number) {
+    const days = Math.ceil((Date.parse(iso) - now) / 86_400_000);
+    return days >= 2 ? `${days} Tage` : untilText(iso, now);
+}
+
+function dayLabel(day: string) {
+    const date = new Date(`${day}T12:00:00`);
+    const today = new Date();
+    const diff = Math.round((new Date(today.toDateString()).getTime() - new Date(date.toDateString()).getTime()) / 86_400_000);
+    return diff <= 0 ? "Heute" : diff === 1 ? "Gestern" : date.toLocaleDateString("de-DE", { day: "numeric", month: "long" });
+}
+
+/* ---------------------------------------------------------------- Presse */
+
+const CRITIC_LINES = ["Der Kritiker probiert …", "Er macht sich Notizen …", "Er schaut sehr streng …", "Er tupft sich den Mund ab …", "Er tippt schon …"] as const;
+
+/** Die Zeitungskritik an der Wand: ein Ausschnitt mit Klebestreifen, darunter, was sie gerade mit den Gästen macht. */
+function PressSection({ detail, now, busy, onInvite }: { detail: RestaurantDetail; now: number; busy: boolean; onInvite: () => void }) {
+    const press = detail.press;
+    const good = (press?.factor ?? 1) > 1;
+    return <section className="mt-10">
+        <SectionTitle icon={<Newspaper size={19} className="text-[#e8dcc4]" aria-hidden="true" />}>In der Zeitung</SectionTitle>
+        {press
+            ? <>
+                <Clipping key={press.date} press={press} />
+                <p className={`mt-4 flex items-start gap-2 text-sm leading-6 ${press.active ? (good ? "text-r-ink" : "text-r-exam") : "text-r-muted"}`}>
+                    {press.active && (good ? <TrendingUp size={16} className="mt-1 shrink-0 text-r-gold" aria-hidden="true" /> : <TrendingDown size={16} className="mt-1 shrink-0" aria-hidden="true" />)}
+                    <span>{press.active && press.until ? `Die Kritik wirkt noch ${remaining(press.until, now)}: ${Math.round(Math.abs(press.factor - 1) * 100)} % ${good ? "mehr" : "weniger"} Gäste.` : press.factor === 1 ? "Die Kritik hängt an der Wand – auf die Gäste wirkt sie nicht." : "Die Wirkung ist verflogen – die Kritik hängt trotzdem an der Wand."}</span>
+                </p>
+            </>
+            : <p className="mt-1.5 text-sm leading-6 text-r-muted">Noch hat kein Kritiker über dein Lokal geschrieben. Eine gute Kritik bringt ein paar Tage mehr Gäste – eine schlechte kostet welche.</p>}
+        {busy
+            ? <div className="mt-4 flex items-center gap-3 text-sm text-r-muted"><LoaderCircle size={18} className="shrink-0 animate-spin text-r-gold" aria-hidden="true" /><CyclingLine lines={CRITIC_LINES} every={2200} /></div>
+            : detail.critic.ready
+                ? <HoldButton onComplete={onInvite} duration={1.1}
+                    className="mt-4 flex min-h-13 w-full items-center justify-center gap-2 rounded-full border border-[#e8dcc4]/50 py-3.5 text-[15px] font-bold text-r-ink">
+                    <Newspaper size={17} aria-hidden="true" />Halten: Kritiker einladen · <Price amount={detail.critic.price} />
+                </HoldButton>
+                : <p className="mt-3 text-xs leading-5 text-r-muted/80">Der Kritiker schreibt über jeden Versuch nur einmal. Koch das Gericht nochmal, dann kannst du ihn wieder einladen.</p>}
+    </section>;
+}
+
+function Clipping({ press }: { press: Press }) {
+    const reduceMotion = useReducedMotion();
+    useEffect(() => { if (!reduceMotion) { const timer = window.setTimeout(thud, 420); return () => window.clearTimeout(timer); } }, [reduceMotion]);
+    const date = new Date(press.date).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
+    return <motion.div className="relative mx-auto mt-4 w-full max-w-[21rem]" initial={reduceMotion ? false : { opacity: 0, y: -30, rotate: -9 }}
+        animate={{ opacity: 1, y: 0, rotate: -1.2 }} transition={{ type: "spring", stiffness: 260, damping: 15 }}>
+        <span aria-hidden="true" className="absolute -top-2.5 left-1/2 z-10 block h-5 w-20 -translate-x-1/2 rotate-[3deg] bg-white/35 shadow-sm backdrop-blur-[1px]" />
+        <div className="bg-[#f3ead8] px-5 pt-5 pb-4 text-[#2a1f14] shadow-[0_18px_30px_-12px_rgba(0,0,0,0.7)]">
+            <p className="flex items-center justify-between border-b border-[#2a1f14]/25 pb-1.5 text-[10px] font-bold tracking-[0.2em] uppercase opacity-70"><span>Feuilleton</span><span className="tracking-normal normal-case">{date}</span></p>
+            {press.headline && <p className="mt-2.5 font-display text-[1.35rem] leading-snug font-bold">{press.headline}</p>}
+            {press.line && <p className="mt-2 font-display text-[15px] leading-6 italic">„{press.line}“</p>}
+            {press.text && <p className="mt-2 line-clamp-5 text-[13px] leading-5 opacity-85">{press.text}</p>}
+            <p className="mt-3 flex items-baseline justify-end gap-1.5 border-t border-[#2a1f14]/20 pt-2"><span className="text-xs opacity-70">Unser Urteil</span><span className="font-display text-2xl font-bold tabular-nums">{press.rating}</span><span className="text-xs opacity-70">/10</span></p>
+        </div>
+    </motion.div>;
 }
 

@@ -47,6 +47,9 @@ STOREFRONT_SIDE = 640
 STOREFRONT_THUMBNAIL = 256
 REVIEWS_PER_DAY = 3
 REVIEWS_KEEP = 30
+# A Zeitungskritik of the restaurant's dish hangs on its wall: from this rating (0–10) on, guests × factor for so many
+# days and the reputation moves by so much. A bad one costs guests.
+PRESS_EFFECTS = [(9.0, 1.3, 5, 0.3), (7.0, 1.15, 3, 0.15), (5.0, 1.0, 0, 0.0), (0.0, 0.85, 3, -0.3)]
 # Street slots by rank index: one from the Gesellenprüfung (Jungkoch), then Chef de Partie, Küchenchef, Meister, stars.
 SLOTS_BY_RANK = [0, 0, 0, 0, 1, 1, 2, 2, 3, 4, 5, 5, 5]
 # Euro ever collected → Safran, once each.
@@ -189,6 +192,54 @@ def quality_at(restaurant: LearnRestaurant, members: list[tuple[dict[str, Any], 
     return max(0.0, min(100.0, standard_at(restaurant, moment) * min(1.0, skill) + traits))
 
 
+# ---------------------------------------------------------------- what a guest experiences
+# One model for both: the reputation drifts towards what an average guest would give, and each day's reviewers are
+# single visits drawn from the same model (their cook, their server, their wait).
+
+NO_SERVICE_MOOD = -0.25     # without service the kitchen carries the plates out itself – a little hectic
+WAIT_KIND = {"nachfrage": "bis zum Essen", "plaetze": "auf einen Platz", "kueche": "aufs Essen", "service": "auf die Bestellung", "spuelen": "auf sauberes Geschirr"}
+
+
+def plate_stars(quality: float) -> float:
+    """What the plate alone is worth to a guest: 50 points or less one star, 95 and more five."""
+    return 1 + 4 * min(1.0, max(0.0, (quality - 50) / 45))
+
+
+def server_mood(person: dict[str, Any], level: int, overloaded: bool) -> float:
+    """How served a guest feels: charm and experience help, carelessness and stress hurt – the calm one stays calm."""
+    mood = 0.05 * (level - 1)
+    if person["trait"] == "charmant":
+        mood += 0.5
+    elif person["trait"] == "schludrig":
+        mood -= 0.4
+    if overloaded and person["trait"] != "ruhig":
+        mood -= 0.5
+    return mood
+
+
+def wait_minutes(guests: float, demand: float) -> float:
+    """A few minutes while everyone gets served; the more guests are turned away, the longer the others wait."""
+    served = guests / demand if demand > 0 else 1.0
+    return 8.0 if served >= 0.98 else min(60.0, 10 + 40 * (1 - served))
+
+
+def wait_penalty(minutes: float) -> float:
+    return min(1.5, max(0.0, (minutes - 10) / 30))
+
+
+def value_for_money(price: int, quality: float) -> tuple[float, str]:
+    if price == 0:
+        return 0.25, "günstig"
+    if price == 2:
+        return (0.0, "teuer, aber es lohnt sich") if quality >= 85 else (-0.75, "zu teuer für das, was kam")
+    return 0.0, "fairer Preis"
+
+
+def press_active(restaurant: LearnRestaurant, moment: datetime) -> bool:
+    until = (restaurant.press or {}).get("until")
+    return bool(until) and moment < datetime.fromisoformat(until)
+
+
 def rates(restaurant: LearnRestaurant, moment: datetime, reputation: float | None = None) -> dict[str, Any]:
     """One hour of the restaurant at this moment: guests, what limits them, money in and out, what it deserves."""
     level = LEVELS[restaurant.level - 1]
@@ -206,6 +257,8 @@ def rates(restaurant: LearnRestaurant, moment: datetime, reputation: float | Non
     demand = level["base"] * (0.4 + 0.15 * reputation) * min(1.6, max(0.3, (quality / 80) ** 2)) * tier["demand"] * (BOOST if boosted else 1)
     if restaurant.price == 2 and quality < 85:
         demand *= 0.8
+    if press_active(restaurant, moment):
+        demand *= float(restaurant.press.get("factor", 1))
     limits = {
         "nachfrage": demand, "plaetze": level["seats"] * TURNOVER, "kueche": capacity("koch"),
         "service": SERVE_ON_THE_SIDE + capacity("service"), "spuelen": WASH_ON_THE_SIDE + capacity("spueler"),
@@ -218,12 +271,16 @@ def rates(restaurant: LearnRestaurant, moment: datetime, reputation: float | Non
     revenue = guests * plate * (1 + tips)
     ingredients = guests * plate * INGREDIENTS * savings
     wages = sum(wage(person, level_) for person, level_ in members)
-    served = guests / demand if demand > 0 else 1
-    target = 1 + 4 * (quality - 55) / 40 - 0.8 * (1 - min(1, served)) + (0.2 if restaurant.price == 0 else -0.5 if restaurant.price == 2 and quality < 85 else 0)
+    # What an average guest would give: the plate, the service, the wait, the price – and the chef when he is there.
+    servers = [(person, level_) for person, level_ in members if person["role"] == "service"]
+    overloaded = bottleneck == "service"
+    mood = sum(server_mood(person, level_, overloaded) for person, level_ in servers) / len(servers) if servers else NO_SERVICE_MOOD
+    wait = wait_minutes(guests, demand)
+    target = plate_stars(quality) + mood - wait_penalty(wait) + value_for_money(restaurant.price, quality)[0] + (0.25 if boosted else 0)
     return {
         "guests": guests, "demand": demand, "limits": limits, "bottleneck": bottleneck, "plate": plate, "quality": quality,
         "revenue": revenue, "ingredients": ingredients, "wages": wages, "profit": revenue - ingredients - wages,
-        "target": max(1.0, min(5.0, target)), "boosted": boosted,
+        "target": max(1.0, min(5.0, target)), "boosted": boosted, "wait": wait,
     }
 
 
@@ -341,19 +398,16 @@ def storefront_prompt(restaurant: LearnRestaurant) -> str:
     )
 
 
-def review_prompt(restaurant: LearnRestaurant, hour: dict[str, Any], stars: list[int]) -> str:
-    team_lines = [f"{person['name']} ({ROLES[person['role']]['name']}, {TRAITS[person['trait']]['label']})" for person, _ in team(restaurant, now_utc())]
-    situation = {
-        "nachfrage": "Es ist eher ruhig.", "plaetze": "Es ist rappelvoll, man wartet auf einen Platz.", "kueche": "Die Küche kommt kaum hinterher, das Essen dauert.",
-        "service": "Der Service ist überlastet, man wartet auf die Bestellung.", "spuelen": "Es fehlt sauberes Geschirr, manches dauert.",
-    }[hour["bottleneck"]]
-    return f"""Du schreibst Gästebewertungen für ein kleines Restaurant in der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave. Kurz, lebendig und glaubwürdig, wie echte Bewertungen im Netz – mal begeistert, mal meckernd, mal lustig. Nie beleidigend.
+def review_prompt(restaurant: LearnRestaurant, visits: list[dict[str, Any]], notes: dict[str, Any]) -> str:
+    return f"""Du schreibst Gästebewertungen für ein kleines Restaurant in der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave. Das Restaurant wird echt simuliert: Jede Bewertung gehört zu genau einem Besuch unten, und du schreibst, was dieser Gast erlebt hat – kurz, lebendig und glaubwürdig wie echte Bewertungen im Netz, mal begeistert, mal meckernd, mal lustig. Nie beleidigend, und nichts erfinden, was dem Besuch widerspricht.
 
-Das Restaurant: {reise.data({"name": restaurant.name, "art": restaurant.style, "gericht": restaurant.dish, "preis": PRICE_TIERS[restaurant.price]["name"], "ausbau": LEVELS[restaurant.level - 1]["name"]})}
-Qualität des Gerichts gerade: {round(hour["quality"])} von 100. {situation}
-Das Team: {reise.data(team_lines)}
+Das Restaurant: {reise.data({"name": restaurant.name, "art": restaurant.style, "ausbau": LEVELS[restaurant.level - 1]["name"], "plaetze": LEVELS[restaurant.level - 1]["seats"], "preis": PRICE_TIERS[restaurant.price]["name"]})}
+Das Gericht (es gibt nur dieses): {restaurant.dish} – {reise.data({"beschreibung": notes.get("description", ""), "zutaten": notes.get("zutaten", [])})}
+Was die Jury an diesem Gericht festgestellt hat (die Notizen sind an den Koch gerichtet; Gäste erleben es aus eigener Sicht und sagen es in ihren Worten): {reise.data(notes.get("jury", {}))}
 
-Schreib genau {len(stars)} Bewertungen mit diesen Sternen (in dieser Reihenfolge): {stars}. Jede hat name (ein Vorname oder Spitzname, gern mit Initiale, z. B. „Jana K.“) und text (1–2 Sätze, höchstens 200 Zeichen, passend zu den Sternen; gern ein konkretes Detail zum Gericht, zum Warten oder zu jemandem aus dem Team).
+Die Besuche, in dieser Reihenfolge: {reise.data(visits)}
+
+Schreib genau {len(visits)} Bewertungen, eine pro Besuch in derselben Reihenfolge. Jede hat name (ein Vorname oder Spitzname, gern mit Initiale, z. B. „Jana K.“) und text (1–2 Sätze, höchstens 220 Zeichen). Die Sterne stehen fest – der Text muss zu ihnen passen. Greif ein, zwei Dinge aus dem Besuch auf: was am Teller auffiel (faellt_auf), die Wartezeit, die Bedienung oder den Preis. Die Bedienung kennen Gäste beim Namen; den Koch nennen sie nur, wenn sie ihn sehen konnten (beim Imbiss mit offener Küche) oder wenn der Chef selbst da war.
 Alles auf Deutsch, keine Markdown-Formatierung.
 {reise.json_format_instruction(ReviewsOut)}"""
 
@@ -413,26 +467,98 @@ async def paint_storefront(restaurant_id: UUID) -> None:
         await session.commit()
 
 
-def review_stars(reputation: float, count: int) -> list[int]:
-    return [max(1, min(5, round(random.gauss(reputation, 0.8)))) for _ in range(count)]
+def simulate_guests(restaurant: LearnRestaurant, hour: dict[str, Any], members: list[tuple[dict[str, Any], int]], count: int,
+                    rng: random.Random, moment: datetime) -> list[dict[str, Any]]:
+    """Today's reviewers, each one concrete visit: who cooked (their level and habits make the plate – the careless one
+    sometimes rushes it), who served (charm, stress), how long they waited, whether the price felt fair. The stars follow
+    from that, not from a dice roll; only a little noise stays, like real guests."""
+    cooks = [(person, level) for person, level in members if person["role"] == "koch"]
+    if not cooks or hour["guests"] <= 0:
+        return []
+    servers = [(person, level) for person, level in members if person["role"] == "service"]
+    standard = standard_at(restaurant, moment)
+    overloaded = hour["bottleneck"] == "service"
+    visits = []
+    for _ in range(count):
+        cook, cook_level = rng.choices(cooks, weights=[ROLES["koch"]["base"] + ROLES["koch"]["per_level"] * (level - 1) for _, level in cooks])[0]
+        plate = standard * min(1.0, 0.86 + 0.035 * (cook_level - 1)) + TRAITS[cook["trait"]].get("quality", 0) + rng.gauss(0, 2.5)
+        slip = cook["trait"] == "schludrig" and rng.random() < 0.35
+        plate = max(0.0, min(100.0, plate - (8 if slip else 0)))
+        server = rng.choice(servers) if servers else None
+        mood = server_mood(server[0], server[1], overloaded) if server else NO_SERVICE_MOOD
+        wait = max(3, round(hour["wait"] + rng.gauss(0, 4)))
+        value, value_text = value_for_money(restaurant.price, plate)
+        raw = plate_stars(plate) + mood - wait_penalty(wait) + value + (0.25 if hour["boosted"] else 0) + rng.gauss(0, 0.3)
+        visits.append({
+            "stars": max(1, min(5, round(raw))), "plate": round(plate), "slip": slip, "cook": cook, "cook_level": cook_level,
+            "server": server[0] if server else None, "stressed": bool(server) and overloaded and server[0]["trait"] != "ruhig",
+            "wait": wait, "value": value_text, "chef": hour["boosted"],
+        })
+    return visits
+
+
+async def dish_notes(session: AsyncSession, stage: LearnStage | None) -> dict[str, Any]:
+    """What guests can taste: the recipe, and what the jury found in the person's best plate of this dish."""
+    if stage is None:
+        return {}
+    attempt = (await session.execute(
+        select(LearnAttempt).where(LearnAttempt.stage_id == stage.id, LearnAttempt.phase == "judged", LearnAttempt.score.is_not(None))
+        .order_by(LearnAttempt.score.desc(), LearnAttempt.created_at.desc()).limit(1)
+    )).scalar_one_or_none()
+    verdict = (attempt.verdict if attempt else None) or {}
+    recipe = stage.recipe or {}
+    return {
+        "description": recipe.get("description", ""), "zutaten": [item.get("name") for item in recipe.get("ingredients", [])][:12],
+        "jury": {"stark": verdict.get("strong", ""), "naechstes_mal": verdict.get("next", ""),
+                 "kriterien": [{"name": row.get("name"), "note": row.get("score"), "kommentar": row.get("comment")} for row in verdict.get("criteria", [])]},
+    }
+
+
+def visit_for_prompt(visit: dict[str, Any], bottleneck: str, notes: dict[str, Any], rng: random.Random) -> dict[str, Any]:
+    """One visit in words for the writer, with the detail of the dish this guest notices (a strength on a good plate,
+    a weakness on a weaker one)."""
+    criteria = sorted((notes.get("jury") or {}).get("kriterien") or [], key=lambda row: row.get("note") or 0)
+    good = visit["plate"] >= 80 and not visit["slip"]
+    noticed = rng.choice(criteria[-2:] if good else criteria[:2]) if criteria else None
+    plate = visit["plate"]
+    words = "hervorragend" if plate >= 90 else "gut" if plate >= 78 else "durchwachsen" if plate >= 65 else "schwach"
+    cook, server = visit["cook"], visit["server"]
+    return {
+        "sterne": visit["stars"],
+        "teller": f"{words} ({plate} von 100)" + (", diesmal hastig und lieblos angerichtet" if visit["slip"] else ""),
+        "koch": f"{cook['name']} ({TRAITS[cook['trait']]['label']}, Stufe {visit['cook_level']})",
+        "bedienung": (f"{server['name']} ({TRAITS[server['trait']]['label']})" + (", gestresst – zu viele Gäste auf einmal" if visit["stressed"] else ""))
+                     if server else "keine Bedienung – die Küche bringt die Teller selbst raus",
+        "wartezeit": f"{visit['wait']} Minuten {WAIT_KIND[bottleneck]}",
+        "preis": visit["value"],
+        "chef_war_da": visit["chef"],
+        "faellt_auf": f"{noticed.get('name')}: {noticed.get('kommentar')}" if noticed else "",
+    }
 
 
 async def write_reviews(restaurant_id: UUID) -> None:
-    """Today's reviews, written in one go by the fast model; the stars come from the reputation."""
+    """Today's reviews: a few simulated visits with the restaurant as it is right now, written in one go by the fast
+    model. Nobody ate here (no cook)? Then nobody writes."""
     factory = get_session_factory()
     async with factory() as session:
         restaurant = await session.get(LearnRestaurant, restaurant_id)
         if restaurant is None or restaurant.phase != "ready":
             return
-        hour = rates(restaurant, now_utc())
-        stars = review_stars(restaurant.reputation, REVIEWS_PER_DAY)
-        prompt = review_prompt(restaurant, hour, stars)
+        moment = now_utc()
+        hour = rates(restaurant, moment)
+        rng = random.Random()
+        visits = simulate_guests(restaurant, hour, team(restaurant, moment), REVIEWS_PER_DAY, rng, moment)
+        if not visits:
+            return
+        notes = await dish_notes(session, await session.get(LearnStage, restaurant.stage_id))
+        prompt = review_prompt(restaurant, [visit_for_prompt(visit, hour["bottleneck"], notes, rng) for visit in visits], notes)
     try:
-        payload = await reise.complete_json(prompt, model=get_settings().fast_model, max_tokens=1_500)
+        payload = await reise.complete_json(prompt, model=get_settings().fast_model, max_tokens=1_800)
         out = ReviewsOut.model_validate(payload)
         day = today_key()
-        fresh = [{"name": review.name.strip(), "text": review.text.strip(), "stars": stars[index] if index < len(stars) else 3, "day": day}
-                 for index, review in enumerate(out.reviews[:len(stars)])]
+        fresh = [{"name": review.name.strip(), "text": review.text.strip(), "stars": visit["stars"], "day": day,
+                  "cook": visit["cook"]["name"].split()[0], "server": visit["server"]["name"].split()[0] if visit["server"] else None, "wait": visit["wait"]}
+                 for review, visit in zip(out.reviews, visits)]
     except Exception:
         logger.exception("Restaurant reviews failed")
         return
@@ -456,7 +582,44 @@ def probekochen(restaurant: LearnRestaurant, score: int, moment: datetime) -> di
     restaurant.standard, restaurant.standard_at = max(score, before), moment
     restaurant.best = max(restaurant.best, score)
     restaurant.boost_until = moment + timedelta(hours=BOOST_HOURS)
+    restaurant.reviews_day = None  # the guests taste the new standard: fresh reviews next time
     return {"id": str(restaurant.id), "name": restaurant.name, "emoji": restaurant.emoji, "before": before, "standard": restaurant.standard, "boost_hours": BOOST_HOURS}
+
+
+def press_effect(rating: float) -> tuple[float, int, float]:
+    return next((factor, days, reputation) for floor, factor, days, reputation in PRESS_EFFECTS if rating >= floor)
+
+
+def press_text(rating: float) -> str:
+    factor, days, delta = press_effect(rating)
+    if factor > 1:
+        return f"{days} Tage lang {round((factor - 1) * 100)} % mehr Gäste" + (", und der Ruf steigt" if delta > 0 else "")
+    if factor < 1:
+        return f"{days} Tage lang {round((1 - factor) * 100)} % weniger Gäste, und der Ruf leidet"
+    return "keine Wirkung auf die Gäste"
+
+
+def attach_press(restaurant: LearnRestaurant, review: dict[str, Any], attempt_id: UUID, moment: datetime) -> dict[str, Any]:
+    """A Zeitungskritik of the restaurant's dish hangs on its wall: depending on the rating more (or fewer) guests for a
+    few days, and the reputation moves a little (and drifts back as the news fades)."""
+    settle(restaurant, moment)
+    rating = float(review.get("rating") if review.get("rating") is not None else 5)
+    factor, days, delta = press_effect(rating)
+    restaurant.press = {
+        "headline": review.get("headline"), "line": review.get("line"), "text": review.get("text"), "rating": rating, "date": moment.isoformat(),
+        "until": (moment + timedelta(days=days)).isoformat() if days else None, "factor": factor, "effect": press_text(rating), "attempt_id": str(attempt_id),
+    }
+    restaurant.reputation = max(1.0, min(5.0, restaurant.reputation + delta))
+    return {"id": str(restaurant.id), "name": restaurant.name, "effect": press_text(rating), "rating": rating}
+
+
+async def critic_attempt(session: AsyncSession, stage_id: UUID) -> LearnAttempt | None:
+    """The best plate of this dish the critic hasn't written about yet (he writes about each attempt once)."""
+    attempts = (await session.scalars(
+        select(LearnAttempt).where(LearnAttempt.stage_id == stage_id, LearnAttempt.phase == "judged", LearnAttempt.image_data.is_not(None))
+        .order_by(LearnAttempt.score.desc().nulls_last(), LearnAttempt.created_at.desc())
+    )).all()
+    return next((attempt for attempt in attempts if not attempt.review), None)
 
 
 async def scout_offer(session: AsyncSession, profile: LearnProfile, stage: LearnStage, score: int) -> dict[str, Any] | None:
@@ -511,6 +674,7 @@ def restaurant_view(restaurant: LearnRestaurant, moment: datetime, detail: bool 
         "next_level": {"level": restaurant.level + 1, "name": following["name"], "seats": following["seats"], "cost": following["cost"], "hours": following["hours"],
                        "slots": following["slots"]} if following and not upgrade else None,
         "earned": math.floor(restaurant.earned), "free_cook": restaurant.hires == 0,
+        "press": {**restaurant.press, "active": press_active(restaurant, moment)} if restaurant.press else None,
     }
     if detail:
         view["reviews"] = restaurant.reviews or []
@@ -568,7 +732,7 @@ async def street_view(session: AsyncSession, user: User, background: BackgroundT
     restaurants = await user_restaurants(session, user.id, lock=True)
     for restaurant in restaurants:
         if "upgraded" in settle(restaurant, moment) and background is not None:
-            restaurant.image_phase = "pending"
+            restaurant.image_phase, restaurant.reviews_day = "pending", None
             background.add_task(paint_storefront, restaurant.id)
     hired = {entry["key"] for restaurant in restaurants for entry in restaurant.staff or []}
     state = candidates(dict(profile.restaurant or {}), user.id, hired, [str(restaurant.id) for restaurant in restaurants], moment)
@@ -623,7 +787,7 @@ async def detail_view(session: AsyncSession, restaurant: LearnRestaurant, user: 
     profile = await reise.locked_profile(session, user.id)
     moment = now_utc()
     if "upgraded" in settle(restaurant, moment) and background is not None:
-        restaurant.image_phase = "pending"
+        restaurant.image_phase, restaurant.reviews_day = "pending", None
         background.add_task(paint_storefront, restaurant.id)
     if background is not None and restaurant.phase == "ready" and restaurant.reviews_day != today_key(moment):
         restaurant.reviews_day = today_key(moment)  # once a day; failing quietly leaves yesterday's
@@ -632,8 +796,10 @@ async def detail_view(session: AsyncSession, restaurant: LearnRestaurant, user: 
     hired = {entry["key"] for other in others for entry in other.staff or []} | {entry["key"] for entry in restaurant.staff or []}
     state = candidates(dict(profile.restaurant or {}), user.id, hired, [str(other.id) for other in others], moment)
     profile.restaurant = state
+    critic = await critic_attempt(session, restaurant.stage_id) if restaurant.phase == "ready" else None
     view = {**restaurant_view(restaurant, moment, detail=True), "euro": int(state.get("euro", 0)),
-            "candidates": [staff_view(STAFF_BY_KEY[key]) for key in applicants(state, str(restaurant.id), hired)], **(extra or {})}
+            "candidates": [staff_view(STAFF_BY_KEY[key]) for key in applicants(state, str(restaurant.id), hired)],
+            "critic": {"price": reise.PRICES["kritik"], "ready": critic is not None}, **(extra or {})}
     await session.commit()
     return view
 
@@ -754,6 +920,22 @@ async def set_price(restaurant_id: UUID, request: PriceRequest, background: Back
     settle(restaurant, now_utc())
     restaurant.price = request.tier
     return await detail_view(session, restaurant, user, background)
+
+
+@router.post("/{restaurant_id}/critic")
+async def invite_critic(restaurant_id: UUID, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Invites the critic (Zeitungskritik, 80 Safran): he writes about the best plate of this dish he hasn't reviewed yet;
+    the article hangs in the restaurant and moves the guests for a few days – a bad one costs guests."""
+    restaurant = await session.get(LearnRestaurant, restaurant_id)
+    if restaurant is None or restaurant.user_id != user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant nicht gefunden")
+    if restaurant.phase != "ready":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Das Restaurant wird noch gebaut.")
+    attempt = await critic_attempt(session, restaurant.stage_id)
+    if attempt is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Der Kritiker schreibt über jeden Versuch nur einmal. Koch das Gericht nochmal, dann kommt er wieder.")
+    out = await reise.commission_review(attempt.id, session, user)
+    return await detail_view(session, await own_restaurant(session, restaurant_id, user), user, background, {"saffron": out["saffron"], "review": out["review"]})
 
 
 @router.post("/{restaurant_id}/upgrade")

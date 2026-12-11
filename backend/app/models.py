@@ -476,6 +476,8 @@ class LearnRestaurant(Base):
     hires: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     reviews: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     reviews_day: Mapped[str | None] = mapped_column(String(10))
+    # The latest Zeitungskritik of its dish, framed on the wall: {headline, line, text, rating, date, until, factor, effect, attempt_id}.
+    press: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

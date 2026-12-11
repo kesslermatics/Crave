@@ -4232,8 +4232,15 @@ async def commission_review(attempt_id: UUID, session: AsyncSession = Depends(ge
         "key": "kritiker", "shout": out.shout.strip()[:40], "line": out.line.strip(), "text": out.text.strip(), "rating": clamp_score(out.rating),
         "headline": out.headline.strip() or None, "announced": False, "bonus_xp": 0, "commissioned": True, "date": datetime.now(UTC).isoformat(),
     }
+    # Phase 9: is the dish one of the person's restaurants, the article hangs there and moves the guests.
+    from app import restaurant as street  # the street builds on this module
+    own = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.user_id == user.id, LearnRestaurant.stage_id == attempt.stage_id, LearnRestaurant.phase == "ready")
+                                 .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+    press = street.attach_press(own, attempt.review, attempt.id, datetime.now(UTC)) if own else None
+    if press:
+        attempt.review = {**attempt.review, "restaurant": {"name": press["name"], "effect": press["effect"]}}
     await session.commit()
-    return {"review": attempt.review, "saffron": profile.saffron}
+    return {"review": attempt.review, "saffron": profile.saffron, "press": press}
 
 
 @router.post("/worlds/{world_id}/repaint", status_code=status.HTTP_202_ACCEPTED)
