@@ -34,7 +34,7 @@ Der höchste Rang liegt bei grob **500 Gerichten**.
 | Sous-Chef | 18.000 | 115 | |
 | Küchenchef | 25.000 | 160 | |
 | Küchenmeister | 35.000 | 220 | Meisterprüfung |
-| ★ / ★★ / ★★★ | 50.000 / 65.000 / 80.000 | 310 / 400 / 500 | Inspektor |
+| ★ / ★★ / ★★★ | 50.000 / 65.000 / 80.000 | 310 / 400 / 500 | Sterne-Restaurants (seit 9c) |
 
 Die XP laufen weiter, aber Titel mit Hürde gibt es erst nach bestandener Prüfung. Die Werte stehen in `frontend/src/lib/reise.ts` (`RANKS`).
 
@@ -135,7 +135,7 @@ So ist es gebaut (Phase 3):
 
 - **Gesellenprüfung (Warenkorb):** Du bekommst Zutaten, planst das Gericht selbst und kochst es. Bewertet werden Plan und Ergebnis. Danach wird die Jury zum Küchenchef.
 - **Meisterprüfung:** ein Zwei-Gänge-Menü aus dem Warenkorb, mit Zeitplan.
-- **Inspektor (★/★★/★★★):** Unangekündigt wird eine der nächsten 5 Stationen streng bewertet. Welche es war, erfährst du erst danach. ★★ braucht 2 Besuche, ★★★ braucht 3, jeweils mit mindestens 85 Punkten. Er ist einer der Besuche (siehe „Besuche“).
+- **Inspektor (★/★★/★★★):** Seit Phase 9c hängen die Sterne-Ränge an deinen Restaurants: Der Inspektor isst unangekündigt in deinen Lokalen und vergibt ihnen Sterne (siehe „Dein Restaurant“). Bis Phase 9c kam er zu einer der nächsten fünf Stationen.
 - Belohnungen: Urkunde (Gesellen- oder Meisterbrief mit dem Prüfungsfoto), Avatar-Ausrüstung und Freischaltungen (Wunsch-Stationen). Siehe „Sammeln“.
 
 ## Sammeln
@@ -205,7 +205,7 @@ Vor dem Kochen angekündigt:
 Regeln:
 
 - **Häufigkeit:** Beim ersten Öffnen einer Station wird gewürfelt: 8 % Chance auf einen Besuch, danach mindestens 5 Stationen Pause. Im Schnitt kommt so etwa jede 18. Station Besuch. Wer kommt, ist zufällig: Ramsay mit 5 %, alle anderen nach Gewicht (häufig Oma, Influencerin und die Hüter der Küche, selten die Katze). Prüfungen und Nachhilfe-Stationen bekommen nie Besuch.
-- **Inspektor:** Ab der bestandenen Meisterprüfung kommt er unangekündigt zu einer der nächsten fünf Stationen (gleich verteilt, spätestens zur fünften, im Schnitt jede dritte), unabhängig vom normalen Würfeln. Er ersetzt die Jury dieser Station und bewertet strenger. Ab 85 Punkten ist die Inspektion bestanden: Die erste gibt den Rang ★ frei, die zweite ★★, die dritte ★★★ (die XP-Schwellen gelten weiter). Nach drei bestandenen Inspektionen kommt er nicht mehr.
+- **Inspektor (bis Phase 9c; seitdem isst er in deinen Restaurants, `INSPECTOR_AT_STATIONS`):** Ab der bestandenen Meisterprüfung kam er unangekündigt zu einer der nächsten fünf Stationen (gleich verteilt, spätestens zur fünften, im Schnitt jede dritte), unabhängig vom normalen Würfeln. Er ersetzt die Jury dieser Station und bewertet strenger. Ab 85 Punkten ist die Inspektion bestanden: Die erste gibt den Rang ★ frei, die zweite ★★, die dritte ★★★ (die XP-Schwellen gelten weiter). Nach drei bestandenen Inspektionen kommt er nicht mehr.
 - **Urteil:** Nach der Jury ein zweiter KI-Aufruf in der Stimme des Besuchs (Ausruf, erster Satz, Urteil, Note 0–10, je nach Gast Schlagzeile, Getränk oder vier Gäste). Fällt er aus, sagt der Besuch nur einen kurzen Ersatzsatz und es gibt keinen Bonus. Im Test mit den echten Modellen kamen Roast, Kritik mit Schlagzeile, die uneinige Dinner-Runde und die Bewertung der Schüler-Erklärung sauber im Format; die Mystery-Zutat landete im Rezept.
 - **Gästebuch** im Profil: alle 26 Gäste als Raster, wer schon da war mit Icon und Anzahl (antippen zeigt jedes Urteil), wer noch nie da war als schwarze Silhouette mit „???“. Ab der Meisterprüfung steht dort auch der Stand der Sterne-Inspektionen.
 - **Zeitungsarchiv:** Kritiken, Inspektionen, Ramsay-Roasts und Hygiene-Plaketten als Zeitungsausschnitte, neueste zuerst.
@@ -273,7 +273,8 @@ Ein Spiel im Spiel (Phase 9): **„Deine Straße“** – eine kleine Straße am
 - **Später (9d): die Währung größer denken.** Was man mit den Euro macht, wenn das Lokal ausgebaut ist – Ideen: Einrichtung pro Lokal (Herd, Spülmaschine, Terrasse, Deko), bessere Zutaten (mehr Wareneinsatz, mehr Qualität), Werbeaktionen, Schulungen fürs Personal. Wird gemeinsam ausgearbeitet, bevor es gebaut wird.
 - **Ereignisse (9b):** Etwa an sieben von zehn Tagen passiert in einem Lokal etwas, mit zwei Antworten und echten Folgen: ein Reisebus (alle reinlassen: sechs Stunden viel mehr Gäste und Schlangen – oder nur so viele, wie reinpassen), ein Lieferengpass (teure Ersatzware oder einen Tag schlechtere Teller), das Gesundheitsamt (schrubben lassen oder riskieren: Mängel kosten Ruf und Gäste), eine Influencerin (Gratis-Essen gegen ein Video, das nur bei guter Qualität zieht), eine Oma mit Geheimtipp (meist besser, manchmal nicht), jemand aus dem Team ist krank (Aushilfe oder halbe Küche) und ein Stammgast mit Geburtstagsrunde. Kosten kommen aus der Kasse der Straße und wachsen mit dem Ausbau; wer an einem Tag nicht antwortet, verpasst es einfach. Laufende Wirkungen stehen im Restaurant unter „Was gerade bremst“.
 - **Günther gegenüber (9b):** Ein paar Tage nach dem ersten Restaurant eröffnet Günther direkt gegenüber – mit deinem bestlaufenden Gericht, einem angeberischen Namen, Slogan und Spruch von der KI und einer protzigen Ladenfront. Er steht als eigener Laden in der Straße und klaut jedem deiner Lokale 15 % der Gäste. Los wirst du ihn nur im echten Duell: das Gericht an der Station mit mehr Punkten kochen als er (dein Bestwert + 2, höchstens 94). Gewinnst du, macht er dicht (40 Safran, besserer Ruf); verlierst du, klaut er 5 % mehr (höchstens 30 %). Nach drei Wochen versucht er es vielleicht wieder.
-- **Später (9c):** Der Inspektor kommt dann ins Restaurant, und die Ränge ★/★★/★★★ hängen an deinen Restaurants (★: das erste Sterne-Restaurant; ★★: zwei Sterne und 3 gut laufende Restaurants; ★★★: ein Drei-Sterne-Restaurant und 5 gut laufende). Schon erreichte Ränge bleiben.
+- **Der Inspektor im Restaurant (9c):** Die Sterne-Ränge verdient man jetzt über die Restaurants; an die Stationen kommt der Inspektor nicht mehr. Läuft ein Lokal gut genug (Ruf ab 4,0, ein Koch, Ausbau mindestens Bistro für den 1. Stern, Restaurant für den 2., Gourmet für den 3.), kommt er unangekündigt innerhalb von zwei bis sechs Tagen, später alle ein, zwei Wochen wieder. Er isst einen simulierten Besuch wie jeder Gast und urteilt streng: Teller ab 85 / 90 / 94 Punkten, höchstens 20 Minuten Wartezeit, ein aufmerksamer Service (nicht gestresst, nicht schludrig). Bestanden heißt ein Stern mehr (höchstens drei, sie bleiben) und ein besserer Ruf; sonst steht im Brief, woran es lag. Den Brief zeigt die App einmal groß, die Sterne stehen am Lokal.
+- **Sterne-Ränge (9c):** ★ Ein Stern: ein Restaurant mit einem Stern. ★★ Zwei Sterne: ein Restaurant mit zwei Sternen und drei gut laufende Lokale. ★★★ Drei Sterne: ein Restaurant mit drei Sternen und fünf gut laufende Lokale. Gut laufend heißt: Ruf ab 4,0 und Gewinn. Die Ränge kommen der Reihe nach, bleiben für immer, und die XP braucht man trotzdem; die Straße zeigt, wie weit man ist.
 
 ## Safran und Laden
 

@@ -2396,6 +2396,7 @@ INSPECTOR_FROM_RANK = 9
 INSPECTOR_WINDOW = 5
 INSPECTOR_PASS = 85
 STAR_RANKS = (10, 11, 12)
+INSPECTOR_AT_STATIONS = False
 PAST_MIN_DAYS = 7
 # Names and pictures are in VISITORS in frontend/src/lib/reise.ts (same keys). weight 0: not drawn by weight.
 # "kueche" is a placeholder: the keeper of the dish's cuisine (Nonna, Sushi-Meister, Saucier, Thai-Köchin), decided
@@ -2592,7 +2593,8 @@ def roll_visit(profile: LearnProfile, world: LearnWorld, stage: LearnStage, past
     counters = dict(profile.visits or {})
     passes = int(counters.get("passes", 0))
     try:
-        if INSPECTOR_FROM_RANK in (profile.cleared_ranks or []) and passes < len(STAR_RANKS):
+        # Phase 9c: the star ranks come from the restaurants; the inspector eats there now, not at the stations.
+        if INSPECTOR_AT_STATIONS and INSPECTOR_FROM_RANK in (profile.cleared_ranks or []) and passes < len(STAR_RANKS):
             since = int(counters.get("since_inspector", 0))
             if random.random() < 1 / max(1, INSPECTOR_WINDOW - since):  # one of every five stations, the fifth at the latest
                 counters["since_inspector"] = 0

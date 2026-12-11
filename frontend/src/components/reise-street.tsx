@@ -6,13 +6,13 @@ import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } fr
 import { Bus, Check, ChefHat, ChevronRight, Flame, Hammer, LoaderCircle, Lock, Plus, RotateCcw, Store, Swords, Users } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
-import { EligibleDish, GuentherShop, ProbeResult, Restaurant, RestaurantDetail, ScoutOffer, START_CAPITAL, STREET_LOTS, Street, StreetEvent, VisitKey, guentherFigure, nextLotRank, rivalSrc, streetSlots } from "@/lib/reise";
+import { EligibleDish, GuentherShop, ProbeResult, Restaurant, RestaurantDetail, STAR_RANK_TEXT, ScoutOffer, START_CAPITAL, STREET_LOTS, StarRank, Street, StreetEvent, VisitKey, guentherFigure, nextLotRank, rivalSrc, streetSlots } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
 import { BackButton, DiveLayer, MetaLine, Notice, Plate, Point, SectionTitle, ease } from "@/components/reise-ui";
 import { Price, SaffronBar, SaffronIcon, useSaffron } from "@/components/reise-saffron";
 import { Coin, EuroHud, EuroProvider, StaffPortrait, Storefront, StreetSheet, euro, liveCash, useEuro, useNow } from "@/components/reise-street-ui";
 import { VisitorIcon } from "@/components/reise-visit";
-import { RestaurantView } from "@/components/reise-restaurant";
+import { InspectionLetter, MichelinStars, RestaurantView } from "@/components/reise-restaurant";
 import { Opening } from "@/components/reise-opening";
 
 /**
@@ -81,6 +81,18 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
     }, []);
     // Der Knopf oben in der Reise kennt so immer den neuesten Stand.
     useEffect(() => { if (street) onStreet(street); }, [street, onStreet]);
+    // Ein neuer Sterne-Rang aus den Restaurants: einmal feiern.
+    const newRanks = street?.new_ranks.join(",") ?? "";
+    useEffect(() => {
+        if (!newRanks) return;
+        celebrate();
+        const titles = street?.star_ranks.filter((rank) => newRanks.split(",").includes(String(rank.rank))).map((rank) => rank.title).join(", ");
+        notify(`Neuer Rang durch deine Restaurants: ${titles}!`);
+    }, [newRanks]); // eslint-disable-line react-hooks/exhaustive-deps -- nur beim neuen Rang
+    const letter = street?.restaurants.find((restaurant) => restaurant.inspection && !restaurant.inspection.seen) ?? null;
+    async function letterSeen(id: string) {
+        try { merge(await reiseApi.inspectionSeen(id)); } catch { load(); }
+    }
 
     const load = useCallback(() => {
         reiseApi.street().then(apply).catch((caught) => setError(message(caught)));
@@ -244,6 +256,8 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
                                             text="Ab 88 Punkten an einer Station kommt ein Scout vorbei – und das Gericht kann ein Restaurant werden." />}
                                 </section>}
 
+                                {street.star_ranks.length > 0 && <StarRanks ranks={street.star_ranks} />}
+
                                 <HowItWorks open={street.first} />
                             </>}
             </div>
@@ -252,6 +266,7 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
         <AnimatePresence>
             {detail && <RestaurantView key={`detail-${detail.id}`} id={detail.id} origin={detail.origin} hireFirst={detail.hire}
                 onClose={() => { setDetail(null); load(); }} onChanged={merge} onCook={onCook} notify={notify} />}
+            {letter?.inspection && !detail && !opening && <InspectionLetter key={`letter-${letter.id}`} name={letter.name} inspection={letter.inspection} onClose={() => letterSeen(letter.id)} />}
             {rivalSheet && street?.guenther && <GuentherSheet key="rival" shop={street.guenther} rank={rank} onClose={() => setRivalSheet(false)}
                 onDuel={() => {
                     const target = street.restaurants.find((item) => item.id === street.guenther?.restaurant_id);
@@ -376,7 +391,9 @@ function RestaurantLot({ restaurant, cash, index, bubbles, onCollect, onOpen }: 
         </motion.button>
         <Walkers count={walkers} seed={index} />
         <span className="block h-[34px] w-full px-2 text-center">
-            <span className="block truncate text-[13px] leading-4 font-semibold text-r-ink">{ready ? restaurant.name : "Wird gebaut …"}</span>
+            <span className="flex items-center justify-center gap-1 truncate text-[13px] leading-4 font-semibold text-r-ink">
+                {restaurant.michelin > 0 && <MichelinStars count={restaurant.michelin} size={11} />}{ready ? restaurant.name : "Wird gebaut …"}
+            </span>
             <span className="block truncate text-[11px] leading-4 text-r-muted">{restaurant.upgrade ? `Umbau zum ${restaurant.upgrade.name}` : ready ? `${restaurant.level_name} · ${restaurant.rates.guests.toLocaleString("de-DE", { maximumFractionDigits: 0 })} Gäste/Std.` : restaurant.dish}</span>
         </span>
     </div>;
@@ -482,6 +499,24 @@ function Locked({ street }: { street: Street }) {
         {street.next_slot?.title && <MetaLine className="mt-3" items={[`Erster Platz ab ${street.next_slot.title}`, `bis zu ${STREET_LOTS} Restaurants`]} />}
         <HowItWorks open />
     </motion.div>;
+}
+
+/** Die Sterne-Ränge: Sie hängen an den Restaurants. Je Rang, was er braucht, und wie weit man ist. */
+function StarRanks({ ranks }: { ranks: StarRank[] }) {
+    return <section className="mt-10">
+        <SectionTitle icon={<MichelinStars count={1} size={18} />}>Die Sterne-Ränge</SectionTitle>
+        <p className="mt-1.5 text-sm leading-6 text-r-muted">Die drei höchsten Ränge verdienst du mit deinen Restaurants – der Inspektor kommt unangekündigt, sobald ein Lokal gut genug läuft. Die XP brauchst du trotzdem.</p>
+        <ul className="mt-2">
+            {ranks.map((rank) => <li key={rank.rank} className="flex items-start gap-3 border-b border-r-line/60 py-3 last:border-b-0">
+                <span className={`mt-0.5 w-14 shrink-0 ${rank.done ? "" : "opacity-40 grayscale"}`}><MichelinStars count={rank.rank - 9} size={14} className="justify-start" /></span>
+                <span className="min-w-0 flex-1">
+                    <span className={`block text-[15px] font-semibold ${rank.done ? "text-r-gold" : "text-r-ink"}`}>{rank.title}{rank.done ? " – geschafft" : ""}</span>
+                    <span className="block text-sm leading-5 text-r-muted">{STAR_RANK_TEXT[rank.rank]}</span>
+                    {!rank.done && <span className="mt-0.5 block text-xs text-r-muted/80">Bestes Lokal: {rank.best} {rank.best === 1 ? "Stern" : "Sterne"}{rank.running ? ` · gut laufend: ${Math.min(rank.count, rank.running)} von ${rank.running}` : ""}</span>}
+                </span>
+            </li>)}
+        </ul>
+    </section>;
 }
 
 const HOW: { icon: ReactNode; text: string }[] = [

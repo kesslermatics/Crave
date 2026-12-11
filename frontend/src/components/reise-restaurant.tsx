@@ -162,6 +162,7 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
                         <Team detail={detail} fresh={fresh} onHire={() => { tick(); setSheet("hire"); }} onPerson={(person) => { tick(); setSheet({ person }); }} />
                         <PriceControl detail={detail} busy={busy === "price"} onPick={setPrice} />
                         <Quality detail={detail} now={now} onCook={() => { tick(); onCook(detail.world_id, detail.stage_id); }} />
+                        <Michelin detail={detail} />
                         <PressSection detail={detail} now={now} busy={busy === "critic"} onInvite={inviteCritic} />
                         <Upgrade detail={detail} now={now} busy={busy === "upgrade"} onUpgrade={upgrade} />
                         <Reviews detail={detail} />
@@ -185,6 +186,7 @@ function Hero({ detail, levelUp }: { detail: RestaurantDetail; levelUp: number }
             <Storefront restaurant={detail} size={272} float />
             {levelUp > 0 && <Burst key={levelUp} colors={["#f6c445", "#ff7a45", "#fff3c2", "#5fb0d8"]} count={28} distance={170} />}
         </div>
+        {detail.michelin > 0 && <MichelinStars count={detail.michelin} size={22} className="-mt-2 mb-1" />}
         <h1 className="-mt-1 text-center font-display text-[2.2rem] leading-[1.05] font-semibold text-r-ink">{ready ? detail.name : "Wird gebaut …"}</h1>
         <p className="mt-1.5 text-center text-sm text-r-muted">{ready && detail.style ? `${detail.style} · ` : ""}nur {detail.dish}</p>
         {ready && detail.slogan && <p className="mt-2 max-w-xs text-center font-display text-lg leading-snug text-r-ink/80 italic">„{detail.slogan}“</p>}
@@ -630,6 +632,72 @@ function dayLabel(day: string) {
     const today = new Date();
     const diff = Math.round((new Date(today.toDateString()).getTime() - new Date(date.toDateString()).getTime()) / 86_400_000);
     return diff <= 0 ? "Heute" : diff === 1 ? "Gestern" : date.toLocaleDateString("de-DE", { day: "numeric", month: "long" });
+}
+
+/* ---------------------------------------------------------------- Sterne vom Inspektor (9c) */
+
+export function MichelinStars({ count, size = 16, className = "" }: { count: number; size?: number; className?: string }) {
+    const reduceMotion = useReducedMotion();
+    return <span className={`flex items-center justify-center gap-1 ${className}`} aria-label={`${count} ${count === 1 ? "Stern" : "Sterne"} vom Inspektor`}>
+        {Array.from({ length: count }, (_, index) => <motion.span key={index} initial={reduceMotion ? false : { scale: 0, rotate: -40 }} animate={{ scale: 1, rotate: 0 }}
+            transition={{ type: "spring", stiffness: 420, damping: 12, delay: 0.2 + index * 0.12 }}>
+            <Star size={size} className="fill-r-gold text-r-gold drop-shadow-[0_0_8px_rgba(240,180,41,0.8)]" aria-hidden="true" />
+        </motion.span>)}
+    </span>;
+}
+
+/** Die Sterne des Lokals: drei Plätze, die sich füllen; der letzte Besuch des Inspektors und was der nächste Stern braucht. */
+function Michelin({ detail }: { detail: RestaurantDetail }) {
+    const next = detail.next_star;
+    return <section className="mt-10">
+        <SectionTitle aside={`${detail.michelin} von 3`}>Sterne vom Inspektor</SectionTitle>
+        <div className="mt-3 flex gap-2" aria-hidden="true">
+            {[1, 2, 3].map((star) => <Star key={star} size={30} className={star <= detail.michelin ? "fill-r-gold text-r-gold drop-shadow-[0_0_10px_rgba(240,180,41,0.7)]" : "fill-transparent text-r-line"} />)}
+        </div>
+        {detail.inspection && <p className="mt-3 border-l-[3px] border-r-gold/60 pl-3 text-sm leading-6 text-r-muted">
+            <span className="font-semibold text-r-ink">{new Date(detail.inspection.date).toLocaleDateString("de-DE", { day: "numeric", month: "long" })}:</span> {detail.inspection.text}
+        </p>}
+        {next
+            ? <>
+                <p className="mt-3 text-sm leading-6 text-r-muted">Für den {next.star}. Stern kommt der Inspektor unangekündigt, sobald alles passt:</p>
+                <ul className="mt-1">
+                    {[
+                        [`Ausbau mindestens ${next.level}`, detail.seats >= ({ Bistro: 12, Restaurant: 24, Gourmet: 40 }[next.level] ?? 0)],
+                        [`Ruf ab ${decimal(next.reputation)}`, detail.reputation >= next.reputation],
+                        [`Teller ab ${next.plate} Punkten`, detail.quality >= next.plate],
+                        [`höchstens ${next.wait} Minuten Wartezeit und ein aufmerksamer Service`, null],
+                    ].map(([label, done]) => <li key={String(label)} className="flex items-center gap-2.5 border-b border-r-line/50 py-2 text-sm last:border-b-0">
+                        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ${done ? "bg-r-gold text-[#2a1a05]" : "border border-r-line"}`} aria-hidden="true">{done ? <Star size={11} className="fill-current" /> : null}</span>
+                        <span className={done ? "text-r-ink" : "text-r-muted"}>{label}</span>
+                    </li>)}
+                </ul>
+            </>
+            : <p className="mt-3 text-sm leading-6 text-r-gold">Drei Sterne – mehr geht nicht.</p>}
+    </section>;
+}
+
+/** Der Brief des Inspektors, einmal groß: Umschlag, Sterne, die aufploppen, oder die Gründe, warum es diesmal nichts wurde. */
+export function InspectionLetter({ name, inspection, onClose }: { name: string; inspection: NonNullable<RestaurantDetail["inspection"]>; onClose: () => void }) {
+    const reduceMotion = useReducedMotion();
+    useEffect(() => { const timer = window.setTimeout(inspection.passed ? celebrate : thud, 600); return () => window.clearTimeout(timer); }, [inspection.passed]);
+    return <motion.div className="fixed inset-0 z-[90] grid place-items-center bg-black/65 px-6 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <motion.div role="dialog" aria-modal="true" aria-label="Post vom Inspektor" className="relative w-full max-w-sm"
+            initial={reduceMotion ? false : { y: 80, rotate: 6, scale: 0.9 }} animate={{ y: 0, rotate: -1, scale: 1 }} exit={{ y: 40, opacity: 0 }} transition={{ type: "spring", stiffness: 260, damping: 18 }}>
+            <div className="bg-[#f6efe0] px-6 pt-6 pb-5 text-center text-[#2a1f14] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.9)]">
+                <p className="text-[10px] font-bold tracking-[0.24em] uppercase opacity-60">Post vom Inspektor</p>
+                <p className="mt-2 font-display text-2xl leading-tight font-bold">{name}</p>
+                {inspection.passed
+                    ? <div className="relative my-4 flex justify-center">
+                        <MichelinStars count={inspection.after} size={40} />
+                        {!reduceMotion && <Burst colors={["#f6c445", "#fff3c2", "#d99a1e"]} count={26} distance={150} delay={0.5} />}
+                    </div>
+                    : <p className="my-4 font-display text-xl">Diesmal kein Stern.</p>}
+                <p className="text-sm leading-6 opacity-85">{inspection.text}</p>
+            </div>
+            <button type="button" onClick={() => { tick(); onClose(); }}
+                className="mt-4 min-h-14 w-full rounded-full bg-r-gold text-[15px] font-bold text-[#2a1a05] shadow-[0_14px_34px_-12px_var(--r-gold)]">{inspection.passed ? "Großartig!" : "Weiter"}</button>
+        </motion.div>
+    </motion.div>;
 }
 
 /* ---------------------------------------------------------------- Presse */

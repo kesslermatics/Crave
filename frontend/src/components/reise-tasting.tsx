@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUp, Award, GraduationCap, LoaderCircle, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp, Trophy } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
-import { AttemptDetail, Chef, ExamResult, GOLD_SEAL, Objection, Rank, TastingResult, VisitResult, avatarSrc, juryFigure, rankLabel, starsFor, visitor, weightedScore, xpProgress } from "@/lib/reise";
+import { AttemptDetail, Chef, ExamResult, GOLD_SEAL, Objection, Rank, TastingResult, VisitResult, avatarSrc, juryFigure, rankLabel, starsFor, visitor, weightedScore, xpProgress, STAR_RANK_TEXT } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
 import { Burst, CountUp, CyclingLine, Seal, Stars, ease, tint } from "@/components/reise-ui";
 import { Rewards } from "@/components/reise-collection";
@@ -410,7 +410,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 <ProgressBar ratio={rankUp && !rankClosed ? 1 : after.ratio} from={before.index === after.index ? before.ratio : 0} />
                 <p className="mt-2.5 text-sm leading-6 text-r-muted">{!after.next ? "Höchster Rang erreicht."
                     : after.blocked ? after.next.exam === "Inspektor"
-                        ? <>Die XP für {rankLabel(after.next)} hast du. Es fehlt nur noch der Stern vom <span className="font-semibold text-r-ink">Inspektor</span> – er kommt unangekündigt zu einer deiner nächsten fünf Stationen.</>
+                        ? <>Die XP für {rankLabel(after.next)} hast du. Jetzt zählen deine Restaurants: Es fehlt nur noch <span className="font-semibold text-r-ink">{STAR_RANK_TEXT[after.index + 1] ?? "ein Sterne-Restaurant"}</span> – der Inspektor kommt unangekündigt in deine Straße.</>
                         : <>Die XP für {rankLabel(after.next)} hast du. Es fehlt nur noch die <span className="font-semibold text-r-ink">{after.next.exam}</span> – deine nächste Regionsprüfung wird dazu.</>
                         : <>Noch <span className="font-semibold text-r-ink tabular-nums">{(after.next.xp - (xpBefore + gained)).toLocaleString("de-DE")} XP</span> bis {rankLabel(after.next)}.</>}</p>
                 {(guest && guest.bonus_xp > 0) || (examResult && passed && examResult.factor > 1 && result.xp > 0) || (examResult && !passed) || (result.xp === 0 && best !== null) || ((result.step_photos ?? 0) > 0 && result.xp > 0)

@@ -480,6 +480,10 @@ class LearnRestaurant(Base):
     press: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     # Passing effects of events and Günther across the street: [{key, kind, value, until, label}] (phase 9b).
     effects: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # Phase 9c: Michelin stars (0–3) from the inspector, and his last visit {date, passed, before, after, plate, wait, text, seen}
+    # or the next one, unannounced {next}.
+    michelin: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    inspection: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

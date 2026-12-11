@@ -569,6 +569,18 @@ export type Restaurant = {
     earned: number; free_cook: boolean; press: Press | null;
     /** Vorübergehende Wirkungen (Ereignisse, Günther gegenüber). */
     effects: Effect[];
+    /** Phase 9c: Sterne vom Inspektor (0–3), sein letzter Besuch und was der nächste Stern braucht. */
+    michelin: number; inspection: Inspection | null;
+    next_star: { star: number; plate: number; level: string; reputation: number; wait: number } | null;
+};
+export type Inspection = { date: string; passed: boolean; before: number; after: number; plate: number; wait: number; text: string; seen: boolean };
+/** Die Sterne-Ränge hängen an den Restaurants: der beste Stern-Stand (stars) und so viele gut laufende Lokale (running). */
+export type StarRank = { rank: number; title: string; stars: number; running: number; best: number; count: number; done: boolean };
+/** Was ein Sterne-Rang braucht, in einem Satz (gleiche Werte wie STAR_RANK_NEEDS im Backend). */
+export const STAR_RANK_TEXT: Record<number, string> = {
+    10: "ein Restaurant mit einem Stern vom Inspektor",
+    11: "ein Restaurant mit zwei Sternen und drei gut laufende Lokale",
+    12: "ein Restaurant mit drei Sternen und fünf gut laufende Lokale",
 };
 export type Effect = { label: string; kind: "demand" | "quality" | "kueche" | "service"; value: number; until: string | null };
 /** Phase 9b: das Ereignis des Tages mit zwei Antworten. figure: ein Besucher-Bild, "staff" (person) oder "bus". */
@@ -602,6 +614,7 @@ export type Street = {
     /** Nur nach dem Eröffnen: das neue Restaurant. */
     opened?: string;
     event: StreetEvent | null; guenther: GuentherShop | null;
+    star_ranks: StarRank[]; new_ranks: number[];
 };
 export type ProbeResult = { id: string; name: string; emoji: string; before: number; standard: number; boost_hours: number; guenther?: GuentherDuel };
 export type ScoutOffer = { stage_id: string; price: number; free: number };

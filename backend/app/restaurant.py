@@ -688,6 +688,8 @@ def restaurant_view(restaurant: LearnRestaurant, moment: datetime, detail: bool 
         "earned": math.floor(restaurant.earned), "free_cook": restaurant.hires == 0,
         "press": {**restaurant.press, "active": press_active(restaurant, moment)} if restaurant.press else None,
         "effects": [{"label": effect["label"], "kind": effect["kind"], "value": effect["value"], "until": effect.get("until")} for effect in active_effects(restaurant, moment)],
+        "michelin": restaurant.michelin, "inspection": {key: value for key, value in (restaurant.inspection or {}).items() if key != "next"} or None,
+        "next_star": michelin_needs(restaurant.michelin) if restaurant.michelin < 3 else None,
     }
     if detail:
         view["reviews"] = restaurant.reviews or []
@@ -753,6 +755,9 @@ async def street_view(session: AsyncSession, user: User, background: BackgroundT
     if background is not None:
         state = roll_event(state, user.id, restaurants, moment)
         state = await maybe_guenther(state, user.id, restaurants, moment, background)
+        for restaurant in restaurants:
+            visit_inspector(restaurant, user.id, moment)
+    new_ranks = earn_star_ranks(profile, restaurants, moment)
     profile.restaurant = state
     slots = slots_for(profile)
     following = next_slot_rank(profile)
@@ -764,6 +769,7 @@ async def street_view(session: AsyncSession, user: User, background: BackgroundT
         "milestones": [{"euro": euro, "saffron": saffron, "reached": euro in (state.get("milestones") or [])} for euro, saffron in MILESTONES],
         "total": int(state.get("total", 0)),
         "event": event_view(state.get("event"), restaurants), "guenther": guenther_view(state.get("guenther")),
+        "star_ranks": star_rank_progress(profile, restaurants, moment), "new_ranks": new_ranks,
     }
     await session.commit()
     return view
@@ -1044,6 +1050,99 @@ async def guenther_duel(session: AsyncSession, profile: LearnProfile, stage_id: 
     return result
 
 
+# ---------------------------------------------------------------- 9c: the inspector in the restaurant, star ranks
+
+# Michelin stars of a restaurant, one per inspection that he passes: plate quality, at least this rebuild level, and
+# the visit must go well (no long wait, no stressed or careless service). Stars stay once earned.
+MICHELIN_PLATE = (85, 90, 94)
+MICHELIN_LEVEL = (2, 3, 4)
+MICHELIN_REPUTATION = 4.0
+MICHELIN_WAIT = 20
+INSPECTION_DAYS = (2, 6)          # once a restaurant qualifies he comes unannounced within these days …
+INSPECTION_AGAIN_DAYS = (7, 12)   # … and after a visit again within these
+RUNNING_REPUTATION = 4.0          # a "well-running" restaurant: this reputation and a profit
+STAR_RANK_NEEDS = {10: (1, 0), 11: (2, 3), 12: (3, 5)}   # rank index: (Michelin stars of the best restaurant, well-running restaurants)
+
+
+def michelin_needs(stars: int) -> dict[str, Any]:
+    return {"star": stars + 1, "plate": MICHELIN_PLATE[stars], "level": LEVELS[MICHELIN_LEVEL[stars] - 1]["name"], "reputation": MICHELIN_REPUTATION, "wait": MICHELIN_WAIT}
+
+
+def qualifies(restaurant: LearnRestaurant) -> bool:
+    return (restaurant.phase == "ready" and restaurant.michelin < 3 and restaurant.level >= MICHELIN_LEVEL[restaurant.michelin]
+            and restaurant.reputation >= MICHELIN_REPUTATION and any(STAFF_BY_KEY.get(e["key"], {}).get("role") == "koch" for e in restaurant.staff or []))
+
+
+def visit_inspector(restaurant: LearnRestaurant, user_id: str, moment: datetime) -> None:
+    """Schedules the inspector unannounced when a restaurant qualifies, and lets him eat there when the day has come:
+    one simulated visit, judged strictly. Passed: one more star (and a better reputation)."""
+    inspection = dict(restaurant.inspection or {})
+    if not qualifies(restaurant):
+        if inspection.get("next"):
+            restaurant.inspection = {key: value for key, value in inspection.items() if key != "next"}
+        return
+    rng = random.Random(f"{user_id}-{restaurant.id}-{inspection.get('date', 'first')}")
+    if not inspection.get("next"):
+        low, high = INSPECTION_AGAIN_DAYS if inspection.get("date") else INSPECTION_DAYS
+        restaurant.inspection = {**inspection, "next": (moment + timedelta(days=rng.uniform(low, high))).isoformat()}
+        return
+    if moment < datetime.fromisoformat(inspection["next"]):
+        return
+    settle(restaurant, moment)
+    hour = rates(restaurant, moment)
+    visits = simulate_guests(restaurant, hour, team(restaurant, moment), 1, rng, moment)
+    if not visits:
+        return
+    visit = visits[0]
+    needs = michelin_needs(restaurant.michelin)
+    careless = visit["server"] is not None and visit["server"]["trait"] == "schludrig"
+    reasons = []
+    if visit["plate"] < needs["plate"]:
+        reasons.append(f"Der Teller war gut, aber nicht gut genug: {visit['plate']} Punkte – für den {needs['star']}. Stern braucht es {needs['plate']}.")
+    if visit["wait"] > MICHELIN_WAIT:
+        reasons.append(f"Er wartete {visit['wait']} Minuten – zu lange für einen Stern.")
+    if visit["stressed"] or careless:
+        reasons.append("Die Bedienung war gestresst und unaufmerksam.")
+    before = restaurant.michelin
+    if not reasons:
+        restaurant.michelin += 1
+        restaurant.reputation = min(5.0, restaurant.reputation + 0.2)
+    text = (f"Ein unscheinbarer Gast mit Notizbuch aß {restaurant.dish}, zahlte bar und ging. Ein paar Tage später kam der Brief: "
+            + (f"{'Ein Stern' if restaurant.michelin == 1 else f'{restaurant.michelin} Sterne'} für {restaurant.name}!" if not reasons else "diesmal kein Stern. " + " ".join(reasons)))
+    restaurant.inspection = {"date": moment.isoformat(), "passed": not reasons, "before": before, "after": restaurant.michelin, "plate": visit["plate"],
+                             "wait": visit["wait"], "text": text, "seen": False}
+
+
+def running(restaurant: LearnRestaurant, moment: datetime) -> bool:
+    return restaurant.phase == "ready" and restaurant.reputation >= RUNNING_REPUTATION and rates(restaurant, moment)["profit"] > 0
+
+
+def star_rank_progress(profile: LearnProfile, restaurants: list[LearnRestaurant], moment: datetime) -> list[dict[str, Any]]:
+    best = max((restaurant.michelin for restaurant in restaurants), default=0)
+    count = sum(1 for restaurant in restaurants if running(restaurant, moment))
+    cleared = set(profile.cleared_ranks or [])
+    return [{"rank": rank, "title": RANK_TITLES[rank], "stars": stars, "running": need, "best": best, "count": count,
+             "done": rank in cleared} for rank, (stars, need) in STAR_RANK_NEEDS.items()]
+
+
+def earn_star_ranks(profile: LearnProfile, restaurants: list[LearnRestaurant], moment: datetime) -> list[int]:
+    """The star ranks come from the restaurants, in order; once earned they stay (the XP still have to reach them)."""
+    best = max((restaurant.michelin for restaurant in restaurants), default=0)
+    count = sum(1 for restaurant in restaurants if running(restaurant, moment))
+    cleared = set(profile.cleared_ranks or [])
+    earned = []
+    for rank, (stars, need) in STAR_RANK_NEEDS.items():
+        if rank in cleared:
+            continue
+        if best < stars or count < need or (rank > min(STAR_RANK_NEEDS) and rank - 1 not in cleared):
+            break
+        cleared.add(rank)
+        earned.append(rank)
+    if earned:
+        profile.cleared_ranks = sorted(cleared)
+    return earned
+
+
 # ---------------------------------------------------------------- routes
 
 
@@ -1232,6 +1331,15 @@ async def decide_event(request: EventChoice, background: BackgroundTasks, sessio
     profile.restaurant = {**state, "euro": int(state.get("euro", 0)) - cost, "event": {**event, "status": "done", "choice": request.choice, "outcome": outcome}}
     await session.commit()
     return {**await street_view(session, user), "spent": cost}
+
+
+@router.post("/{restaurant_id}/inspection/seen")
+async def inspection_seen(restaurant_id: UUID, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """The person has seen the inspector's letter (the app shows it once, big)."""
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    if restaurant.inspection:
+        restaurant.inspection = {**restaurant.inspection, "seen": True}
+    return await detail_view(session, restaurant, user, background)
 
 
 @router.post("/{restaurant_id}/critic")
