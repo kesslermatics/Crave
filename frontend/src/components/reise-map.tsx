@@ -4,7 +4,7 @@
 
 import { MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Award, Crown, Flag, GraduationCap, Lock, RotateCcw, ScrollText, Signpost, Sparkles, X } from "lucide-react";
+import { Award, ChevronRight, Crown, Flag, GraduationCap, Lock, RotateCcw, ScrollText, Signpost, Sparkles, X } from "lucide-react";
 
 import { celebrate, pop } from "@/lib/haptics";
 import { Chef, CoursePath, EXAM_TITLES, GOLD_SEAL, GearKey, Region, Station, World, examPassed, examType, gearItem, gearSrc, regionPerfect, shortDate, specialLabel, stationLabel, stationStars, visitorSrc } from "@/lib/reise";
@@ -237,10 +237,11 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
 
         {/* Start */}
         <div className="absolute left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1.5" style={{ top: map.startY }}>
-            <span className="flex items-center gap-2 rounded-full border border-r-line bg-r-raised px-4 py-2 text-xs font-semibold text-r-ink shadow-lg">
-                <Flag size={14} className="text-r-accent" aria-hidden="true" />Start · {shortDate(world.started)}
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-r-accent text-r-on-accent shadow-[0_0_0_5px_color-mix(in_oklab,var(--r-accent)_22%,transparent),0_10px_24px_-8px_var(--r-accent)]">
+                <Flag size={18} aria-hidden="true" />
             </span>
-            <span className="text-[11px] text-r-muted">Hier begann deine Reise</span>
+            <span className="text-sm font-semibold text-r-ink drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)]">Start am {shortDate(world.started)}</span>
+            <span className="-mt-1 text-xs text-r-muted">Hier begann deine Reise</span>
         </div>
 
         {/* Regions-Banner mit Wahrzeichen */}
@@ -283,7 +284,7 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
             <motion.span className={`mx-auto grid h-16 w-16 place-items-center rounded-[1.25rem] border border-dashed border-r-muted/40 text-3xl ${world.planning ? "" : "opacity-60 blur-[1.5px]"}`}
                 animate={world.planning && !reduceMotion ? { opacity: [0.4, 1, 0.4], filter: ["blur(2px)", "blur(0px)", "blur(2px)"] } : undefined}
                 transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}>{world.upcoming.emoji}</motion.span>
-            <p className="mt-3 text-[10px] font-semibold tracking-[0.2em] text-r-muted uppercase">Region {world.upcoming.number}</p>
+            <p className="mt-3 text-xs font-medium text-r-muted">Region {world.upcoming.number}</p>
             {world.planning
                 ? <>
                     <p className="font-display text-xl text-r-ink">Der Nebel lichtet sich …</p>
@@ -375,18 +376,18 @@ function RegionBanner({ region, y, branch }: { region: Region; y: number; branch
         <div className={`relative overflow-hidden rounded-[1.75rem] border px-4 pb-4 text-center shadow-[0_18px_40px_-24px_rgba(0,0,0,0.6)] backdrop-blur-md transition-colors duration-700 ${perfect ? "border-r-gold/70" : "border-r-line"}`}
             style={{ paddingTop: LANDMARK_OVERLAP + 10, background: tint(perfect ? `color-mix(in oklab, ${region.tone} 30%, var(--r-gold))` : region.tone, perfect ? 30 : 34) }}>
             {perfect && <ShineSweep />}
-            {perfect && <span className="absolute top-3 right-3 flex items-center gap-1 rounded-full bg-r-gold px-2 py-0.5 text-[10px] font-bold text-[#3a2a00] shadow-md"><Crown size={11} aria-hidden="true" />Perfekt</span>}
-            {branch && <p className="mx-auto mb-1.5 flex w-fit items-center gap-1.5 rounded-full border border-r-gold/60 bg-r-bg/50 px-2.5 py-0.5 text-[11px] font-bold text-r-gold">
-                <Signpost size={12} aria-hidden="true" />Zweig: <span aria-hidden="true">{branch.emoji}</span>{branch.title}</p>}
-            <p className="text-[10px] font-semibold tracking-[0.2em] text-r-muted uppercase">Region {region.number}</p>
+            {perfect && <span className="absolute top-3.5 right-4 flex items-center gap-1 text-xs font-bold text-r-gold drop-shadow-[0_0_8px_rgba(240,180,41,0.6)]"><Crown size={14} fill="currentColor" aria-hidden="true" />Perfekt</span>}
+            {branch && <p className="mb-1 flex items-center justify-center gap-1.5 text-[13px] font-semibold text-r-gold">
+                <Signpost size={14} aria-hidden="true" />Zweig {branch.title} <span aria-hidden="true">{branch.emoji}</span></p>}
+            <p className="text-xs font-medium text-r-muted">Region {region.number}</p>
             <p className="font-display text-[1.6rem] leading-tight font-semibold text-r-ink">{region.name}</p>
             <p className="mx-auto mt-0.5 max-w-[19rem] text-xs leading-5 text-r-muted">{region.theme}</p>
             {region.landmark.name && <p className="mt-1 text-[11px] text-r-muted/80 italic">Wahrzeichen: {region.landmark.name}</p>}
-            {region.milestone && <p className="mx-auto mt-2 flex w-fit items-center gap-1.5 rounded-full bg-r-gold px-3 py-1 text-[11px] font-bold text-[#3a2a00] shadow-md"><GraduationCap size={13} aria-hidden="true" />{region.milestone}</p>}
+            {region.milestone && <p className="mt-2 flex items-center justify-center gap-1.5 text-[13px] font-semibold text-r-gold drop-shadow-[0_0_10px_rgba(240,180,41,0.45)]"><GraduationCap size={16} aria-hidden="true" />{region.milestone}</p>}
             <div className="mt-3 flex items-center justify-between gap-2 border-t border-r-line pt-3 text-xs font-semibold text-r-ink">
                 <span className="flex items-center gap-1.5"><Stars count={stars === total ? 3 : stars >= total * 0.66 ? 2 : stars > 0 ? 1 : 0} size={12} /><span className="tabular-nums">{stars}/{total}</span></span>
                 {region.exam_passed
-                    ? <span className="flex items-center gap-1.5 rounded-full bg-r-gold/20 py-0.5 pr-2.5 pl-0.5 text-r-gold"><Seal emoji={region.emoji} gold={gold} size={22} />{gold ? "Gold-Siegel" : "Siegel"}</span>
+                    ? <span className="flex items-center gap-1.5 text-r-gold"><Seal emoji={region.emoji} gold={gold} size={24} />{gold ? "Gold-Siegel" : "Siegel"}</span>
                     : <span className="text-r-muted">Prüfung offen</span>}
             </div>
         </div>
@@ -531,19 +532,25 @@ function StationNode({ node, center, shaking, sparkle, onClick }: { node: MapNod
             </motion.span>;
         })}
 
-        {!exam && station.state === "done" && <span className="absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-full bg-r-raised/90 px-1.5 py-0.5 shadow-md"><Stars count={stars} size={12} /></span>}
+        {!exam && station.state === "done" && <span className="absolute top-full left-1/2 mt-1.5 -translate-x-1/2 drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]"><Stars count={stars} size={14} /></span>}
 
         {exam
             ? <span className="absolute top-full left-1/2 mt-3 w-44 -translate-x-1/2 text-center">
-                <span className={`inline-block rounded-full px-3 py-1 text-[10px] font-bold tracking-[0.2em] uppercase ${locked || failed ? "bg-r-exam/15 text-r-exam" : "bg-r-gold text-[#3a2a00]"}`}>
-                    {passed ? gold ? "Mit Auszeichnung" : "Bestanden" : failed ? "Nicht bestanden" : station.retake ? "Nachprüfung" : big ? EXAM_TITLES[examType(station.role)] : "Prüfung"}
+                <span className={`block text-xs font-semibold ${locked || failed ? "text-r-exam" : "text-r-gold"}`}>
+                    {passed ? gold ? "Mit Auszeichnung bestanden" : "Bestanden" : failed ? "Nicht bestanden" : station.retake ? "Nachprüfung" : big ? EXAM_TITLES[examType(station.role)] : "Prüfung"}
                 </span>
-                <span className="mt-1 block text-xs font-semibold text-r-ink">{station.title.replace(/^Prüfung: /, "")}</span>
+                <span className="mt-0.5 block text-[13px] font-semibold text-r-ink">{station.title.replace(/^Prüfung: /, "")}</span>
             </span>
             : <span className={`pointer-events-none absolute top-1/2 w-32 -translate-y-1/2 ${labelLeft ? "right-[calc(100%+14px)] text-right" : "left-[calc(100%+14px)] text-left"}`}>
-                <span className={`block text-[10px] font-semibold tracking-[0.16em] uppercase ${station.role === "nachhilfe" ? "text-r-exam" : wish ? "text-r-gold" : "text-r-muted"}`}>{stationLabel(station)}</span>
-                <span className={`line-clamp-3 text-[13px] leading-tight font-semibold ${locked && !wish ? "text-r-muted" : "text-r-ink"}`}>{wish || (!locked && (!isCurrent || generated)) ? station.title : locked ? station.teaser : "Neues Gericht"}</span>
-                {isCurrent && <span className="mt-1 inline-block rounded-full bg-r-accent px-2 py-0.5 text-[10px] font-bold text-r-on-accent">{generated ? "Jetzt kochen" : station.teaser}</span>}
+                <span className={`block text-[11px] font-medium ${station.role === "nachhilfe" ? "text-r-exam" : wish ? "text-r-gold" : "text-r-muted"}`}>{stationLabel(station)}</span>
+                <span className={`line-clamp-3 text-[14px] leading-tight font-semibold ${locked && !wish ? "text-r-muted" : "text-r-ink"}`}>{wish || (!locked && (!isCurrent || generated)) ? station.title : locked ? station.teaser : "Neues Gericht"}</span>
+                {/* Der Pfeil zeigt zur Station und stupst in ihre Richtung. */}
+                {isCurrent && <motion.span className={`mt-1 flex items-center gap-1 text-xs font-bold text-r-accent ${labelLeft ? "justify-end" : ""}`}
+                    animate={reduceMotion ? undefined : { x: labelLeft ? [0, 3, 0] : [0, -3, 0] }} transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}>
+                    {!labelLeft && <ChevronRight size={13} aria-hidden="true" className="rotate-180" />}
+                    {generated ? "Jetzt kochen" : station.teaser}
+                    {labelLeft && <ChevronRight size={13} aria-hidden="true" />}
+                </motion.span>}
             </span>}
     </motion.div>;
 }

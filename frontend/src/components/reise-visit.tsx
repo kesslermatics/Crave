@@ -9,7 +9,7 @@ import { pop, thud, tick } from "@/lib/haptics";
 import { compressImage } from "@/lib/image";
 import { GuestbookEntry, RANKS, RETIRED_VISITORS, StationVisit, VISIT_KEYS, VisitKey, VisitResult, VisitTask, shortDate, visitor, visitorSrc } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
-import { BackButton, Burst, CountUp, ease } from "@/components/reise-ui";
+import { BackButton, Burst, CountUp, Notice, SectionTitle, XpBar, ease } from "@/components/reise-ui";
 
 /** Bonus-XP eines Besuchs und wofür (gleiche Werte wie VISIT_BONUS in backend/app/reise.py). */
 export const VISIT_BONUS: Partial<Record<VisitKey, { xp: number; when: string }>> = {
@@ -182,16 +182,18 @@ export function VisitCard({ visit, compact = false }: { visit: VisitResult; comp
     const who = visitor(visit.key);
     const bonus = VISIT_BONUS[visit.key];
     const body = visit.text || visit.line;
-    return <div className="overflow-hidden rounded-[1.5rem] border p-4" style={{ borderColor: `color-mix(in oklab, ${who.color} 45%, transparent)`, background: `color-mix(in oklab, ${who.color} 9%, var(--r-surface))` }}>
+    // Ein Gast und sein Urteil: Porträt, Name mit der Art des Besuchs, seine Note groß rechts; darunter sein Satz und was er mitbringt.
+    return <div className="relative pl-4">
+        <span aria-hidden="true" className="absolute top-1 bottom-1 left-0 w-[3px] rounded-full" style={{ background: who.color, boxShadow: `0 0 12px ${who.color}` }} />
         <div className="flex items-center gap-3">
             <VisitorIcon visitKey={visit.key} size={compact ? 40 : 52} className="ring-2" />
             <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-bold tracking-[0.2em] uppercase" style={{ color: `color-mix(in oklab, ${who.color} 75%, var(--r-ink))` }}>{visit.commissioned ? "Bestellte Kritik" : visit.invited ? "Von dir eingeladen" : visit.announced ? "Besuch" : "Überraschungsbesuch"}</p>
                 <p className="font-display text-lg leading-tight font-semibold text-r-ink">{who.name}</p>
+                <p className="text-sm text-r-muted">{visit.commissioned ? "Bestellte Kritik" : visit.invited ? "Von dir eingeladen" : visit.announced ? "Angekündigter Besuch" : "Überraschungsbesuch"}</p>
             </div>
             {visit.rating !== null && <span className="shrink-0 text-right">
-                <span className="block text-xl font-bold text-r-ink tabular-nums">{visit.rating}<span className="text-xs text-r-muted">/10</span></span>
-                <span className="block text-[10px] font-semibold text-r-muted">{who.rating}</span>
+                <span className="block font-display text-[1.7rem] leading-none font-semibold text-r-ink tabular-nums">{visit.rating}<span className="text-sm font-normal text-r-muted">/10</span></span>
+                <span className="block text-xs text-r-muted">{who.rating}</span>
             </span>}
         </div>
 
@@ -200,7 +202,7 @@ export function VisitCard({ visit, compact = false }: { visit: VisitResult; comp
             <p className="mt-1 font-display text-xl leading-snug font-bold">{visit.headline}</p>
         </div>}
 
-        {body && <p className={`mt-3 text-sm leading-6 text-r-ink ${visit.key === "ramsay" ? "font-semibold" : ""}`}>„{body}“</p>}
+        {body && <p className={`mt-3 text-[15px] leading-7 text-r-ink ${visit.key === "ramsay" ? "font-semibold" : ""}`}>„{body}“</p>}
 
         {visit.likes !== undefined && <p className="mt-3 flex items-center gap-2 text-sm font-bold text-r-ink">
             <Heart size={16} className="fill-[#ec4899] text-[#ec4899]" aria-hidden="true" /><CountUp to={visit.likes} duration={1.6} /> Likes
@@ -214,21 +216,21 @@ export function VisitCard({ visit, compact = false }: { visit: VisitResult; comp
         </div>}
         {visit.guests && visit.guests.length > 0 && <ul className="mt-3 space-y-2">
             {visit.guests.map((guest, index) => <motion.li key={guest.name} initial={reduceMotion ? false : { opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 + index * 0.18 }}
-                className="flex items-start gap-3 rounded-xl bg-r-bg/40 px-3 py-2">
+                className="flex items-start gap-3 border-t border-r-line/60 py-2.5">
                 <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#fffdf6] text-sm font-black text-[#15100c] tabular-nums shadow">{guest.score}</span>
                 <span className="text-sm leading-5 text-r-ink"><span className="font-semibold">{guest.name}</span><span className="block text-r-muted">{guest.text}</span></span>
             </motion.li>)}
         </ul>}
-        {visit.pairing && <p className="mt-3 flex items-start gap-2 rounded-xl bg-r-bg/40 px-3 py-2 text-sm leading-5 text-r-ink"><Wine size={16} className="mt-0.5 shrink-0 text-[#be123c]" aria-hidden="true" /><span><span className="font-semibold">Dazu: </span>{visit.pairing}</span></p>}
+        {visit.pairing && <p className="mt-3 flex items-start gap-2 text-sm leading-5 text-r-ink"><Wine size={16} className="mt-0.5 shrink-0 text-[#be123c]" aria-hidden="true" /><span><span className="font-semibold">Dazu: </span>{visit.pairing}</span></p>}
         {visit.key === "ansturm" && visit.minutes && <p className={`mt-3 flex items-center gap-2 text-sm font-semibold ${visit.in_time ? "text-emerald-500" : "text-r-exam"}`}>
             <Clock size={15} aria-hidden="true" />{visit.in_time ? `In der Zeit – Vorgabe ${visit.minutes} Min.` : `Zu langsam – Vorgabe ${visit.minutes} Min.`}
         </p>}
         {visit.task && <p className="mt-3 text-xs text-r-muted">Aufgabe: <span className="font-semibold text-r-ink">{visit.task}</span></p>}
         {visit.question && <p className="mt-3 text-xs leading-5 text-r-muted">Die Frage: <span className="text-r-ink">{visit.question}</span></p>}
 
-        {compact && (visit.points ?? 0) > 0 && <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-r-accent/15 px-3 py-1 text-xs font-bold text-r-accent">+{visit.points} Punkte aufs Urteil</p>}
-        {!compact && bonus && <p className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${visit.bonus_xp > 0 ? "bg-r-accent text-r-on-accent" : "bg-r-line text-r-muted"}`}>
-            <Sparkles size={13} aria-hidden="true" />{visit.bonus_xp > 0 ? `+${visit.bonus_xp} Bonus-XP` : `Kein Bonus – den gibt es ${bonus.when}`}
+        {compact && (visit.points ?? 0) > 0 && <p className="mt-3 text-sm font-semibold text-r-accent">+{visit.points} Punkte aufs Urteil</p>}
+        {!compact && bonus && <p className={`mt-3 flex items-center gap-1.5 text-sm ${visit.bonus_xp > 0 ? "font-semibold text-r-accent" : "text-r-muted"}`}>
+            <Sparkles size={15} aria-hidden="true" />{visit.bonus_xp > 0 ? `+${visit.bonus_xp} Bonus-XP` : `Kein Bonus – den gibt es ${bonus.when}`}
         </p>}
     </div>;
 }
@@ -241,7 +243,7 @@ export function InspectionCard({ visit }: { visit: VisitResult }) {
     const rank = visit.star_rank != null ? RANKS[visit.star_rank] : null;
     return <div className={`relative overflow-hidden rounded-[1.5rem] border p-5 text-center ${visit.passed ? "border-r-gold/60 bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklab,var(--r-gold)_24%,transparent),transparent_70%)]" : "border-r-line bg-r-surface"}`}>
         <VisitorIcon visitKey="inspektor" size={64} className="mx-auto ring-2 ring-r-gold/60" />
-        <p className="mt-3 text-[11px] font-semibold tracking-[0.24em] text-r-gold uppercase">Sterne-Inspektion</p>
+        <p className="mt-3 text-sm font-semibold text-r-gold">Sterne-Inspektion</p>
         <p className="font-display text-2xl font-semibold text-r-ink">{visit.passed ? "Bestanden!" : "Nicht bestanden"}</p>
         <div className="relative mx-auto mt-3 flex w-fit gap-2" aria-label={`${passes} von ${needed} Inspektionen bestanden`}>
             {Array.from({ length: needed }, (_, index) => {
@@ -263,19 +265,20 @@ export function InspectionCard({ visit }: { visit: VisitResult }) {
 export function VisitBanner({ visit, onReplay }: { visit: StationVisit; onReplay: () => void }) {
     const who = visitor(visit.key);
     const bonus = VISIT_BONUS[visit.key];
-    return <div className="mt-6 overflow-hidden rounded-[1.75rem] border-2 p-4" style={{ borderColor: `color-mix(in oklab, ${who.color} 60%, transparent)`, background: `linear-gradient(135deg, color-mix(in oklab, ${who.color} 16%, var(--r-surface)), var(--r-surface))` }}>
+    // Ein angekündigter Gast: Porträt (antippen spielt den Auftritt nochmal), Name, sein Satz als Sprechblase, dann die Aufgabe.
+    return <div className="relative mt-7 pl-4">
+        <span aria-hidden="true" className="absolute top-1 bottom-1 left-0 w-[3px] rounded-full" style={{ background: who.color, boxShadow: `0 0 12px ${who.color}` }} />
         <div className="flex items-start gap-3">
             <button type="button" onClick={onReplay} aria-label={`Auftritt von ${who.name} nochmal ansehen`} className="shrink-0 rounded-full transition active:scale-90">
-                <VisitorIcon visitKey={visit.key} size={60} className="ring-2" />
+                <VisitorIcon visitKey={visit.key} size={56} className="ring-2" />
             </button>
             <div className="min-w-0">
-                <p className="text-[10px] font-bold tracking-[0.2em] uppercase" style={{ color: `color-mix(in oklab, ${who.color} 75%, var(--r-ink))` }}>{visit.invited ? "Von dir eingeladen" : "Besuch angekündigt"}</p>
-                <p className="font-display text-xl leading-tight font-semibold text-r-ink">{who.name}</p>
-                <p className="mt-1 text-sm leading-6 text-r-ink">„{visit.intro}“</p>
+                <p className="font-display text-xl leading-tight font-semibold text-r-ink">{who.name} {visit.invited ? "kommt auf deine Einladung" : "hat sich angekündigt"}</p>
+                <p className="mt-2 rounded-2xl rounded-tl-md bg-r-raised px-3.5 py-2.5 text-[15px] leading-6 text-r-ink">„{visit.intro}“</p>
             </div>
         </div>
         <TaskList visitKey={visit.key} task={visit.task} />
-        {bonus && <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-r-muted"><Sparkles size={13} className="text-r-accent" aria-hidden="true" />+{bonus.xp} Bonus-XP {bonus.when}</p>}
+        {bonus && <p className="mt-3 flex items-center gap-1.5 text-sm text-r-muted"><Sparkles size={14} className="text-r-accent" aria-hidden="true" /><span className="font-semibold text-r-accent">+{bonus.xp} Bonus-XP</span> {bonus.when}</p>}
     </div>;
 }
 
@@ -289,12 +292,12 @@ function TaskList({ visitKey, task }: { visitKey: VisitKey; task: VisitTask }) {
     if (visitKey === "stromausfall") rows.push({ text: <>Kein Ofen, keine Geräte: Das Rezept kommt mit einer Pfanne aus.</> });
     if (visitKey === "kuehlschrank") rows.push({ text: <>Das Rezept ist aus deinem Kühlschrank gebaut.</> });
     return <>
-        {visitKey === "frueher" && task.photo && <div className="mt-3 flex items-center gap-3 rounded-2xl bg-r-bg/40 p-2.5">
+        {visitKey === "frueher" && task.photo && <div className="mt-3 flex items-center gap-3">
             <img src={task.photo} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover sepia-[0.35]" />
             <span className="text-sm leading-5 text-r-ink"><span className="font-semibold">{task.title}</span><span className="block text-xs text-r-muted">{task.date ? new Date(task.date).toLocaleDateString("de-DE") : "damals"}</span></span>
         </div>}
-        {rows.length > 0 && <ul className="mt-3 space-y-1.5">{rows.map((row, index) => <li key={index} className="flex items-start gap-2 rounded-xl bg-r-bg/40 px-3 py-2 text-sm leading-5 text-r-ink">
-            {row.icon && <span className="mt-0.5 shrink-0 text-r-muted">{row.icon}</span>}<span>{row.text}</span>
+        {rows.length > 0 && <ul className="mt-3">{rows.map((row, index) => <li key={index} className="flex items-start gap-2.5 border-t border-r-line/60 py-2.5 text-[15px] leading-6 text-r-ink">
+            <span className="mt-1 shrink-0 text-r-muted">{row.icon ?? <span className="block h-1.5 w-1.5 translate-y-1.5 rounded-full bg-r-muted" />}</span><span>{row.text}</span>
         </li>)}</ul>}
     </>;
 }
@@ -324,7 +327,7 @@ export function FridgeCheck({ visit, onClose, onFridge, onSkip }: {
         <BackButton onClose={onClose} />
         <div className="mt-4 text-center">
             <VisitorIcon visitKey={visit.key} size={96} className="mx-auto ring-4" />
-            <p className="mt-4 text-[11px] font-bold tracking-[0.2em] uppercase" style={{ color: who.color }}>{who.name}</p>
+            <p className="mt-4 text-sm font-semibold" style={{ color: who.color }}>{who.name}</p>
             <p className="mt-1 font-display text-2xl leading-snug text-r-ink">„{visit.intro}“</p>
             <p className="mt-2 text-sm leading-6 text-r-muted">Fotografiere den offenen Kühlschrank (gern auch die Vorratsschublade). Der Koch baut das Rezept aus dem, was er erkennt – Basics wie Salz, Öl und Gewürze darf er voraussetzen.</p>
         </div>
@@ -373,29 +376,27 @@ export function Guestbook({ inspections, showInspections }: { inspections: numbe
     const keys = VISIT_KEYS.filter((key) => !RETIRED_VISITORS.includes(key) || byKey.has(key));
     const opened = open ? byKey.get(open) ?? [] : [];
 
-    return <section className="mt-7">
-        <div className="flex items-baseline justify-between gap-3">
-            <h3 className="flex items-center gap-2 font-display text-xl font-semibold"><Users size={18} className="text-r-accent" aria-hidden="true" />Gästebuch</h3>
-            {visits && <span className="text-xs font-semibold text-r-muted">{byKey.size} von {keys.length} Gästen</span>}
-        </div>
-        {showInspections && <p className="mt-2 flex items-center gap-3 rounded-2xl border border-r-gold/40 bg-r-gold/10 px-4 py-3 text-sm leading-6 text-r-ink">
-            <span className="flex shrink-0 gap-0.5">{[0, 1, 2].map((index) => <Star key={index} size={16} className={index < inspections ? "fill-r-gold text-r-gold" : "fill-r-line text-r-muted/40"} aria-hidden="true" />)}</span>
-            <span>{inspections >= 3 ? "Alle drei Sterne-Inspektionen bestanden." : `${inspections} von 3 Sterne-Inspektionen bestanden. Der Inspektor kommt unangekündigt zu einer deiner nächsten fünf Stationen.`}</span>
-        </p>}
+    return <section className="mt-9">
+        <SectionTitle icon={<Users size={19} className="text-r-accent" aria-hidden="true" />} aside={visits ? `${byKey.size} von ${keys.length}` : undefined}>Gästebuch</SectionTitle>
+        {visits && <XpBar ratio={keys.length ? byKey.size / keys.length : 0} className="mt-3 h-1.5" />}
+        {showInspections && <Notice className="mt-3" color="var(--r-gold)"
+            icon={<span className="flex gap-0.5">{[0, 1, 2].map((index) => <Star key={index} size={15} className={index < inspections ? "fill-r-gold text-r-gold" : "fill-r-line text-r-muted/40"} aria-hidden="true" />)}</span>}
+            title={inspections >= 3 ? "Alle drei Sterne-Inspektionen bestanden" : `${inspections} von 3 Sterne-Inspektionen bestanden`}
+            text={inspections >= 3 ? undefined : "Der Inspektor kommt unangekündigt zu einer deiner nächsten fünf Stationen."} />}
         {error && <p className="mt-2 text-sm text-r-muted">{error}</p>}
         {!visits && !error && <p className="mt-3 flex items-center gap-2 text-sm text-r-muted"><LoaderCircle size={15} className="animate-spin" aria-hidden="true" />Wird geladen …</p>}
         {visits && <>
             {visits.length === 0 && <p className="mt-2 text-sm leading-6 text-r-muted">Noch war niemand da. Besuche kommen selten und unangekündigt – manche kündigen sich an, wenn du eine Station öffnest.</p>}
-            <ul className="mt-3 grid grid-cols-4 gap-2">
+            <ul className="mt-5 grid grid-cols-4 gap-x-2 gap-y-4">
                 {keys.map((key) => {
                     const seen = byKey.get(key);
                     return <li key={key}>
                         <button type="button" disabled={!seen} onClick={() => { tick(); setOpen(open === key ? null : key); }} aria-expanded={open === key}
                             aria-label={seen ? `${visitor(key).name}, ${seen.length}× zu Besuch` : "Noch unbekannter Gast"}
-                            className={`relative flex w-full flex-col items-center gap-1 rounded-2xl border p-2 transition ${open === key ? "border-r-accent bg-r-accent/10" : "border-r-line bg-r-surface"} ${seen ? "active:scale-95" : ""}`}>
-                            <VisitorIcon visitKey={key} size={52} unknown={!seen} />
-                            <span className={`w-full truncate text-center text-[10px] leading-tight font-semibold ${seen ? "text-r-ink" : "text-r-muted/60"}`}>{seen ? shortName(visitor(key).name) : "???"}</span>
-                            {seen && seen.length > 1 && <span className="absolute top-1 right-1 rounded-full bg-r-accent px-1.5 text-[10px] font-bold text-r-on-accent tabular-nums">{seen.length}×</span>}
+                            className={`relative flex w-full flex-col items-center gap-1.5 transition ${seen ? "active:scale-95" : ""}`}>
+                            <span className={`rounded-full ${open === key ? "shadow-[0_0_0_2px_var(--r-accent),0_0_18px_-2px_var(--r-accent)]" : ""}`}><VisitorIcon visitKey={key} size={58} unknown={!seen} /></span>
+                            <span className={`w-full truncate text-center text-[11px] leading-tight ${seen ? "font-semibold text-r-ink" : "text-r-muted/55"}`}>{seen ? shortName(visitor(key).name) : "???"}</span>
+                            {seen && seen.length > 1 && <span className="-mt-1 text-[11px] font-semibold text-r-accent tabular-nums">{seen.length}× da</span>}
                         </button>
                     </li>;
                 })}
@@ -412,7 +413,7 @@ export function Guestbook({ inspections, showInspections }: { inspections: numbe
                 </motion.ul>}
             </AnimatePresence>
             {news.length > 0 && <>
-                <h3 className="mt-7 flex items-center gap-2 font-display text-xl font-semibold"><Newspaper size={18} className="text-r-accent" aria-hidden="true" />Zeitungsarchiv</h3>
+                <SectionTitle className="mt-9" icon={<Newspaper size={19} className="text-r-accent" aria-hidden="true" />} aside={`${news.length}`}>Zeitungsarchiv</SectionTitle>
                 <ul className="mt-3 space-y-3">
                     {news.map((entry, index) => <li key={`${entry.attempt_id}-${entry.commissioned ? "kritik" : "besuch"}`} className={`rounded-md bg-[#f4ecdc] px-4 py-3 text-[#2a1f14] shadow-[0_8px_18px_-10px_rgba(0,0,0,0.7)] ${index % 2 ? "rotate-[0.6deg]" : "-rotate-[0.5deg]"}`}>
                         <p className="flex items-center justify-between gap-2 border-b border-[#2a1f14]/20 pb-1 text-[10px] font-bold tracking-[0.2em] uppercase opacity-70">

@@ -3,7 +3,7 @@
 
 import { CSSProperties, KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
-import { Check, ChevronLeft, LoaderCircle, RotateCcw, ShoppingBasket, Star } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Crown, LoaderCircle, RotateCcw, ShoppingBasket, Star } from "lucide-react";
 
 import { CartButton, useIngredientCart } from "@/components/ingredient-cart";
 import { tick } from "@/lib/haptics";
@@ -26,6 +26,64 @@ export function Stars({ count, size = 14, gap = "gap-0.5", className = "" }: { c
         {[0, 1, 2].map((index) => <Star key={index} size={size} strokeWidth={2} aria-hidden="true"
             className={index < count ? "fill-r-gold text-r-gold drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)]" : "fill-r-line text-r-muted/40"} />)}
     </span>;
+}
+
+/* ---------------------------------------------------------------- Gestaltungs-Bausteine (keine Chips, keine Kacheln)
+ * Informationen tragen Schrift und Anordnung: Überschriften in der Schmuckschrift, ruhige Angaben-Zeilen mit Punkten,
+ * Listenzeilen mit Trennlinien, Hinweise mit einer Leuchtlinie. */
+
+/** Überschrift eines Abschnitts: Schmuckschrift, links ein Symbol, rechts ein ruhiger Zähler oder eine Aktion. */
+export function SectionTitle({ icon, children, aside, className = "" }: { icon?: ReactNode; children: ReactNode; aside?: ReactNode; className?: string }) {
+    return <div className={`flex items-baseline justify-between gap-3 ${className}`}>
+        <h3 className="flex min-w-0 items-center gap-2 font-display text-[1.35rem] leading-tight font-semibold text-r-ink">{icon}{children}</h3>
+        {aside !== undefined && <span className="shrink-0 text-sm text-r-muted tabular-nums">{aside}</span>}
+    </div>;
+}
+
+/** Angaben in einer ruhigen Zeile, durch Punkte getrennt – statt einer Reihe Chips. Bricht die Zeile um, verschwindet der
+ *  Punkt am Zeilenanfang: Er steht links im Abstand vor jeder Angabe, und der Rand schneidet ihn bei der ersten einer Zeile ab. */
+export function MetaLine({ items, className = "" }: { items: ReactNode[]; className?: string }) {
+    const shown = items.filter((item) => item !== null && item !== false && item !== undefined && item !== "");
+    const tone = /\btext-r-/.test(className) ? "" : "text-r-muted";
+    return <div className={`overflow-hidden text-sm leading-6 ${tone} ${className}`}>
+        <p className="-ml-5 flex flex-wrap items-center gap-y-0.5">
+            {shown.map((item, index) => <span key={index} className="relative ml-5 inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span aria-hidden="true" className="absolute -left-[0.8rem] opacity-45">·</span>{item}
+            </span>)}
+        </p>
+    </div>;
+}
+
+/** Regeln einer Welt für eine Zeile: „pro Portion“ steht nur einmal am Ende statt an jeder Regel. */
+export function compactRules(rules: string[]): string[] {
+    const suffix = /\s+pro Portion$/i;
+    if (rules.filter((rule) => suffix.test(rule)).length < 2) return rules;
+    const trimmed = rules.map((rule) => rule.replace(suffix, ""));
+    const last = rules.reduce((found, rule, index) => suffix.test(rule) ? index : found, -1);
+    return trimmed.map((rule, index) => index === last ? `${rule} pro Portion` : rule);
+}
+
+/** Ein Hinweis (Feiertag, Wunsch-Station, Revanche …): eine Leuchtlinie links, Symbol und Text; antippbar mit Pfeil. */
+export function Notice({ icon, title, text, color = "var(--r-gold)", onClick, className = "" }: {
+    icon: ReactNode; title: ReactNode; text?: ReactNode; color?: string; onClick?: () => void; className?: string;
+}) {
+    const reduceMotion = useReducedMotion();
+    const body = <>
+        <motion.span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-[3px] origin-top rounded-full" style={{ background: color, boxShadow: `0 0 12px ${color}` }}
+            initial={reduceMotion ? false : { scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ duration: 0.45, ease }} />
+        <span className="shrink-0 leading-none" style={{ color }}>{icon}</span>
+        <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold text-r-ink">{title}</span>
+            {text && <span className="block text-sm leading-5 text-r-muted">{text}</span>}
+        </span>
+        {onClick && <ChevronRight size={18} className="shrink-0" style={{ color }} aria-hidden="true" />}
+    </>;
+    const style = { background: `linear-gradient(90deg, color-mix(in oklab, ${color} 13%, transparent), transparent 75%)` };
+    const classes = `relative flex w-full items-center gap-3 rounded-r-2xl py-2.5 pr-3 pl-4 text-left ${className}`;
+    return onClick
+        ? <motion.button type="button" onClick={() => { tick(); onClick(); }} whileTap={{ scale: 0.98 }} className={classes} style={style}
+            initial={reduceMotion ? false : { opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.35, ease }}>{body}</motion.button>
+        : <motion.div className={classes} style={style} initial={reduceMotion ? false : { opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.35, ease }}>{body}</motion.div>;
 }
 
 /** Eine Zeile, die beim Warten durch kleine Sätze wechselt, damit lange KI-Aufrufe nicht still stehen. Das „…“ am Ende bleibt am letzten Wort. */
@@ -168,7 +226,7 @@ export function Attempts({ attempts, tone, emoji, image, exam = false, onWatch }
     return <section className="mt-6">
         <div className="flex items-end justify-between gap-3">
             <h2 className="font-display text-2xl font-semibold text-r-ink">Deine Versuche</h2>
-            {scored.length > 0 && <span className="flex items-center gap-2 text-xs font-semibold text-r-muted">Bestwert <span className="text-base text-r-ink tabular-nums">{best}</span>{!exam && <Stars count={starsFor(best)} size={12} />}</span>}
+            {scored.length > 0 && <span className="flex items-center gap-2 text-sm text-r-muted">Bestwert <span className="font-display text-lg font-semibold text-r-gold tabular-nums">{best}</span>{!exam && <Stars count={starsFor(best)} size={13} />}</span>}
         </div>
         {scored.length > 1 && <div className="relative mt-3 h-12" aria-hidden="true">
             <svg viewBox="0 0 100 48" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
@@ -184,20 +242,20 @@ export function Attempts({ attempts, tone, emoji, image, exam = false, onWatch }
                 const isBest = attempt.score !== null && attempt.score === best;
                 const picture = attempt.photo ?? image;
                 return <button key={attempt.id} type="button" onClick={() => onWatch(attempt)} aria-label={`Versuch ${index + 1} ansehen`}
-                    className={`w-44 shrink-0 snap-start rounded-[1.4rem] border p-2.5 text-left transition active:scale-[0.97] ${isBest ? "border-r-gold/60 bg-r-gold/10" : attempt.phase === "failed" ? "border-r-exam/40 bg-r-surface" : "border-r-line bg-r-surface"}`}>
-                    <span className="relative grid aspect-square place-items-center overflow-hidden rounded-2xl" style={{ background: tint(tone, 30) }}>
+                    className="relative w-40 shrink-0 snap-start pt-2 text-left transition active:scale-[0.97]">
+                    {isBest && <Crown size={22} fill="currentColor" aria-label="Bestwert" className="absolute top-0 left-3 z-10 -rotate-12 text-r-gold drop-shadow-[0_3px_8px_rgba(240,180,41,0.6)]" />}
+                    <span className={`relative grid aspect-square place-items-center overflow-hidden rounded-[1.25rem] ${isBest ? "shadow-[0_0_0_2px_var(--r-gold),0_12px_28px_-12px_var(--r-gold)]" : attempt.phase === "failed" ? "shadow-[0_0_0_2px_color-mix(in_oklab,var(--r-exam)_60%,transparent)]" : ""}`} style={{ background: tint(tone, 30) }}>
                         {picture ? <img src={picture} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <span className="text-5xl">{emoji}</span>}
-                        {isBest && <span className="absolute top-2 left-2 rounded-full bg-r-gold px-2 py-0.5 text-[10px] font-bold text-[#3a2a00]">BESTWERT</span>}
                         {attempt.phase === "judging" && <span className="absolute inset-0 grid place-items-center bg-black/45"><LoaderCircle size={26} className="animate-spin text-white" aria-hidden="true" /></span>}
                     </span>
-                    <span className="mt-2 block text-[11px] font-semibold text-r-muted">Versuch {index + 1} · {shortDate(attempt.date)}</span>
+                    <span className="mt-2.5 block text-xs text-r-muted">Versuch {index + 1} · {shortDate(attempt.date)}</span>
                     {attempt.phase === "judging"
                         ? <span className="block text-sm font-semibold text-r-ink">Die Jury probiert …</span>
                         : attempt.phase === "failed"
                             ? <span className="flex items-center gap-1.5 text-sm font-semibold text-r-exam"><RotateCcw size={14} aria-hidden="true" />Erneut bewerten</span>
                             : attempt.score === null
                                 ? <span className="flex items-center gap-1.5 text-sm font-semibold text-r-ink"><Check size={14} className="text-r-accent" aria-hidden="true" />Gekocht</span>
-                                : <span className="flex items-center justify-between"><span className="text-xl font-bold text-r-ink tabular-nums">{attempt.score}</span>
+                                : <span className="flex items-center justify-between"><span className={`font-display text-2xl leading-tight font-semibold tabular-nums ${isBest ? "text-r-gold" : "text-r-ink"}`}>{attempt.score}</span>
                                     {exam ? <span className={`text-[11px] font-bold ${attempt.passed ? "text-emerald-500" : "text-r-exam"}`}>{attempt.passed ? "Bestanden" : "Nicht bestanden"}</span> : <Stars count={starsFor(attempt.score)} size={12} />}
                                 </span>}
                     {(attempt.tip ?? attempt.note) && <span className="mt-1 line-clamp-3 block text-xs leading-5 text-r-muted">{attempt.tip ?? attempt.note}</span>}
@@ -225,7 +283,7 @@ export function IngredientList({ items, source, notify }: {
     const draft = (item: { name: string; amount: string }) => ({ name: item.name, ...parseAmountText(item.amount) });
     const all = items.length > 0 && items.every((item) => cart.has(item.name));
     return <>
-        <ul className="mt-3 divide-y divide-r-line rounded-[1.5rem] border border-r-line bg-r-surface pr-1.5 pl-4">
+        <ul className="mt-2 divide-y divide-r-line/70">
             {items.map((item) => {
                 const carted = cart.has(item.name);
                 return <li key={item.name} className="flex items-start gap-1 py-1">
@@ -233,10 +291,10 @@ export function IngredientList({ items, source, notify }: {
                         {item.note
                             ? <details className="group">
                                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-                                    <span className="flex min-w-0 items-center gap-2 text-[15px] text-r-ink">{item.name}<span className="rounded-full bg-r-accent px-2 py-0.5 text-[10px] font-bold text-r-on-accent">NEU</span></span>
+                                    <span className="flex min-w-0 items-center gap-2 text-[15px] text-r-ink">{item.name}<span className="flex items-center gap-1 text-xs font-semibold text-r-accent"><span className="h-1.5 w-1.5 rounded-full bg-r-accent shadow-[0_0_6px_var(--r-accent)]" aria-hidden="true" />neu</span></span>
                                     <span className="shrink-0 text-sm text-r-muted tabular-nums">{item.amount}</span>
                                 </summary>
-                                <p className="mt-2 rounded-xl bg-r-accent/10 px-3 py-2.5 text-sm leading-6 text-r-ink">{item.note}</p>
+                                <p className="mt-2 border-l-[3px] border-r-accent/70 pl-3 text-sm leading-6 text-r-muted">{item.note}</p>
                             </details>
                             : <span className="flex items-center justify-between gap-3"><span className="min-w-0 text-[15px] text-r-ink">{item.name}</span><span className="shrink-0 text-sm text-r-muted tabular-nums">{item.amount}</span></span>}
                     </div>

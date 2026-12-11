@@ -87,16 +87,17 @@ export function TastingExtras({ attemptId, objectable, objection, review, jury, 
 /** Das Ergebnis eines Einspruchs: was man schrieb, was die Jury sagt, Score vorher und nachher. */
 export function ObjectionCard({ objection }: { objection: Objection }) {
     const outcome = objectionOutcome(objection);
-    return <div className="rounded-[1.5rem] border p-4" style={{ borderColor: `color-mix(in oklab, ${outcome.color} 45%, transparent)`, background: `color-mix(in oklab, ${outcome.color} 8%, var(--r-surface))` }}>
-        <p className="flex items-center gap-2 text-[10px] font-bold tracking-[0.2em] uppercase" style={{ color: outcome.color }}><Gavel size={13} aria-hidden="true" />Einspruch · {outcome.shout.replace("!", "")}</p>
+    return <div className="relative pl-4">
+        <span aria-hidden="true" className="absolute top-1 bottom-1 left-0 w-[3px] rounded-full" style={{ background: outcome.color, boxShadow: `0 0 12px ${outcome.color}` }} />
+        <p className="flex items-center gap-2 text-[15px] font-semibold" style={{ color: outcome.color }}><Gavel size={16} aria-hidden="true" />Einspruch: {outcome.shout.replace("!", "").toLowerCase().replace(/^./, (first) => first.toUpperCase())}</p>
         <p className="mt-2 text-sm leading-6 text-r-muted">Du: „{objection.text}“</p>
         <p className="mt-1.5 text-sm leading-6 text-r-ink">„{objection.reply}“</p>
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-bold text-r-ink tabular-nums">
             <span className="flex items-center gap-1.5">{objection.before}<Stars count={objection.stars_before} size={11} /></span>
             <span className="text-r-muted">→</span>
             <span className="flex items-center gap-1.5">{objection.after}<Stars count={objection.stars_after} size={11} /></span>
-            {objection.xp > 0 && <span className="ml-auto rounded-full bg-r-accent px-2.5 py-0.5 text-xs whitespace-nowrap text-r-on-accent">+{objection.xp} XP</span>}
-            {objection.saffron.total > 0 && <span className={`${objection.xp > 0 ? "" : "ml-auto"} flex items-center gap-1 rounded-full bg-[#d8341c]/20 px-2.5 py-0.5 text-xs`}><SaffronIcon size={13} />+{objection.saffron.total}</span>}
+            {objection.xp > 0 && <span className="ml-auto whitespace-nowrap text-r-accent">+{objection.xp} XP</span>}
+            {objection.saffron.total > 0 && <span className={`${objection.xp > 0 ? "" : "ml-auto"} flex items-center gap-1`}><SaffronIcon size={14} />+{objection.saffron.total}</span>}
         </div>
     </div>;
 }

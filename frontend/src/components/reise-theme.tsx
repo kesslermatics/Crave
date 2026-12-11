@@ -68,11 +68,12 @@ export function ThemeForm({ world, onChanged }: { world: World; onChanged: (worl
     }
 
     return <form onSubmit={submit}>
-        {theme && <div className="rounded-[1.5rem] border border-r-accent/50 bg-r-accent/10 p-4">
+        {theme && <div className="relative pl-4">
+            <span aria-hidden="true" className="absolute top-1 bottom-1 left-0 w-[3px] rounded-full bg-r-accent shadow-[0_0_12px_var(--r-accent)]" />
             <p className="flex items-center gap-2.5">
                 <span className="text-2xl leading-none" aria-hidden="true">{theme.emoji}</span>
                 <span className="min-w-0 flex-1">
-                    <span className="block text-[11px] font-semibold tracking-[0.18em] text-r-accent uppercase">Aktuelles Thema</span>
+                    <span className="block text-sm text-r-muted">Aktuelles Thema</span>
                     <span className="block font-display text-xl leading-tight font-semibold text-r-ink">{theme.label}</span>
                 </span>
             </p>
@@ -93,10 +94,13 @@ export function ThemeForm({ world, onChanged }: { world: World; onChanged: (worl
                 placeholder="z. B. Advent oder Streetfood"
                 className="mt-1.5 block min-h-12 w-full rounded-2xl border border-r-line bg-r-surface px-4 text-[15px] text-r-ink outline-none placeholder:text-r-muted/60 focus:border-r-accent disabled:opacity-60" />
         </label>
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {suggestions(new Date().getMonth()).filter((item) => item !== theme?.label).map((item) => <button key={item} type="button" disabled={busy !== null}
+        <p className="mt-4 text-sm font-semibold text-r-muted">Passt gerade gut</p>
+        <div className="mt-1 grid grid-cols-2 gap-x-4">
+            {suggestions(new Date().getMonth()).filter((item) => item !== theme?.label).map((item) => <button key={item} type="button" disabled={busy !== null} aria-pressed={text === item}
                 onClick={() => { tick(); setText(item); setProblem(null); }}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${text === item ? "bg-r-accent text-r-on-accent" : "border border-r-line bg-r-surface text-r-ink"}`}>{item}</button>)}
+                className={`flex min-h-11 items-center gap-2 border-b border-r-line/60 py-2 text-left text-sm transition active:opacity-60 ${text === item ? "font-semibold text-r-accent" : "text-r-ink"}`}>
+                <Palette size={14} className={`shrink-0 ${text === item ? "text-r-accent" : "text-r-muted"}`} aria-hidden="true" />{item}
+            </button>)}
         </div>
         <AnimatePresence>
             {problem && <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="alert" className="mt-3 rounded-2xl border border-r-exam/40 bg-r-exam/10 px-4 py-3 text-sm leading-6 text-r-ink">{problem}</motion.p>}

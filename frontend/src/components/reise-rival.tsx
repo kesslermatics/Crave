@@ -7,7 +7,7 @@ import { Crown, Swords } from "lucide-react";
 
 import { celebrate, pop, thud, tick, warn } from "@/lib/haptics";
 import { DuelOutcome, RivalDuel, RivalRecord, rivalSrc } from "@/lib/reise";
-import { Burst, CountUp, ease } from "@/components/reise-ui";
+import { Burst, CountUp, Notice, SectionTitle, ease } from "@/components/reise-ui";
 import { ShoutBurst, SpeedLines } from "@/components/reise-visit";
 
 /**
@@ -195,7 +195,7 @@ function Plates({ duel, score, photo, decided, counting }: { duel: RivalDuel; sc
             animate={{ x: 0, opacity: decided && !side.won && duel.outcome !== "draw" ? 0.5 : 1, scale: decided && side.won ? 1.06 : decided && duel.outcome !== "draw" ? 0.94 : 1,
                 filter: decided && !side.won && duel.outcome !== "draw" ? "grayscale(0.7)" : "grayscale(0)" }}
             transition={{ type: "spring", stiffness: 260, damping: 22, delay: reduceMotion ? 0 : index * 0.08 }}>
-            <span className="mb-2 rounded-full px-3 py-0.5 text-xs font-black tracking-[0.16em] text-[#15100c] uppercase" style={{ background: side.color }}>{side.label}</span>
+            <span className="mb-2 font-display text-xl font-semibold drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]" style={{ color: side.color }}>{side.label}</span>
             <span className="relative block aspect-square w-full overflow-hidden rounded-[1.4rem] border-4 bg-r-surface shadow-[0_18px_40px_-16px_rgba(0,0,0,0.8)]"
                 style={{ borderColor: decided && side.won ? "var(--r-gold)" : "rgba(255,255,255,0.12)", boxShadow: decided && side.won ? "0 0 36px -6px var(--r-gold)" : undefined }}>
                 {side.image ? <img src={side.image} alt={index ? `Der Teller von ${duel.name}` : "Dein Teller"} className="h-full w-full object-cover" draggable={false} />
@@ -279,36 +279,36 @@ export function RivalBadge({ best, className = "" }: { best: DuelOutcome; classN
     </span>;
 }
 
-/** Die Bilanz im Profil. */
+/** Die Bilanz im Profil wie ein Spielstand: Günther, dein Ergebnis gegen seins in großen Ziffern, ein Satz darunter. */
 export function RivalProfile({ rival }: { rival: RivalRecord & { name: string; figure: number } }) {
+    const reduceMotion = useReducedMotion();
     const total = rival.wins + rival.losses + rival.draws;
-    return <section className="mt-7">
-        <h3 className="flex items-center gap-2 font-display text-xl font-semibold"><Swords size={18} style={{ color: RIVAL_COLOR }} aria-hidden="true" />Dein Rivale</h3>
-        <div className="mt-3 flex items-center gap-4 overflow-hidden rounded-[1.5rem] border p-4" style={{ borderColor: `color-mix(in oklab, ${RIVAL_COLOR} 40%, transparent)`, background: `linear-gradient(110deg, color-mix(in oklab, ${RIVAL_COLOR} 16%, transparent), transparent 75%)` }}>
-            <img src={rivalSrc(rival.figure, true)} alt="" className="h-24 w-20 shrink-0 object-contain object-bottom" draggable={false} />
-            <span className="min-w-0 flex-1">
-                <span className="block font-display text-2xl font-semibold text-r-ink">{rival.name}</span>
-                <span className="block text-xs leading-5 text-r-muted">Taucht unangekündigt auf und kocht dein Gericht nach. Er wird mit dir besser.</span>
-                <span className="mt-2 flex gap-2 text-center">
-                    {[["Siege", rival.wins, "var(--r-gold)"], ["Niederlagen", rival.losses, RIVAL_COLOR], ["Unentschieden", rival.draws, "var(--r-muted)"]].map(([label, value, color]) =>
-                        <span key={label as string} className="flex-1 rounded-xl bg-r-bg/50 px-1.5 py-1.5">
-                            <span className="block font-display text-xl leading-none font-semibold tabular-nums" style={{ color: color as string }}>{value as number}</span>
-                            <span className="mt-0.5 block text-[10px] text-r-muted">{label as string}</span>
-                        </span>)}
-                </span>
-            </span>
+    const lead = rival.wins - rival.losses;
+    return <section className="mt-9">
+        <SectionTitle icon={<Swords size={19} style={{ color: RIVAL_COLOR }} aria-hidden="true" />} aside={`${total} ${total === 1 ? "Duell" : "Duelle"}`}>Dein Rivale</SectionTitle>
+        <div className="relative mt-3 flex items-end gap-4">
+            <span aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 h-28 w-28 rounded-full bg-[radial-gradient(circle,rgba(226,81,58,0.35),transparent_70%)] blur-xl" />
+            <motion.img src={rivalSrc(rival.figure, true)} alt="" className="relative h-32 w-28 shrink-0 object-contain object-bottom" draggable={false}
+                initial={reduceMotion ? false : { x: -20, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }} />
+            <div className="min-w-0 flex-1 pb-2">
+                <p className="font-display text-2xl leading-tight font-semibold text-r-ink">{rival.name}</p>
+                <div className="mt-1 flex items-end gap-3">
+                    <span className="text-center"><span className="block font-display text-[2.6rem] leading-none font-semibold text-r-gold tabular-nums">{rival.wins}</span><span className="text-xs text-r-muted">du</span></span>
+                    <span className="pb-5 font-display text-2xl text-r-muted">:</span>
+                    <span className="text-center"><span className="block font-display text-[2.6rem] leading-none font-semibold tabular-nums" style={{ color: RIVAL_COLOR }}>{rival.losses}</span><span className="text-xs text-r-muted">{rival.name}</span></span>
+                </div>
+            </div>
         </div>
-        <p className="mt-2 text-xs text-r-muted">{total} {total === 1 ? "Duell" : "Duelle"} – jede Station zählt einmal, mit deinem besten Ergebnis.</p>
+        <p className="mt-3 text-sm leading-6 text-r-muted">
+            {lead > 0 ? "Du liegst vorn. " : lead < 0 ? "Er liegt vorn – Zeit für Revanchen. " : "Gleichstand. "}
+            {rival.draws ? `${rival.draws}× unentschieden. ` : ""}Er taucht unangekündigt auf, kocht dein Gericht nach und wird mit dir besser. Jede Station zählt einmal, mit deinem besten Ergebnis.
+        </p>
     </section>;
 }
 
 /** In der Station, solange die Revanche offen ist: Er wartet hier auf dich. */
 export function RivalRematch({ best }: { best: DuelOutcome }) {
     if (best === "win") return null;
-    return <div className="flex items-center gap-3 rounded-2xl border px-4 py-3" style={{ borderColor: `color-mix(in oklab, ${RIVAL_COLOR} 45%, transparent)`, background: `color-mix(in oklab, ${RIVAL_COLOR} 10%, transparent)` }}>
-        <Swords size={18} className="shrink-0" style={{ color: RIVAL_COLOR }} aria-hidden="true" />
-        <span className="min-w-0 text-sm leading-5 text-r-ink">
-            <b>Revanche offen.</b> {best === "loss" ? "Dein Rivale hat dich hier geschlagen" : "Gegen deinen Rivalen stand es hier unentschieden"} – koch die Station nochmal, dann tritt er wieder an.
-        </span>
-    </div>;
+    return <Notice className="mt-6" color={RIVAL_COLOR} icon={<Swords size={20} aria-hidden="true" />} title="Revanche offen"
+        text={`${best === "loss" ? "Dein Rivale hat dich hier geschlagen" : "Gegen deinen Rivalen stand es hier unentschieden"} – koch die Station nochmal, dann tritt er wieder an.`} />;
 }

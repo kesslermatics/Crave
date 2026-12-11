@@ -152,7 +152,7 @@ export function TastingLoader({ attemptId, photo, tone, jury, exam = false, clea
     return <motion.div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label="Verkostung"
         style={{ background: `linear-gradient(to bottom, ${tint(tone, 36)}, var(--r-bg) 58%)` }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
         <div className="mx-auto box-content flex h-12 max-w-xl items-center justify-between px-5 pt-[env(safe-area-inset-top)]">
-            <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">Verkostung</p>
+            <p className="text-sm font-semibold text-r-muted">Verkostung</p>
             <button type="button" onClick={onDone} className="-mr-3 flex h-11 items-center rounded-full px-3 text-sm font-semibold text-r-muted transition active:scale-95">{failed ? "Schließen" : "Später ansehen"}</button>
         </div>
         <div className="mx-auto w-full max-w-xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
@@ -596,7 +596,7 @@ function ExamOutcome({ result }: { result: ExamResult }) {
     return <>
         {result.milestone && <div className="relative overflow-hidden rounded-[1.5rem] border-4 border-double border-r-gold/70 bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklab,var(--r-gold)_22%,transparent),transparent_70%)] p-5 text-center">
             <motion.span {...pop} className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-r-gold text-[#3a2a00] shadow-[0_10px_26px_-8px_var(--r-gold)]"><GraduationCap size={32} aria-hidden="true" /></motion.span>
-            <p className="mt-3 text-[11px] font-semibold tracking-[0.24em] text-r-gold uppercase">Abschluss</p>
+            <p className="mt-3 text-sm font-semibold text-r-gold">Abschluss</p>
             <p className="font-display text-2xl leading-tight font-semibold text-r-ink">{result.milestone.title}</p>
             <p className="mt-1 text-sm leading-6 text-r-muted">{result.milestone.kind === "lehrplan"
                 ? "Du hast den ganzen Lehrplan dieser Welt geschafft. Ab hier gabelt sich dein Weg: Der Hauptweg geht frei weiter, und wie nach dem Studium kannst du Zweige öffnen – jeder ein eigenes Spezialgebiet. Du wechselst jederzeit."
@@ -604,7 +604,7 @@ function ExamOutcome({ result }: { result: ExamResult }) {
         </div>}
         {certificate && <div className="relative overflow-hidden rounded-[1.5rem] border-4 border-double border-r-gold/70 bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklab,var(--r-gold)_22%,transparent),transparent_70%)] p-5 text-center">
             <motion.span {...pop} className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-r-gold text-[#3a2a00] shadow-[0_10px_26px_-8px_var(--r-gold)]"><Award size={32} aria-hidden="true" /></motion.span>
-            <p className="mt-3 text-[11px] font-semibold tracking-[0.24em] text-r-gold uppercase">Urkunde</p>
+            <p className="mt-3 text-sm font-semibold text-r-gold">Urkunde</p>
             <p className="font-display text-3xl font-semibold text-r-ink">{certificate.title}</p>
             <p className="mt-1 text-sm leading-6 text-r-muted">{certificate.text}</p>
         </div>}
@@ -660,7 +660,7 @@ function RankUp({ after, beforeIndex, afterIndex, chef, next, onClose }: {
                 {swapped && !reduceMotion && <Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={34} distance={220} />}
             </div>
             <motion.div className="text-center" initial={{ opacity: 0, y: 12 }} animate={{ opacity: swapped ? 1 : 0, y: swapped ? 0 : 12 }} transition={{ delay: reduceMotion ? 0 : 0.25 }}>
-                <p className="text-[11px] font-semibold tracking-[0.28em] text-r-gold uppercase">Neuer Rang</p>
+                <p className="text-sm font-semibold text-r-gold">Neuer Rang</p>
                 <p className="font-display text-[2.4rem] leading-tight font-semibold text-white">{after.title}</p>
                 {after.sub && <p className="text-lg font-semibold text-r-accent">{after.sub}</p>}
                 {next && <p className="mt-1 text-sm leading-6 text-white/60">Nächster Rang: {next}</p>}

@@ -7,7 +7,7 @@ import { ArrowRight, Check, ChevronLeft, Info, LoaderCircle, Plus, Sparkles, Tri
 import { success, tick, warn } from "@/lib/haptics";
 import { Chef, KitchenProfile, WORLD_ACCENTS, WorldCheck, WorldSummary } from "@/lib/reise";
 import { ProfileInput, WorldAnswer, reiseApi } from "@/lib/reise-api";
-import { ChefPortrait, CyclingLine, cssVars, ease } from "@/components/reise-ui";
+import { ChefPortrait, CyclingLine, MetaLine, compactRules, cssVars, ease } from "@/components/reise-ui";
 
 const ALLERGY_SUGGESTIONS = ["Erdnüsse", "Nüsse", "Gluten", "Laktose", "Eier", "Fisch", "Schalentiere", "Soja", "Sesam", "Sellerie", "Senf"];
 const DISLIKE_SUGGESTIONS = ["Koriander", "Pilze", "Oliven", "Rosinen", "Fenchel", "Innereien", "Kapern", "Rote Bete"];
@@ -39,7 +39,25 @@ function ChefChoice({ value, onChange }: { value: Chef; onChange: (chef: Chef) =
     </section>;
 }
 
-/** Chips zum Antippen plus ein Feld für eigene Einträge. */
+/** Eine Auswahl als Liste in zwei Spalten: ein Häkchen-Feld (mehrere) oder ein Kreis (eins) vor jedem Eintrag – statt Chips. */
+function Choices({ options, isOn, onToggle, multi }: { options: string[]; isOn: (option: string) => boolean; onToggle: (option: string) => void; multi: boolean }) {
+    return <div className="grid grid-cols-2 gap-x-4">
+        {options.map((option) => {
+            const on = isOn(option);
+            return <button key={option} type="button" aria-pressed={on} onClick={() => { tick(); onToggle(option); }}
+                className="flex min-h-11 items-center gap-2.5 border-b border-r-line/60 py-2 text-left transition active:opacity-60">
+                <span aria-hidden="true" className={`grid h-5 w-5 shrink-0 place-items-center border-2 transition-colors ${multi ? "rounded-md" : "rounded-full"} ${on ? "border-r-accent bg-r-accent text-r-on-accent" : "border-r-line"}`}>
+                    {on && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 600, damping: 20 }}>
+                        {multi ? <Check size={12} strokeWidth={3.5} /> : <span className="block h-2 w-2 rounded-full bg-r-on-accent" />}
+                    </motion.span>}
+                </span>
+                <span className={`min-w-0 flex-1 text-sm leading-tight ${on ? "font-semibold text-r-ink" : "text-r-ink/85"}`}>{option}</span>
+            </button>;
+        })}
+    </div>;
+}
+
+/** Vorschläge zum Abhaken plus ein Feld für eigene Einträge. */
 function ChipField({ label, hint, suggestions, values, onChange, placeholder }: {
     label: string; hint?: string; suggestions: string[]; values: string[]; onChange: (values: string[]) => void; placeholder: string;
 }) {
@@ -52,18 +70,10 @@ function ChipField({ label, hint, suggestions, values, onChange, placeholder }: 
         setDraft("");
     }
     return <section className="mt-7">
-        <h3 className="text-sm font-semibold text-r-ink">{label}</h3>
-        {hint && <p className="mt-0.5 text-xs leading-5 text-r-muted">{hint}</p>}
-        <div className="mt-3 flex flex-wrap gap-2">
-            {options.map((option) => {
-                const on = includes(values, option);
-                return <button key={option} type="button" aria-pressed={on} onClick={() => { tick(); onChange(toggle(values, option)); }}
-                    className={`flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition active:scale-95 ${on ? "bg-r-accent text-r-on-accent" : "border border-r-line bg-r-surface text-r-ink"}`}>
-                    {on && <Check size={14} strokeWidth={3} aria-hidden="true" />}{option}
-                </button>;
-            })}
-        </div>
-        <form onSubmit={add} className="mt-2 flex gap-2">
+        <h3 className="text-[17px] font-semibold text-r-ink">{label}</h3>
+        {hint && <p className="mt-0.5 text-sm leading-6 text-r-muted">{hint}</p>}
+        <div className="mt-2"><Choices options={options} multi isOn={(option) => includes(values, option)} onToggle={(option) => onChange(toggle(values, option))} /></div>
+        <form onSubmit={add} className="mt-3 flex gap-2">
             <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={placeholder} maxLength={60} aria-label={placeholder}
                 className="min-h-11 min-w-0 flex-1 rounded-full border border-r-line bg-r-surface px-4 text-sm text-r-ink placeholder:text-r-muted focus:border-r-accent focus:outline-none" />
             <button type="submit" disabled={!draft.trim()} aria-label="Hinzufügen" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-r-line bg-r-raised text-r-ink transition active:scale-90 disabled:opacity-40"><Plus size={18} aria-hidden="true" /></button>
@@ -188,7 +198,7 @@ export function WorldCreator({ profile, onProfileSaved, onClose, onCreated }: {
                     {back
                         ? <button type="button" onClick={back} aria-label="Zurück" className="grid h-11 w-11 place-items-center rounded-full border border-r-line bg-r-raised/80 text-r-ink transition active:scale-90"><ChevronLeft size={22} aria-hidden="true" /></button>
                         : <span className="w-11" />}
-                    <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">Neue Welt</p>
+                    <p className="text-sm font-semibold text-r-muted">Neue Welt</p>
                     <button type="button" onClick={onClose} aria-label="Schließen" className="grid h-11 w-11 place-items-center rounded-full border border-r-line bg-r-raised/80 text-r-ink transition active:scale-90"><X size={20} aria-hidden="true" /></button>
                 </div>
 
@@ -205,10 +215,15 @@ export function WorldCreator({ profile, onProfileSaved, onClose, onCreated }: {
                         <textarea value={text} onChange={(event) => setText(event.target.value)} maxLength={600} rows={4} autoFocus
                             placeholder="z. B. Mittagessen im Cut: wenig Kalorien, viel Protein, gern asiatisch"
                             className="mt-6 min-h-36 w-full resize-none rounded-[1.5rem] border border-r-line bg-r-surface px-4 py-3.5 text-[15px] leading-7 text-r-ink placeholder:text-r-muted/70 focus:border-r-accent focus:outline-none" />
-                        <div className="mt-3 flex flex-wrap gap-2">
-                            {EXAMPLES.map((example) => <button key={example} type="button" onClick={() => { tick(); setText(example); }}
-                                className="rounded-full border border-dashed border-r-line px-3 py-1.5 text-xs font-semibold text-r-muted transition active:scale-95">{example}</button>)}
-                        </div>
+                        <p className="mt-4 text-sm font-semibold text-r-muted">Zum Beispiel</p>
+                        <ul className="mt-1">
+                            {EXAMPLES.map((example) => <li key={example}>
+                                <button type="button" onClick={() => { tick(); setText(example); }}
+                                    className="flex w-full items-center gap-2 border-b border-r-line/60 py-2.5 text-left text-[15px] text-r-ink transition active:opacity-60">
+                                    <Sparkles size={15} className="shrink-0 text-r-accent" aria-hidden="true" /><span className="min-w-0 flex-1">{example}</span>
+                                </button>
+                            </li>)}
+                        </ul>
                         {error && <p className="mt-5 flex gap-2 rounded-2xl bg-r-exam/12 px-4 py-3 text-sm leading-6 text-r-ink"><TriangleAlert size={16} className="mt-1 shrink-0 text-r-exam" aria-hidden="true" />{error}</p>}
                         <button type="button" onClick={runCheck} disabled={text.trim().length < 3}
                             className="mt-8 flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-r-accent text-[15px] font-bold text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)] transition active:scale-[0.98] disabled:opacity-40 disabled:shadow-none">
@@ -257,21 +272,13 @@ export function WorldCreator({ profile, onProfileSaved, onClose, onCreated }: {
                                     {question.kind === "text"
                                         ? <input value={(answers[question.id] as string | undefined) ?? ""} onChange={(event) => setAnswers({ ...answers, [question.id]: event.target.value })} maxLength={200} placeholder="Optional"
                                             className="min-h-11 w-full rounded-full border border-r-line bg-r-surface px-4 text-sm text-r-ink placeholder:text-r-muted focus:border-r-accent focus:outline-none" />
-                                        : <div className="flex flex-wrap gap-2">
-                                            {question.options.map((option) => {
+                                        : <Choices options={question.options} multi={question.kind === "multi"}
+                                            isOn={(option) => { const value = answers[question.id]; return question.kind === "multi" ? Array.isArray(value) && value.includes(option) : value === option; }}
+                                            onToggle={(option) => {
                                                 const value = answers[question.id];
-                                                const on = question.kind === "multi" ? Array.isArray(value) && value.includes(option) : value === option;
-                                                return <button key={option} type="button" aria-pressed={on}
-                                                    onClick={() => {
-                                                        tick();
-                                                        if (question.kind === "multi") setAnswers({ ...answers, [question.id]: toggle(Array.isArray(value) ? value : [], option) });
-                                                        else setAnswers({ ...answers, [question.id]: on ? "" : option });
-                                                    }}
-                                                    className={`flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition active:scale-95 ${on ? "bg-r-accent text-r-on-accent" : "border border-r-line bg-r-surface text-r-ink"}`}>
-                                                    {on && <Check size={14} strokeWidth={3} aria-hidden="true" />}{option}
-                                                </button>;
-                                            })}
-                                        </div>}
+                                                if (question.kind === "multi") setAnswers({ ...answers, [question.id]: toggle(Array.isArray(value) ? value : [], option) });
+                                                else setAnswers({ ...answers, [question.id]: value === option ? "" : option });
+                                            }} />}
                                 </Question>)}
                                 {error && <p className="mt-5 flex gap-2 rounded-2xl bg-r-exam/12 px-4 py-3 text-sm leading-6 text-r-ink"><TriangleAlert size={16} className="mt-1 shrink-0 text-r-exam" aria-hidden="true" />{error}</p>}
                                 <button type="button" onClick={create} className="mt-9 flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-r-accent text-[15px] font-bold text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)] transition active:scale-[0.98]">
@@ -306,15 +313,15 @@ function WorldPreview({ check, name, onName }: { check: WorldCheck; name: string
         <div className="flex items-center gap-4">
             <span className="grid h-16 w-16 shrink-0 place-items-center rounded-[1.25rem] bg-r-accent/20 text-4xl">{world.emoji}</span>
             <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-semibold tracking-[0.2em] text-r-muted uppercase">Deine neue Welt</p>
+                <p className="text-sm text-r-muted">Deine neue Welt</p>
                 <input value={name} onChange={(event) => onName(event.target.value)} maxLength={80} aria-label="Name der Welt"
                     className="mt-0.5 w-full border-b border-transparent bg-transparent font-display text-[1.7rem] leading-tight font-semibold text-r-ink focus:border-r-accent focus:outline-none" />
             </div>
         </div>
-        <p className="mt-4 text-sm leading-6 text-r-muted">{world.tagline}</p>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-            <span className="flex items-center gap-1.5 rounded-full bg-r-accent/15 px-2.5 py-1 text-[11px] font-semibold text-r-accent"><UtensilsCrossed size={12} aria-hidden="true" />Jede Station: {world.meal}</span>
-            {world.rules.map((rule) => <span key={rule} className="rounded-full border border-r-line px-2.5 py-1 text-[11px] font-semibold text-r-muted">{rule}</span>)}
-        </div>
+        <p className="mt-4 font-display text-lg leading-snug text-r-ink">{world.tagline}</p>
+        <MetaLine className="mt-2" items={[
+            <><UtensilsCrossed size={14} className="text-r-accent" aria-hidden="true" />Jede Station: {world.meal}</>,
+            ...compactRules(world.rules),
+        ]} />
     </motion.div>;
 }

@@ -9,7 +9,7 @@ import { celebrate, pop, success, tick, warn } from "@/lib/haptics";
 import { Certificate, GEAR, GearKey, KitchenProfile, Lexicon, LexiconEntry, PRICES, RANKS, SKILLS, SkillInfo, SkillKey, World, gearItem, gearSrc, shortDate } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
 import { SaffronIcon } from "@/components/reise-saffron";
-import { Burst, CyclingLine, ease } from "@/components/reise-ui";
+import { Burst, CyclingLine, SectionTitle, ease } from "@/components/reise-ui";
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Das hat nicht geklappt. Bitte versuche es erneut.";
 
@@ -67,7 +67,7 @@ export function SkillNet({ skills }: { skills: SkillInfo[] }) {
         <div className="min-h-[3.25rem]">
             <AnimatePresence mode="wait" initial={false}>
                 {picked && <motion.p key={picked} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}
-                    className="rounded-2xl border border-r-line bg-r-surface px-4 py-2.5 text-center text-sm text-r-ink">
+                    className="px-4 py-2.5 text-center text-sm text-r-ink">
                     <span className="font-semibold">{SKILLS[picked]}</span> · {chosen ? <>Stufe {chosen.level} · Form {chosen.form?.toLocaleString("de-DE") ?? "–"}/10</> : "noch nicht trainiert"}
                 </motion.p>}
             </AnimatePresence>
@@ -82,30 +82,28 @@ export function GearGrid({ gear }: { gear: KitchenProfile["gear"] }) {
     const earned = new Map(gear.map((item) => [item.key, item.date]));
     const [picked, setPicked] = useState<GearKey | null>(null);
     const item = picked ? gearItem(picked) : null;
-    return <section className="mt-7">
-        <div className="flex items-baseline justify-between gap-3">
-            <h3 className="font-display text-xl font-semibold">Ausrüstung</h3>
-            <span className="text-xs font-semibold text-r-muted tabular-nums">{earned.size}/{GEAR.length}</span>
-        </div>
-        <ul className="mt-3 grid grid-cols-4 gap-2">
+    return <section className="mt-9">
+        <SectionTitle aside={`${earned.size} von ${GEAR.length}`}>Ausrüstung</SectionTitle>
+        <ul className="mt-4 grid grid-cols-4 gap-x-3 gap-y-4">
             {GEAR.map(({ key, name }) => {
                 const has = earned.has(key);
                 return <li key={key}>
                     <button type="button" onClick={() => { tick(); setPicked(picked === key ? null : key); }} aria-pressed={picked === key}
                         aria-label={`${name}${has ? "" : " (noch nicht verdient)"}`}
-                        className={`relative block aspect-square w-full overflow-hidden rounded-2xl border transition active:scale-95 ${picked === key ? "border-r-accent" : has ? "border-r-gold/40" : "border-r-line"}`}>
-                        <img src={gearSrc(key)} alt="" className={`h-full w-full object-cover ${has ? "" : "opacity-25 blur-[1px] grayscale"}`} draggable={false} />
-                        {!has && <Lock size={14} className="absolute right-1.5 bottom-1.5 text-r-muted" aria-hidden="true" />}
+                        className={`relative block aspect-square w-full rounded-full transition active:scale-95 ${picked === key ? "shadow-[0_0_0_2px_var(--r-accent)]" : ""}`}>
+                        {has && <span aria-hidden="true" className="absolute -inset-1 rounded-full bg-[radial-gradient(circle,color-mix(in_oklab,var(--r-gold)_40%,transparent),transparent_70%)] blur-sm" />}
+                        <img src={gearSrc(key)} alt="" className={`relative h-full w-full rounded-full object-cover ${has ? "" : "opacity-20 blur-[1px] grayscale"}`} draggable={false} />
+                        {!has && <Lock size={15} className="absolute inset-0 m-auto text-r-muted" aria-hidden="true" />}
                     </button>
-                    <p className={`mt-1 line-clamp-2 text-center text-[10.5px] leading-tight font-semibold ${has ? "text-r-ink" : "text-r-muted"}`}>{name}</p>
+                    <p className={`mt-1.5 line-clamp-2 text-center text-[11px] leading-tight ${has ? "font-semibold text-r-ink" : "text-r-muted"}`}>{name}</p>
                 </li>;
             })}
         </ul>
         <AnimatePresence initial={false}>
             {item && <motion.div key={item.key} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.25, ease }} className="overflow-hidden">
-                <div className="mt-3 rounded-2xl border border-r-line bg-r-surface px-4 py-3">
-                    <p className="text-sm font-semibold text-r-ink">{item.name}</p>
-                    <p className="mt-0.5 text-xs leading-5 text-r-muted">{earned.has(item.key) ? `${item.text} Verdient am ${shortDate(earned.get(item.key) ?? "")}.` : `Noch nicht verdient – Ziel: ${item.goal}.`}</p>
+                <div className="mt-4 border-l-[3px] border-r-accent/70 pl-3">
+                    <p className="text-[15px] font-semibold text-r-ink">{item.name}</p>
+                    <p className="mt-0.5 text-sm leading-6 text-r-muted">{earned.has(item.key) ? `${item.text} Verdient am ${shortDate(earned.get(item.key) ?? "")}.` : `Noch nicht verdient – Ziel: ${item.goal}.`}</p>
                 </div>
             </motion.div>}
         </AnimatePresence>
@@ -125,7 +123,7 @@ export function Rewards({ gear, perfectRegion }: { gear: GearKey[]; perfectRegio
     return <div data-follow className="mt-5 space-y-2.5">
         {perfectRegion && <motion.div {...enter(0)} className="relative overflow-hidden rounded-[1.5rem] border border-r-gold/60 bg-[linear-gradient(135deg,color-mix(in_oklab,var(--r-gold)_22%,transparent),transparent_70%)] p-4">
             <ShineSweep />
-            <p className="flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-r-gold uppercase"><Crown size={15} aria-hidden="true" />Perfekte Region</p>
+            <p className="flex items-center gap-2 text-[13px] font-semibold text-r-gold"><Crown size={16} fill="currentColor" aria-hidden="true" />Perfekte Region</p>
             <p className="mt-1 font-display text-xl font-semibold text-r-ink">„{perfectRegion}“ leuchtet jetzt golden</p>
             <p className="mt-0.5 text-sm leading-6 text-r-muted">Jede Station mit drei Sternen und das Siegel in Gold.</p>
         </motion.div>}
@@ -138,7 +136,7 @@ export function Rewards({ gear, perfectRegion }: { gear: GearKey[]; perfectRegio
                     {!reduceMotion && <Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={14} distance={70} />}
                 </motion.span>
                 <div className="min-w-0">
-                    <p className="text-[11px] font-bold tracking-[0.18em] text-r-gold uppercase">Neue Ausrüstung</p>
+                    <p className="text-[13px] font-semibold text-r-gold">Neue Ausrüstung</p>
                     <p className="font-semibold text-r-ink">{item.name}</p>
                     <p className="text-xs leading-5 text-r-muted">{item.text}</p>
                 </div>
@@ -163,27 +161,26 @@ const EXAM_OF: Record<number, string> = { 4: "Gesellenprüfung", 9: "Meisterprü
 export function Certificates({ certificates }: { certificates: Certificate[] }) {
     const [open, setOpen] = useState<Certificate | null>(null);
     const missing = [4, 9].filter((rank) => !certificates.some((item) => item.rank === rank));
-    return <section className="mt-7">
-        <h3 className="font-display text-xl font-semibold">Urkunden</h3>
-        <ul className="mt-3 space-y-2">
+    return <section className="mt-9">
+        <SectionTitle aside={`${certificates.length} von 2`}>Urkunden</SectionTitle>
+        <ul className="mt-2">
             {certificates.map((certificate) => <li key={certificate.rank}>
                 <button type="button" onClick={() => { tick(); setOpen(certificate); }} aria-label={`${certificate.title} ansehen`}
-                    className="flex w-full items-center gap-3 rounded-[1.4rem] border-4 border-double border-r-gold/60 bg-[radial-gradient(circle_at_0%_0%,color-mix(in_oklab,var(--r-gold)_16%,transparent),transparent_70%)] p-3 text-left transition active:scale-[0.98]">
+                    className="flex w-full items-center gap-3 border-b border-r-line/70 py-3 text-left transition active:opacity-70">
                     {certificate.photo
                         ? <img src={certificate.photo} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
                         : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-r-gold text-[#3a2a00]"><Award size={26} aria-hidden="true" /></span>}
                     <span className="min-w-0">
-                        <span className="block text-[10px] font-semibold tracking-[0.22em] text-r-gold uppercase">Urkunde</span>
-                        <span className="block font-display text-lg leading-tight font-semibold text-r-ink">{certificate.title}</span>
+                        <span className="block font-display text-lg leading-tight font-semibold text-r-gold">{certificate.title}</span>
                         <span className="block truncate text-xs text-r-muted">{[certificate.date && shortDate(certificate.date), certificate.score !== null && `${certificate.score} Punkte`, certificate.world].filter(Boolean).join(" · ") || "Bestanden"}</span>
                     </span>
                 </button>
             </li>)}
-            {missing.map((rank) => <li key={rank} className="flex items-center gap-3 rounded-[1.4rem] border-2 border-dashed border-r-line p-3">
-                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-r-surface text-r-muted"><Lock size={18} aria-hidden="true" /></span>
-                <span className="min-w-0 text-sm text-r-muted">
-                    <span className="block font-semibold">{rank === 4 ? "Gesellenbrief" : "Meisterbrief"}</span>
-                    <span className="block text-xs leading-5">Mit der {EXAM_OF[rank]} – ab {RANKS[rank].xp.toLocaleString("de-DE")} XP wird eine Regionsprüfung dazu.</span>
+            {missing.map((rank) => <li key={rank} className="flex items-center gap-3 border-b border-r-line/70 py-3 last:border-b-0">
+                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full border-2 border-dashed border-r-line text-r-muted"><Award size={22} aria-hidden="true" /></span>
+                <span className="min-w-0 text-r-muted">
+                    <span className="block font-display text-lg leading-tight font-semibold">{rank === 4 ? "Gesellenbrief" : "Meisterbrief"}</span>
+                    <span className="block text-sm leading-5">Mit der {EXAM_OF[rank]} – ab {RANKS[rank].xp.toLocaleString("de-DE")} XP wird eine Regionsprüfung dazu.</span>
                 </span>
             </li>)}
         </ul>

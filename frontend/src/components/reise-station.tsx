@@ -4,7 +4,7 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-    BookMarked, BookmarkPlus, Camera, Check, ChefHat, Clock, CookingPot, Dumbbell, Eye, Flame, FlaskConical, GraduationCap,
+    BookMarked, BookmarkPlus, Camera, Check, ChefHat, ChevronDown, Clock, CookingPot, Dumbbell, Eye, Flame, FlaskConical, GraduationCap,
     History, Lightbulb, LoaderCircle, LucideIcon, RotateCcw, Shuffle, Sparkles, TriangleAlert,
 } from "lucide-react";
 
@@ -16,7 +16,7 @@ import { Submit } from "@/components/reise-submit";
 import { TastingLoader } from "@/components/reise-tasting";
 import { FridgeCheck, VisitBanner, VisitEntrance } from "@/components/reise-visit";
 import { RivalRematch } from "@/components/reise-rival";
-import { Attempts, BackButton, CyclingLine, DiveLayer, IngredientList, Point, Stars, ease, tint } from "@/components/reise-ui";
+import { Attempts, BackButton, CyclingLine, DiveLayer, IngredientList, MetaLine, Point, Stars, ease, tint } from "@/components/reise-ui";
 import { ChatButton, ChatSheet } from "@/components/reise-chat";
 import { Price, useSaffron } from "@/components/reise-saffron";
 
@@ -193,7 +193,7 @@ function Kitchen({ station, detail, error, onRetry, onClose }: { station: Statio
                     style={{ left: `${40 + index * 10}%` }} animate={{ y: [10, -26], opacity: [0, 0.8, 0], scaleY: [0.6, 1.2] }}
                     transition={{ duration: 1.6, repeat: Infinity, delay: index * 0.45, ease: "easeOut" }} />)}
             </div>
-            <p className="mt-8 text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">{stationLabel(station)} · {station.teaser}</p>
+            <p className="mt-8 text-sm font-medium text-r-muted">{stationLabel(station)} · {station.teaser}</p>
             {error
                 ? <>
                     <p className="mt-3 font-display text-2xl leading-snug text-r-ink">Da ist etwas angebrannt.</p>
@@ -260,7 +260,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
     return <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto w-full max-w-2xl">
         <div className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 transition-[background-color,border-color,backdrop-filter] duration-300 ${scrolled ? "border-r-line bg-r-bg/85 backdrop-blur-xl" : "border-transparent"}`}>
             <BackButton onClose={onClose} />
-            <span className="truncate rounded-full border border-r-line bg-r-raised/80 px-3 py-1.5 text-xs font-semibold text-r-ink backdrop-blur">Region {region.number} · {stationLabel(station)}</span>
+            <span className="truncate text-sm font-semibold text-r-muted">Region {region.number} · {stationLabel(station)}</span>
             <button type="button" onClick={() => { tick(); setCardsOn((on) => !on); }} aria-pressed={cardsOn}
                 className={`flex h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold backdrop-blur transition active:scale-95 ${cardsOn ? "border-transparent bg-r-accent text-r-on-accent" : "border-r-line bg-r-raised/80 text-r-muted"}`}>
                 <Lightbulb size={15} aria-hidden="true" />Lernkarten
@@ -276,20 +276,20 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
                     : <span className="grid h-[62%] place-items-center rounded-full bg-[radial-gradient(circle_at_50%_42%,#ffffff_0%,#f3efe6_58%,#d9d0bd_100%)] shadow-[0_20px_40px_-14px_rgba(0,0,0,0.55)]" style={{ aspectRatio: "1" }}>
                         <span className="text-[5.5rem] leading-none drop-shadow-[0_6px_6px_rgba(0,0,0,0.2)]">{lesson.emoji}</span>
                     </span>}
-                {isDone && stars > 0 && <span className="absolute top-4 right-4 rounded-full bg-black/35 px-2.5 py-1.5 backdrop-blur"><Stars count={stars} size={16} /></span>}
+                {isDone && stars > 0 && <span className="absolute top-4 right-4 drop-shadow-[0_2px_6px_rgba(0,0,0,0.75)]"><Stars count={stars} size={20} /></span>}
             </motion.div>
 
             <motion.div {...reveal(0.12)}>
-                <p className="mt-6 text-[11px] font-semibold tracking-[0.2em] text-r-accent uppercase">{station.teaser}</p>
+                <p className="mt-6 text-sm font-semibold text-r-accent">{station.teaser}</p>
                 <h1 className="mt-1 font-display text-[2.3rem] leading-[1.05] font-semibold tracking-[-0.01em] text-r-ink">{lesson.title}</h1>
                 <p className="mt-3 text-[15px] leading-7 text-r-muted">{lesson.description}</p>
-                <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-r-ink">
-                    {station.special && <span className="flex items-center gap-1.5 rounded-full border border-r-gold/50 bg-r-gold/15 px-3 py-1.5"><span aria-hidden="true">{station.special.emoji}</span>{specialLabel(station.special)}</span>}
-                    {[[Clock, `${lesson.minutes} Min.`], [Flame, `${lesson.kcal} kcal`], [Dumbbell, `${lesson.protein} g Protein`], [ChefHat, lesson.difficulty]].map(([Icon, label]) => {
-                        const ChipIcon = Icon as LucideIcon;
-                        return <span key={label as string} className="flex items-center gap-1.5 rounded-full border border-r-line bg-r-surface px-3 py-1.5"><ChipIcon size={13} className="text-r-accent" aria-hidden="true" />{label as string}</span>;
-                    })}
-                </div>
+                {station.special && <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-r-gold"><span aria-hidden="true">{station.special.emoji}</span>{specialLabel(station.special)}</p>}
+                <MetaLine className="mt-3 text-r-ink/85" items={[
+                    <><Clock size={14} className="text-r-accent" aria-hidden="true" />{lesson.minutes} Min.</>,
+                    <><Flame size={14} className="text-r-accent" aria-hidden="true" />{lesson.kcal} kcal</>,
+                    <><Dumbbell size={14} className="text-r-accent" aria-hidden="true" />{lesson.protein} g Protein</>,
+                    <><ChefHat size={14} className="text-r-accent" aria-hidden="true" />{lesson.difficulty}</>,
+                ]} />
             </motion.div>
 
             {stage.visit && <motion.div {...reveal(0.16)}><VisitBanner visit={stage.visit} onReplay={() => stage.visit && onReplayVisit(stage.visit)} /></motion.div>}
@@ -299,13 +299,14 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
 
             {station.attempts.length > 0 && <motion.div {...reveal(0.18)}><Attempts attempts={station.attempts} tone={region.tone} emoji={station.emoji} image={station.image} onWatch={onWatch} /></motion.div>}
 
-            <motion.section {...reveal(0.22)} className="mt-6 rounded-[1.75rem] border border-r-line bg-r-surface p-5">
-                <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">{isDone ? "Hier hast du gelernt" : "Heute lernst du"}</p>
-                <ul className="mt-3 space-y-3">
-                    {lesson.goals.map((goal) => <li key={goal.text} className="flex gap-3">
-                        <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-r-accent/15 text-r-accent"><GraduationCap size={15} aria-hidden="true" /></span>
-                        <span><span className="block text-[15px] leading-6 font-semibold text-r-ink">{goal.text}</span><span className="text-xs text-r-muted">{SKILLS[goal.skill]}</span></span>
-                    </li>)}
+            <motion.section {...reveal(0.22)} className="mt-8">
+                <h2 className="font-display text-2xl font-semibold text-r-ink">{isDone ? "Hier hast du gelernt" : "Heute lernst du"}</h2>
+                <ul className="mt-2">
+                    {lesson.goals.map((goal, index) => <motion.li key={goal.text} className="flex gap-3 border-b border-r-line/70 py-3 last:border-b-0"
+                        initial={{ opacity: 0, x: -8 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: index * 0.08, duration: 0.35, ease }}>
+                        <GraduationCap size={19} className="mt-0.5 shrink-0 text-r-accent" aria-hidden="true" />
+                        <span><span className="block text-[15px] leading-6 font-semibold text-r-ink">{goal.text}</span><span className="text-sm text-r-muted">{SKILLS[goal.skill]}</span></span>
+                    </motion.li>)}
                 </ul>
             </motion.section>
 
@@ -346,15 +347,22 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
 
                 {lesson.glossary.length > 0 && <section className="mt-10">
                     <h2 className="flex items-center gap-2 font-display text-2xl font-semibold text-r-ink"><BookMarked size={20} className="text-r-accent" aria-hidden="true" />Neu im Lexikon</h2>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                        {lesson.glossary.map((entry) => <button key={entry.term} type="button" onClick={() => { tick(); setTerm(term === entry.term ? null : entry.term); }} aria-expanded={term === entry.term}
-                            className={`rounded-full px-3.5 py-2 text-sm font-semibold transition active:scale-95 ${term === entry.term ? "bg-r-accent text-r-on-accent" : "border border-r-line bg-r-surface text-r-ink"}`}>{entry.term}</button>)}
-                    </div>
-                    <AnimatePresence mode="wait">
-                        {term && <motion.p key={term} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-3 rounded-2xl bg-r-accent/10 px-4 py-3 text-sm leading-6 text-r-ink">
-                            {lesson.glossary.find((entry) => entry.term === term)?.text}
-                        </motion.p>}
-                    </AnimatePresence>
+                    <ul className="mt-2">
+                        {lesson.glossary.map((entry) => {
+                            const opened = term === entry.term;
+                            return <li key={entry.term} className="border-b border-r-line/70 last:border-b-0">
+                                <button type="button" onClick={() => { tick(); setTerm(opened ? null : entry.term); }} aria-expanded={opened}
+                                    className="flex w-full items-center justify-between gap-3 py-3 text-left transition active:opacity-60">
+                                    <span className={`text-[15px] font-semibold ${opened ? "text-r-accent" : "text-r-ink"}`}>{entry.term}</span>
+                                    <ChevronDown size={17} className={`shrink-0 text-r-muted transition-transform duration-300 ${opened ? "rotate-180" : ""}`} aria-hidden="true" />
+                                </button>
+                                <AnimatePresence initial={false}>
+                                    {opened && <motion.p initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease }}
+                                        className="overflow-hidden text-sm leading-6 text-r-muted"><span className="block pb-3">{entry.text}</span></motion.p>}
+                                </AnimatePresence>
+                            </li>;
+                        })}
+                    </ul>
                 </section>}
             </>
         </div>
@@ -408,28 +416,30 @@ function SwapOffer({ stageId, onSwapped, notify }: { stageId: string; onSwapped:
             setState("idle");
         }
     }
-    return <div className="mt-5 rounded-2xl border border-dashed border-r-line px-4 py-3">
-        <p className="flex items-center gap-2 text-sm font-semibold text-r-ink"><Shuffle size={16} className="shrink-0 text-r-muted" aria-hidden="true" />Gefällt dir das Gericht nicht?</p>
-        <div className="mt-1 flex items-center gap-3">
-        <span className="min-w-0 flex-1 text-xs leading-5 text-r-muted">Einmal pro Region gegen ein anderes tauschen – das Lernziel bleibt.</span>
+    return <div className="mt-6 flex items-center gap-3 border-y border-r-line/70 py-3">
+        <Shuffle size={19} className="shrink-0 text-r-muted" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold text-r-ink">Gefällt dir das Gericht nicht?</span>
+            <span className="block text-sm leading-5 text-r-muted">Einmal pro Region tauschen – das Lernziel bleibt.</span>
+        </span>
         <button type="button" onClick={press} disabled={missing > 0 || state === "busy"} data-buy="Tauschen"
-            className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-bold whitespace-nowrap transition active:scale-95 disabled:opacity-45 ${state === "confirm" ? "bg-r-gold text-[#3a2a00]" : "border border-r-line bg-r-raised text-r-ink"}`}>
-            {state === "busy" ? <LoaderCircle size={14} className="animate-spin" aria-hidden="true" /> : state === "confirm" ? <>Tauschen? <Price amount={PRICES.tausch} /></> : missing ? <>Fehlen <Price amount={missing} /></> : <>Tauschen · <Price amount={PRICES.tausch} /></>}
+            className={`flex min-h-10 shrink-0 items-center gap-1.5 text-sm font-semibold whitespace-nowrap transition active:opacity-60 disabled:opacity-45 ${state === "confirm" ? "text-r-gold" : "text-r-accent"}`}>
+            {state === "busy" ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" /> : state === "confirm" ? <>Wirklich? <Price amount={PRICES.tausch} /></> : missing ? <span className="text-r-muted">Fehlen <Price amount={missing} /></span> : <>Tauschen <Price amount={PRICES.tausch} /></>}
         </button>
-        </div>
     </div>;
 }
 
 function LessonCardView({ card }: { card: LessonCard }) {
     const style = CARDS[card.kind];
     const Icon = style.icon;
+    // Eine Randnotiz: farbige Linie links (beim Lernschritt gestrichelt), Symbol und Etikett in der Farbe, dann der Text.
     return <motion.div initial={{ opacity: 0, x: -10 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, margin: "-30px" }} transition={{ duration: 0.4, ease }}
-        className={`rounded-2xl p-3.5 ${card.kind === "zusatz" ? "border-2 border-dashed" : ""}`}
-        style={{ background: `color-mix(in oklab, ${style.color} 12%, transparent)`, borderColor: card.kind === "zusatz" ? `color-mix(in oklab, ${style.color} 55%, transparent)` : undefined }}>
-        <p className="flex items-center gap-2 text-xs font-bold" style={{ color: `color-mix(in oklab, ${style.color} 72%, var(--r-ink))` }}>
-            <span className="grid h-6 w-6 place-items-center rounded-full" style={{ background: `color-mix(in oklab, ${style.color} 22%, transparent)` }}><Icon size={13} aria-hidden="true" /></span>
-            {style.label}{card.title ? `: ${card.title}` : ""}
+        className="relative pl-4">
+        <span aria-hidden="true" className="absolute top-0.5 bottom-0.5 left-0 w-[3px] rounded-full"
+            style={card.kind === "zusatz" ? { backgroundImage: `repeating-linear-gradient(to bottom, ${style.color} 0 6px, transparent 6px 10px)` } : { background: style.color, boxShadow: `0 0 10px color-mix(in oklab, ${style.color} 55%, transparent)` }} />
+        <p className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: `color-mix(in oklab, ${style.color} 80%, var(--r-ink))` }}>
+            <Icon size={15} aria-hidden="true" />{style.label}{card.title ? `: ${card.title}` : ""}
         </p>
-        <p className="mt-1.5 text-sm leading-6 text-r-ink">{card.text}</p>
+        <p className="mt-1 text-[15px] leading-7 text-r-ink">{card.text}</p>
     </motion.div>;
 }

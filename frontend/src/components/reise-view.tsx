@@ -20,7 +20,7 @@ import { SaffronBar, SaffronIcon, SaffronProvider, useSaffron } from "@/componen
 import { Shop } from "@/components/reise-shop";
 import { ForkCard, Milestones, NewBranch, PathBar } from "@/components/reise-course";
 import { RivalProfile } from "@/components/reise-rival";
-import { ChefPortrait, XpBar, cssVars, ease } from "@/components/reise-ui";
+import { ChefPortrait, MetaLine, Notice, SectionTitle, XpBar, compactRules, cssVars, ease } from "@/components/reise-ui";
 import { Toast, useToast } from "@/components/toast";
 
 const WORLD_KEY = "crave_reise_world";
@@ -369,8 +369,8 @@ function ReiseApp() {
                             </button>
                             : <span className="px-1 font-display text-xl font-semibold">Reise</span>}
                         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                            {stars && stars.earned > 0 && <span className="flex items-center gap-1 rounded-full bg-r-surface px-2.5 py-1.5 text-xs font-bold tabular-nums" aria-label={`${stars.earned} von ${stars.total} Sternen in dieser Welt`}>
-                                <Star size={13} className="fill-r-gold text-r-gold" aria-hidden="true" />{stars.earned}/{stars.total}
+                            {stars && stars.earned > 0 && <span className="flex items-center gap-1 px-1.5 text-sm font-bold tabular-nums" aria-label={`${stars.earned} von ${stars.total} Sternen in dieser Welt`}>
+                                <Star size={16} className="fill-r-gold text-r-gold drop-shadow-[0_0_6px_rgba(240,180,41,0.55)]" aria-hidden="true" /><span>{stars.earned}<span className="font-medium text-r-muted">/{stars.total}</span></span>
                             </span>}
                             {worlds?.length ? <button type="button" onClick={() => { tick(); setSheet("lexicon"); }} aria-label="Lexikon"
                                 className="grid h-9 w-9 place-items-center rounded-full bg-r-surface text-r-ink transition active:scale-90"><BookOpen size={17} aria-hidden="true" /></button> : null}
@@ -417,46 +417,30 @@ function ReiseApp() {
                         : !shownWorld
                             ? <Centered><LoaderCircle size={28} className="animate-spin text-r-accent" aria-label="Lädt" /></Centered>
                             : <>
-                                <div className="mx-auto max-w-2xl px-5 pt-5">
-                                    <p className="text-sm leading-6 text-r-muted">{shownWorld.tagline}</p>
-                                    <div className="mt-2 flex flex-wrap gap-1.5">
-                                        <span className="flex items-center gap-1.5 rounded-full bg-r-accent/15 px-2.5 py-1 text-[11px] font-semibold text-r-accent"><UtensilsCrossed size={12} aria-hidden="true" />Jede Station: {shownWorld.meal}</span>
-                                        {shownWorld.rules.map((rule) => <span key={rule} className="rounded-full border border-r-line px-2.5 py-1 text-[11px] font-semibold text-r-muted">{rule}</span>)}
-                                        {shownWorld.theme
-                                            ? <button type="button" onClick={() => { tick(); setSheet("theme"); }} aria-label={`Thema: ${shownWorld.theme.label}. Ändern oder herausnehmen`}
-                                                className="flex items-center gap-1.5 rounded-full bg-r-accent px-2.5 py-1 text-[11px] font-bold text-r-on-accent transition active:scale-95">
-                                                <span aria-hidden="true">{shownWorld.theme.emoji}</span>Thema: {shownWorld.theme.label}
-                                            </button>
-                                            : <button type="button" onClick={() => { tick(); setSheet("theme"); }}
-                                                className="flex items-center gap-1.5 rounded-full border border-dashed border-r-line px-2.5 py-1 text-[11px] font-semibold text-r-muted transition active:scale-95">
-                                                <Palette size={12} aria-hidden="true" />Thema wählen
-                                            </button>}
-                                    </div>
+                                <div className="mx-auto max-w-2xl px-5 pt-6">
+                                    {/* Die Welt in einem Satz, darunter ihre Regeln als ruhige Zeile, das Thema als Textlink. */}
+                                    <p className="font-display text-[1.3rem] leading-snug text-r-ink">{shownWorld.tagline}</p>
+                                    <MetaLine className="mt-2" items={[
+                                        <><UtensilsCrossed size={14} className="text-r-accent" aria-hidden="true" />Jede Station: {shownWorld.meal}</>,
+                                        ...compactRules(shownWorld.rules),
+                                    ]} />
+                                    <button type="button" onClick={() => { tick(); setSheet("theme"); }} aria-label={shownWorld.theme ? `Thema: ${shownWorld.theme.label}. Ändern oder herausnehmen` : "Thema wählen"}
+                                        className={`mt-2 -ml-0.5 inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold transition active:opacity-60 ${shownWorld.theme ? "text-r-accent" : "text-r-muted"}`}>
+                                        {shownWorld.theme ? <><span aria-hidden="true">{shownWorld.theme.emoji}</span>Thema: {shownWorld.theme.label}</> : <><Palette size={15} aria-hidden="true" />Thema wählen</>}
+                                        <ChevronDown size={15} className="-rotate-90 opacity-70" aria-hidden="true" />
+                                    </button>
                                     {shownWorld.course?.fork != null && <PathBar course={shownWorld.course} switching={switching} onSwitch={switchPath} onNew={() => openBranchSheet(null)} />}
                                     <AnimatePresence initial={false}>
                                         {shownWorld.course?.fork != null && shownWorld.course.paths.length === 1 && !forkLater.includes(shownWorld.id)
                                             && <ForkCard key="fork" course={shownWorld.course} onOpen={openBranchSheet} onLater={() => forkLaterFor(shownWorld.id)} />}
                                     </AnimatePresence>
-                                    {shownWorld.holiday && <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}
-                                        className="mt-3 flex items-center gap-3 rounded-2xl border border-r-gold/40 bg-r-gold/10 px-4 py-3">
-                                        <motion.span animate={{ rotate: [0, -10, 10, -6, 0] }} transition={{ duration: 1.2, repeat: Infinity, repeatDelay: 2.4 }} className="text-2xl leading-none" aria-hidden="true">{shownWorld.holiday.emoji}</motion.span>
-                                        <span className="min-w-0 flex-1">
-                                            <span className="block text-sm font-semibold text-r-ink">{shownWorld.holiday.label} steht an</span>
-                                            <span className="block text-xs leading-5 text-r-muted">Das nächste Gericht, das hier neu gekocht wird, ist ein Gericht {shownWorld.holiday.occasion}.</span>
-                                        </span>
-                                    </motion.div>}
-                                    <AnimatePresence initial={false}>
-                                        {wishTarget && <motion.button key="wish" type="button" onClick={() => { tick(); setSheet("wish"); }}
-                                            initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
-                                            className="relative mt-3 flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-r-gold/50 bg-r-gold/10 px-4 py-3 text-left transition active:scale-[0.98]">
-                                            <Sparkles size={18} className="shrink-0 text-r-gold" aria-hidden="true" />
-                                            <span className="min-w-0 flex-1">
-                                                <span className="block text-sm font-semibold text-r-ink">Wunsch-Station frei</span>
-                                                <span className="block text-xs text-r-muted">Wähl selbst, was du als {stationLabel(wishTarget)} kochst.</span>
-                                            </span>
-                                            <ChevronDown size={16} className="shrink-0 -rotate-90 text-r-gold" aria-hidden="true" />
-                                        </motion.button>}
-                                    </AnimatePresence>
+                                    {(shownWorld.holiday || wishTarget) && <div className="mt-4 space-y-2">
+                                        {shownWorld.holiday && <Notice color="var(--r-gold)"
+                                            icon={<motion.span animate={{ rotate: [0, -10, 10, -6, 0] }} transition={{ duration: 1.2, repeat: Infinity, repeatDelay: 2.4 }} className="block text-2xl" aria-hidden="true">{shownWorld.holiday.emoji}</motion.span>}
+                                            title={`${shownWorld.holiday.label} steht an`} text={`Das nächste Gericht, das hier neu gekocht wird, ist ein Gericht ${shownWorld.holiday.occasion}.`} />}
+                                        {wishTarget && <Notice color="var(--r-gold)" icon={<Sparkles size={20} aria-hidden="true" />} title="Wunsch-Station frei"
+                                            text={`Wähl selbst, was du als ${stationLabel(wishTarget)} kochst.`} onClick={() => setSheet("wish")} />}
+                                    </div>}
                                 </div>
                                 <div className="mx-auto max-w-2xl pb-[calc(5rem+env(safe-area-inset-bottom))]">
                                     {/* Jeder Weg ist eine eigene Karte: Beim Umschalten blendet sie neu ein. */}
@@ -516,7 +500,7 @@ function ReiseApp() {
                     {archivedWorlds.length > 0 && <section className="mt-6">
                         <button type="button" onClick={() => { tick(); setArchiveOpen((open) => !open); }} aria-expanded={archiveOpen}
                             className="flex w-full items-center gap-2 py-1 text-left text-sm font-semibold text-r-muted transition active:scale-[0.99]">
-                            <Archive size={15} aria-hidden="true" />Archiv<span className="rounded-full bg-r-surface px-2 py-0.5 text-xs tabular-nums">{archivedWorlds.length}</span>
+                            <Archive size={15} aria-hidden="true" />Archiv<span className="font-normal tabular-nums">· {archivedWorlds.length}</span>
                             <ChevronDown size={15} className={`ml-auto transition-transform ${archiveOpen ? "rotate-180" : ""}`} aria-hidden="true" />
                         </button>
                         <AnimatePresence initial={false}>
@@ -544,36 +528,42 @@ function ReiseApp() {
                     </section>}
                 </Sheet>}
                 {sheet === "profile" && profile && <Sheet key="profile" title={chef === "f" ? "Deine Köchin" : "Dein Koch"} onClose={() => setSheet(null)}>
+                    {/* Die Spielerkarte: Figur mit Leuchtring, Rang groß, die XP-Leiste bis zum nächsten Rang. */}
                     <div className="flex items-center gap-4">
-                        <Avatar profile={profile} size={72} />
-                        <div>
-                            <p className="font-display text-2xl leading-tight font-semibold">{progress.rank.title}</p>
-                            {progress.rank.sub && <p className="text-sm font-semibold text-r-accent">{progress.rank.sub}</p>}
-                            <p className="mt-1 text-xs text-r-muted">{profile.xp.toLocaleString("de-DE")} XP{progress.next ? ` · nächster Rang: ${rankLabel(progress.next)}` : ""}</p>
+                        <motion.span className="relative shrink-0" initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 18 }}>
+                            <span aria-hidden="true" className="absolute -inset-3 rounded-full bg-[radial-gradient(circle,color-mix(in_oklab,var(--r-accent)_45%,transparent),transparent_70%)] blur-md" />
+                            <Avatar profile={profile} size={84} />
+                        </motion.span>
+                        <div className="min-w-0">
+                            <p className="font-display text-[1.9rem] leading-tight font-semibold">{progress.rank.title}</p>
+                            {progress.rank.sub && <p className="text-[15px] font-semibold text-r-accent">{progress.rank.sub}</p>}
                         </div>
                     </div>
-                    {progress.blocked && progress.next && <p className="mt-4 rounded-2xl border border-r-gold/40 bg-r-gold/10 px-4 py-3 text-sm leading-6 text-r-ink">
-                        Die XP für {rankLabel(progress.next)} hast du. {progress.next.exam === "Inspektor"
+                    <XpBar ratio={progress.ratio} className="mt-5 h-3" />
+                    <p className="mt-2 flex justify-between gap-3 text-sm text-r-muted">
+                        <span className="tabular-nums"><span className="font-semibold text-r-ink">{profile.xp.toLocaleString("de-DE")}</span>{progress.next ? ` / ${progress.next.xp.toLocaleString("de-DE")}` : ""} XP</span>
+                        {progress.next && <span className="truncate">Nächster Rang: {rankLabel(progress.next)}</span>}
+                    </p>
+                    {progress.blocked && progress.next && <Notice className="mt-4" color="var(--r-gold)" icon={<Star size={19} aria-hidden="true" />} title={`Die XP für ${rankLabel(progress.next)} hast du`}
+                        text={progress.next.exam === "Inspektor"
                             ? "Es fehlt nur noch der Stern vom Inspektor: Er kommt unangekündigt zu einer deiner nächsten fünf Stationen und will mindestens 85 Punkte sehen."
-                            : `Es fehlt nur noch die ${progress.next.exam}: Deine nächste Regionsprüfung – egal in welcher Welt – wird dazu.`}
-                    </p>}
+                            : `Es fehlt nur noch die ${progress.next.exam}: Deine nächste Regionsprüfung – egal in welcher Welt – wird dazu.`} />}
                     <GearGrid gear={profile.gear} />
                     <Certificates certificates={profile.certificates} />
                     <Milestones items={profile.milestones ?? []} />
                     {profile.rival && <RivalProfile rival={profile.rival} />}
                     <Guestbook inspections={profile.inspections ?? 0} showInspections={cleared.includes(9)} />
                     <Skills skills={profile.skills} />
-                    <section className="mt-7">
-                        <h3 className="font-display text-xl font-semibold">Freischaltungen</h3>
-                        <p className={`mt-2 flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm leading-6 ${profile.wishes ? "border-r-gold/40 bg-r-gold/10 text-r-ink" : "border-r-line bg-r-surface text-r-muted"}`}>
-                            <Sparkles size={17} className={`mt-1 shrink-0 ${profile.wishes ? "text-r-gold" : "text-r-muted"}`} aria-hidden="true" />
-                            <span><span className="font-semibold">Wunsch-Stationen</span> · {profile.wishes
+                    <section className="mt-9">
+                        <SectionTitle>Freischaltungen</SectionTitle>
+                        <Notice className="mt-3" color={profile.wishes ? "var(--r-gold)" : "var(--r-muted)"} icon={<Sparkles size={19} aria-hidden="true" />}
+                            title={profile.wishes ? "Wunsch-Stationen frei" : "Wunsch-Stationen"}
+                            text={profile.wishes
                                 ? `${profile.wishes === 1 ? "Eine Station" : "Zwei Stationen"} pro Region wählst du selbst.${profile.wishes === 1 ? " Ab der Meisterprüfung zwei." : ""}`
-                                : "Ab der Gesellenprüfung wählst du pro Region eine Station selbst."}</span>
-                        </p>
+                                : "Ab der Gesellenprüfung wählst du pro Region eine Station selbst."} />
                     </section>
-                    <h3 className="mt-7 font-display text-xl font-semibold">Küchenprofil</h3>
-                    <p className="text-xs leading-5 text-r-muted">Gilt für alle Welten. Die KI hält sich bei jedem Gericht daran.</p>
+                    <SectionTitle className="mt-9">Küchenprofil</SectionTitle>
+                    <p className="mt-1 text-sm leading-6 text-r-muted">Gilt für alle Welten. Die KI hält sich bei jedem Gericht daran.</p>
                     <KitchenProfileForm initial={profile} submitLabel="Speichern" onSubmit={async (input) => {
                         setProfile(await reiseApi.saveProfile(input));
                         success();
@@ -628,7 +618,7 @@ function GiftCard({ amount, onCollect }: { amount: number; onCollect: (from: Ele
                 animate={{ rotate: [0, -6, 6, -3, 0], scale: [1, 1.06, 1] }} transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 1.2 }}>
                 <SaffronIcon size={60} />
             </motion.span>
-            <p className="mt-4 text-[11px] font-semibold tracking-[0.24em] text-r-muted uppercase">Neu in der Reise</p>
+            <p className="mt-4 text-sm text-r-muted">Neu in der Reise</p>
             <p className="font-display text-3xl leading-tight font-semibold text-r-ink">Safran</p>
             <p className="mt-2 text-sm leading-6 text-r-muted">Die Währung der Reise: Du verdienst sie mit Sternen, Prüfungen, Siegeln und Besuchen – und gibst sie im Laden aus. Für alles, was du schon gekocht hast:</p>
             <p className="mt-3 flex items-center justify-center gap-2 font-display text-5xl font-semibold text-r-ink tabular-nums"><SaffronIcon size={34} />+{amount}</p>
@@ -651,24 +641,24 @@ function Avatar({ profile, size }: { profile: KitchenProfile | null; size: numbe
 
 /** Fähigkeiten mit Stufe (steigt nur) und Form (Schnitt der letzten drei Bewertungen). Schwache Form plant die KI erneut ein. */
 function Skills({ skills }: { skills: SkillInfo[] }) {
-    return <section className="mt-7">
-        <h3 className="font-display text-xl font-semibold">Fähigkeiten</h3>
+    return <section className="mt-9">
+        <SectionTitle>Fähigkeiten</SectionTitle>
         {skills.length === 0
-            ? <p className="mt-1 text-xs leading-5 text-r-muted">Noch keine. Jede Verkostung bewertet die Fähigkeiten der Station – so wachsen die Stufen.</p>
+            ? <p className="mt-1.5 text-sm leading-6 text-r-muted">Noch keine. Jede Verkostung bewertet die Fähigkeiten der Station – so wachsen die Stufen.</p>
             : <>
                 <SkillNet skills={skills} />
-                <p className="text-xs leading-5 text-r-muted">Stufe 1–10 steigt mit jeder Station. Die Form ist dein Schnitt der letzten drei Bewertungen.</p>
-                <ul className="mt-3 space-y-2">
+                <p className="text-sm leading-6 text-r-muted">Die Stufe steigt mit jeder Station. Die Form ist dein Schnitt der letzten drei Bewertungen.</p>
+                <ul className="mt-2">
                     {skills.map((skill) => {
                         const ratio = skill.next ? (skill.xp - skill.floor) / (skill.next - skill.floor) : 1;
-                        return <li key={skill.key} className="rounded-2xl border border-r-line bg-r-surface px-4 py-3">
+                        return <li key={skill.key} className="border-b border-r-line/70 py-3.5 last:border-b-0">
                             <div className="flex items-baseline justify-between gap-3">
-                                <span className="text-sm font-semibold text-r-ink">{skill.name}</span>
-                                <span className="shrink-0 text-xs font-bold text-r-accent">Stufe {skill.level}</span>
+                                <span className="text-[15px] font-semibold text-r-ink">{skill.name}</span>
+                                <span className="flex shrink-0 items-baseline gap-1.5"><span className="text-xs text-r-muted">Stufe</span><span className="font-display text-2xl leading-none font-semibold text-r-accent">{skill.level}</span></span>
                             </div>
-                            <XpBar ratio={Math.min(1, Math.max(0, ratio))} className="mt-2 h-1.5" />
-                            <p className={`mt-1.5 text-[11px] ${skill.weak ? "text-r-exam" : "text-r-muted"}`}>
-                                Form {skill.form?.toLocaleString("de-DE") ?? "–"}/10{skill.weak ? " · kommt in der nächsten Region nochmal dran" : ""}
+                            <XpBar ratio={Math.min(1, Math.max(0, ratio))} className="mt-2.5 h-2" />
+                            <p className={`mt-1.5 text-sm ${skill.weak ? "text-r-exam" : "text-r-muted"}`}>
+                                Form {skill.form?.toLocaleString("de-DE") ?? "–"} von 10{skill.weak ? " – kommt in der nächsten Region nochmal dran" : ""}
                             </p>
                         </li>;
                     })}

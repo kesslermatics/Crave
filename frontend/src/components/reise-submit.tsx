@@ -105,7 +105,7 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
                     <X size={20} aria-hidden="true" />
                 </button>
                 <div className="min-w-0">
-                    <p className={`text-[11px] font-semibold tracking-[0.2em] uppercase ${exam ? "text-r-exam" : "text-r-accent"}`}>{exam ? "Prüfungsabgabe" : "Abgabe"}</p>
+                    <p className={`text-sm font-semibold ${exam ? "text-r-exam" : "text-r-accent"}`}>{exam ? "Prüfungsabgabe" : "Abgabe"}</p>
                     <p className="truncate text-sm font-semibold text-r-ink">{title}</p>
                 </div>
             </div>
@@ -124,12 +124,12 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
             <div className="mt-7 flex items-baseline justify-between gap-3">
                 <h3 className="text-sm font-semibold text-r-ink">Zwischenfotos</h3>
                 {exam
-                    ? <span className="flex items-center gap-1 rounded-full bg-r-exam/15 px-2.5 py-1 text-[11px] font-bold text-r-exam"><ScrollText size={12} aria-hidden="true" />Pflicht · je +10 % XP</span>
-                    : <span className="rounded-full bg-r-accent/15 px-2.5 py-1 text-[11px] font-bold text-r-accent">+10 % XP je Foto</span>}
+                    ? <span className="flex items-center gap-1 text-sm font-semibold text-r-exam"><ScrollText size={14} aria-hidden="true" />Pflicht · je +10 % XP</span>
+                    : <span className="text-sm font-semibold text-r-accent">+10 % XP je Foto</span>}
             </div>
             {photoHints.length > 0
-                ? <ul className="mt-1.5 space-y-1 text-xs leading-5 text-r-muted">{photoHints.map((hint) => <li key={hint}>📸 {hint}</li>)}</ul>
-                : <p className="mt-1 text-xs leading-5 text-r-muted">Zeig der Jury einen wichtigen Moment, z. B. die Kruste nach dem Wenden.</p>}
+                ? <ul className="mt-1.5 space-y-1 text-sm leading-6 text-r-muted">{photoHints.map((hint) => <li key={hint} className="flex gap-2"><Camera size={15} className="mt-1 shrink-0 text-r-accent" aria-hidden="true" />{hint}</li>)}</ul>
+                : <p className="mt-1 text-sm leading-6 text-r-muted">Zeig der Jury einen wichtigen Moment, z. B. die Kruste nach dem Wenden.</p>}
             <div className="mt-3 grid grid-cols-2 gap-3">
                 {Array.from({ length: MAX_STEP_PHOTOS }, (_, index) => {
                     const image = stepPhotos[index];
@@ -150,7 +150,7 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
                 <div className="flex items-center gap-3">
                     <VisitorIcon visitKey={visit.key} size={44} />
                     <div>
-                        <p className="text-[10px] font-bold tracking-[0.2em] text-r-muted uppercase">Für deinen Besuch · Pflicht</p>
+                        <p className="text-sm text-r-muted">Pflicht für deinen Besuch</p>
                         <p className="font-display text-lg leading-tight font-semibold text-r-ink">{visitor(visit.key).name}</p>
                     </div>
                 </div>
@@ -159,7 +159,7 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
                         const image = visitPhotos[index];
                         return <label key={label} className="relative flex aspect-square cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-[1.4rem] border-2 border-dashed border-r-line bg-r-surface p-3 text-center text-xs leading-4 font-semibold text-r-muted transition active:scale-[0.98]">
                             {image
-                                ? <><img src={image} alt={label} className="absolute inset-0 h-full w-full object-cover" /><span className="absolute inset-x-2 bottom-2 rounded-full bg-black/60 px-2 py-1 text-[10px] text-white backdrop-blur">Foto ändern</span></>
+                                ? <><img src={image} alt={label} className="absolute inset-0 h-full w-full object-cover" /><span className="absolute inset-x-0 bottom-0 bg-[linear-gradient(to_top,rgba(0,0,0,0.7),transparent)] px-2 pt-6 pb-2 text-xs text-white">Foto ändern</span></>
                                 : <><Camera size={22} aria-hidden="true" />{label}</>}
                             <input type="file" accept="image/*" onChange={(event) => pick(event, index)} className="sr-only" aria-label={label} />
                         </label>;
@@ -246,7 +246,7 @@ function DishPhoto({ photo, label, prompt, onPick }: { photo: string | null; lab
         {photo
             ? <>
                 <img src={photo} alt={label} className="absolute inset-0 h-full w-full object-cover" />
-                <span className="absolute right-3 bottom-3 flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur"><Camera size={13} aria-hidden="true" />Foto ändern</span>
+                <span className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-1.5 bg-[linear-gradient(to_top,rgba(0,0,0,0.7),transparent)] px-4 pt-10 pb-3 text-sm font-semibold text-white"><Camera size={15} aria-hidden="true" />Foto ändern</span>
             </>
             : <span className="flex flex-col items-center gap-3 px-4 text-center">
                 <span className="grid h-16 w-16 place-items-center rounded-full bg-r-accent text-r-on-accent shadow-[0_12px_28px_-10px_var(--r-accent)]"><Camera size={28} aria-hidden="true" /></span>

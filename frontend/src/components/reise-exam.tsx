@@ -15,7 +15,7 @@ import { ChatButton, ChatSheet } from "@/components/reise-chat";
 import { Price, useSaffron } from "@/components/reise-saffron";
 import { Submit } from "@/components/reise-submit";
 import type { StationContext } from "@/components/reise-station";
-import { Attempts, BackButton, DiveLayer, HoldButton, IngredientList, Point, Seal, ease, tint } from "@/components/reise-ui";
+import { Attempts, BackButton, DiveLayer, HoldButton, IngredientList, MetaLine, Point, Seal, ease, tint } from "@/components/reise-ui";
 
 /** Was in der Prüfung gilt (docs/reise.md). */
 function examRules(type: ExamType): { icon: LucideIcon; text: string }[] {
@@ -65,32 +65,33 @@ export function ExamIntro({ origin, radius, type, retake, regionNumber, regionNa
                 </div>
 
                 <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45, duration: 0.5, ease }} className="text-center">
-                    <p className="text-[11px] font-semibold tracking-[0.24em] text-r-exam uppercase">{retake ? "Nachprüfung" : title} · Region {regionNumber}</p>
+                    <p className="text-sm font-semibold text-r-exam">{retake ? "Nachprüfung" : title} · Region {regionNumber}</p>
                     <h1 className="mt-1 font-display text-[2.6rem] leading-none font-semibold text-r-ink">{type === "region" ? regionName : title}</h1>
                     {type !== "region" && <p className="mt-2 text-sm leading-6 text-r-muted">Deine XP reichen für den nächsten Rang. Statt der Regionsprüfung von „{regionName}“ wartet heute die große Prüfung.</p>}
                 </motion.div>
 
-                {quote && type === "region" && <motion.figure {...stagger(0)} className="mt-7 rounded-[1.75rem] border border-r-line bg-r-surface p-5">
+                {quote && type === "region" && <motion.figure {...stagger(0)} className="relative mt-8 pl-5">
+                    <span aria-hidden="true" className="absolute top-1 bottom-1 left-0 w-[3px] rounded-full bg-r-exam shadow-[0_0_12px_var(--r-exam)]" />
                     <blockquote className="font-display text-xl leading-snug text-r-ink italic">„{quote}“</blockquote>
                     <figcaption className="mt-2 text-sm font-semibold text-r-muted">— Der Prüfungsausschuss</figcaption>
                 </motion.figure>}
 
-                <ul className="mt-5 space-y-2">
+                <ul className="mt-6">
                     {rules.map((rule, index) => {
                         const Icon = rule.icon;
-                        return <motion.li key={rule.text} {...stagger(index + 1)} className="flex items-start gap-3 rounded-2xl bg-r-surface px-4 py-3">
-                            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-r-exam/15 text-r-exam"><Icon size={15} aria-hidden="true" /></span>
-                            <span className="text-sm leading-6 text-r-ink">{rule.text}</span>
+                        return <motion.li key={rule.text} {...stagger(index + 1)} className="flex items-start gap-3 border-b border-r-line/70 py-3 last:border-b-0">
+                            <Icon size={18} className="mt-0.5 shrink-0 text-r-exam" aria-hidden="true" />
+                            <span className="text-[15px] leading-6 text-r-ink">{rule.text}</span>
                         </motion.li>;
                     })}
                 </ul>
 
                 <motion.div {...stagger(rules.length + 1)} className="mt-5">
-                    <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">Wenn du bestehst</p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                        {rewards(type, regionNumber, regionName).map((reward) => <span key={reward} className="flex items-center gap-1.5 rounded-full bg-r-gold/15 px-3 py-1.5 text-sm font-semibold text-r-ink"><Trophy size={14} className="text-r-gold" aria-hidden="true" />{reward}</span>)}
-                    </div>
-                    <p className="mt-3 text-xs leading-5 text-r-muted">Nicht bestanden? Dann gibt es die normalen XP, eine Nachhilfe-Station zu deiner Schwachstelle und danach die Nachprüfung.</p>
+                    <h2 className="font-display text-xl font-semibold text-r-ink">Wenn du bestehst</h2>
+                    <ul className="mt-2 space-y-1.5">
+                        {rewards(type, regionNumber, regionName).map((reward) => <li key={reward} className="flex items-center gap-2 text-[15px] text-r-ink"><Trophy size={16} className="shrink-0 text-r-gold" aria-hidden="true" />{reward}</li>)}
+                    </ul>
+                    <p className="mt-3 text-sm leading-6 text-r-muted">Nicht bestanden? Dann gibt es die normalen XP, eine Nachhilfe-Station zu deiner Schwachstelle und danach die Nachprüfung.</p>
                 </motion.div>
 
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1, duration: 0.5, ease }} className="mt-6">
@@ -183,7 +184,7 @@ export function ExamView({ stage, exam, region, scrolled, context, onClose, onSa
     return <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto w-full max-w-2xl">
         <div className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 transition-[background-color,border-color,backdrop-filter] duration-300 ${scrolled ? "border-r-line bg-r-bg/85 backdrop-blur-xl" : "border-transparent"}`}>
             <BackButton onClose={onClose} />
-            <span className="truncate rounded-full border border-r-line bg-r-raised/80 px-3 py-1.5 text-xs font-semibold text-r-ink backdrop-blur">Region {region.number} · {exam.retake ? "Nachprüfung" : EXAM_TITLES[type]}</span>
+            <span className="truncate text-sm font-semibold text-r-muted">Region {region.number} · {exam.retake ? "Nachprüfung" : EXAM_TITLES[type]}</span>
             {timer.started && !over
                 ? <span className={`flex h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-bold tabular-nums backdrop-blur ${overTime ? "border-r-exam bg-r-exam/15 text-r-exam" : "border-r-line bg-r-raised/80 text-r-ink"}`} aria-label={`Uhr: ${clock(timer.elapsed)}`}>
                     <Timer size={14} aria-hidden="true" />{clock(timer.elapsed)}
@@ -196,19 +197,17 @@ export function ExamView({ stage, exam, region, scrolled, context, onClose, onSa
                 {stage.photo
                     ? <img src={stage.photo} alt={type === "region" ? "So soll es aussehen" : "Dein Warenkorb"} className="aspect-[4/3] w-full object-cover" />
                     : <span className="grid aspect-[4/3] place-items-center text-[5rem]">{type === "region" ? stage.emoji : "🧺"}</span>}
-                <span className="absolute bottom-3 left-3 rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">{type === "region" ? "So soll es aussehen" : "Dein Warenkorb"}</span>
+                <span className="absolute inset-x-0 bottom-0 bg-[linear-gradient(to_top,rgba(0,0,0,0.7),transparent)] px-4 pt-8 pb-3 text-sm font-semibold text-white">{type === "region" ? "So soll es aussehen" : "Dein Warenkorb"}</span>
             </motion.div>
 
             <motion.div {...reveal(0.12)}>
-                <p className="mt-6 flex items-center gap-2 text-[11px] font-semibold tracking-[0.2em] text-r-exam uppercase">
-                    {EXAM_TITLES[type]}{exam.retake && <span className="rounded-full bg-r-exam/15 px-2 py-0.5 tracking-normal normal-case">Nachprüfung</span>}
-                </p>
+                <p className="mt-6 text-sm font-semibold text-r-exam">{EXAM_TITLES[type]}{exam.retake && " · Nachprüfung"}</p>
                 <h1 className="mt-1 font-display text-[2.3rem] leading-[1.05] font-semibold tracking-[-0.01em] text-r-ink">{type === "region" ? region.name : `${EXAM_TITLES[type]} in „${region.name}“`}</h1>
-                <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-r-ink">
-                    {exam.minutes && <span className="flex items-center gap-1.5 rounded-full border border-r-line bg-r-surface px-3 py-1.5"><Timer size={13} className="text-r-exam" aria-hidden="true" />{exam.minutes} Min.</span>}
-                    <span className="flex items-center gap-1.5 rounded-full border border-r-line bg-r-surface px-3 py-1.5"><Camera size={13} className="text-r-exam" aria-hidden="true" />2 Pflichtfotos</span>
-                    <span className="flex items-center gap-1.5 rounded-full border border-r-line bg-r-surface px-3 py-1.5"><ShieldCheck size={13} className="text-r-exam" aria-hidden="true" />Bestehen ab 60</span>
-                </div>
+                <MetaLine className="mt-3 text-r-ink/85" items={[
+                    exam.minutes ? <><Timer size={14} className="text-r-exam" aria-hidden="true" />{exam.minutes} Min.</> : null,
+                    <><Camera size={14} className="text-r-exam" aria-hidden="true" />2 Pflichtfotos</>,
+                    <><ShieldCheck size={14} className="text-r-exam" aria-hidden="true" />Bestehen ab 60</>,
+                ]} />
             </motion.div>
 
             {exam.passed && <motion.div {...reveal(0.16)}><PassedCard region={region} best={region.exam_score ?? best} /></motion.div>}
@@ -239,7 +238,8 @@ export function ExamView({ stage, exam, region, scrolled, context, onClose, onSa
             {exam.solution && <motion.section {...reveal(0.1)} className="mt-10">
                 <h2 className="flex items-center gap-2 font-display text-2xl font-semibold text-r-ink"><ClipboardList size={20} className="text-r-gold" aria-hidden="true" />Die Musterlösung</h2>
                 <p className="mt-1 text-sm leading-6 text-r-muted">Freigeschaltet mit dem Bestehen. So hätte der Prüfungsausschuss es gekocht.</p>
-                <div className="mt-4 rounded-[1.75rem] border border-r-line bg-r-surface p-5">
+                <div className="relative mt-4 pl-4">
+                    <span aria-hidden="true" className="absolute top-1 bottom-1 left-0 w-[3px] rounded-full bg-r-gold shadow-[0_0_10px_var(--r-gold)]" />
                     <p className="font-display text-xl font-semibold text-r-ink">{exam.solution.title}</p>
                     <p className="mt-1 text-sm leading-6 text-r-muted">{exam.solution.description}</p>
                     <ol className="mt-4 space-y-3">
@@ -288,7 +288,7 @@ function Part({ number, title, done, locked = false, lockedText, children }: {
             <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-sans text-sm font-bold ${done && !locked ? "bg-emerald-500 text-white" : locked ? "border border-dashed border-r-line text-r-muted" : "bg-r-exam text-white"}`}>
                 {done && !locked ? <Check size={16} strokeWidth={3} aria-hidden="true" /> : locked ? <Lock size={13} aria-hidden="true" /> : number}
             </span>
-            <span><span className="block font-sans text-[10px] font-semibold tracking-[0.2em] text-r-muted uppercase">Teil {number}</span>{title}</span>
+            <span><span className="block font-sans text-xs font-medium text-r-muted">Teil {number}</span>{title}</span>
         </h2>
         {locked ? <p className="mt-3 ml-11 text-sm text-r-muted">{lockedText}</p> : <div className="mt-4">{children}</div>}
     </section>;
@@ -354,7 +354,7 @@ function Theory({ stageId, questions, onChanged }: { stageId: string; questions:
         <AnimatePresence mode="wait" initial={false}>
             {question && shown !== null
                 ? <motion.div key={shown} initial={reduceMotion ? false : { opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.3, ease }} className="mt-4">
-                    <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">Frage {shown + 1} von {questions.length}</p>
+                    <p className="text-sm font-medium text-r-muted">Frage {shown + 1} von {questions.length}</p>
                     <p className="mt-1.5 font-display text-xl leading-snug font-semibold text-r-ink">{question.text}</p>
                     {question.source && <p className="mt-1 text-xs text-r-muted">Aus: {question.source}</p>}
                     <div className="mt-4 grid gap-2" role="group" aria-label={`Antworten zu Frage ${shown + 1}`}>
@@ -393,7 +393,7 @@ function Theory({ stageId, questions, onChanged }: { stageId: string; questions:
                     </motion.div>}
                     {error && <p role="alert" className="mt-3 rounded-2xl border border-r-exam/40 bg-r-exam/10 px-4 py-3 text-sm text-r-ink">{error}</p>}
                 </motion.div>
-                : done && <motion.div key="summary" initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-4 rounded-[1.5rem] border border-r-line bg-r-surface p-4">
+                : done && <motion.div key="summary" initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-4 border-t border-r-line/70 pt-4">
                     <div className="flex items-center justify-between gap-3">
                         <p className="text-sm font-semibold text-r-ink"><span className="font-display text-2xl tabular-nums">{right} von {questions.length}</span> richtig</p>
                         <button type="button" onClick={() => { tick(); setReview((value) => !value); }} aria-expanded={review} className="flex h-10 items-center gap-1 rounded-full px-3 text-xs font-semibold text-r-muted transition active:scale-95">
@@ -420,33 +420,35 @@ function Theory({ stageId, questions, onChanged }: { stageId: string; questions:
 function Task({ exam, type, source, notify }: { exam: ExamInfo; type: ExamType; source: string; notify: StationContext["notify"] }) {
     return <div className="space-y-4">
         <p className="font-display text-xl leading-snug text-r-ink">{exam.task}</p>
-        {exam.courses.length === 2 && <div className="flex flex-wrap gap-2">
-            {exam.courses.map((course, index) => <span key={course} className="rounded-full bg-r-exam/15 px-3 py-1.5 text-xs font-bold text-r-ink">Gang {index + 1} · {course}</span>)}
-        </div>}
-        <div className="rounded-[1.5rem] border border-r-gold/40 bg-r-gold/10 p-4">
-            <p className="flex items-center gap-2 text-xs font-bold text-r-gold"><Target size={14} aria-hidden="true" />Daran erkennt der Ausschuss ein gelungenes Ergebnis</p>
-            <p className="mt-1.5 text-sm leading-6 text-r-ink">{exam.goal}</p>
-        </div>
+        {exam.courses.length === 2 && <ol className="space-y-1">
+            {exam.courses.map((course, index) => <li key={course} className="flex items-baseline gap-2 text-[15px] text-r-ink"><span className="font-display text-lg font-semibold text-r-exam">{index + 1}.</span>{course}</li>)}
+        </ol>}
+        <figure className="relative pl-4">
+            <span aria-hidden="true" className="absolute top-0.5 bottom-0.5 left-0 w-[3px] rounded-full bg-r-gold shadow-[0_0_10px_var(--r-gold)]" />
+            <figcaption className="flex items-center gap-1.5 text-[13px] font-semibold text-r-gold"><Target size={15} aria-hidden="true" />Daran erkennt der Ausschuss ein gelungenes Ergebnis</figcaption>
+            <p className="mt-1 text-[15px] leading-7 text-r-ink">{exam.goal}</p>
+        </figure>
 
         <div>
             <h3 className="text-sm font-semibold text-r-ink">{type === "region" ? "Zutaten" : "Im Warenkorb"}</h3>
             <IngredientList items={exam.ingredients} source={source} notify={notify} />
             {exam.pantry.length > 0 && <>
-                <p className="mt-3 text-xs font-semibold text-r-muted">Aus dem Vorrat erlaubt</p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">{exam.pantry.map((item) => <span key={item} className="rounded-full border border-r-line px-2.5 py-1 text-xs text-r-ink">{item}</span>)}</div>
+                <p className="mt-4 text-sm font-semibold text-r-ink">Aus dem Vorrat erlaubt</p>
+                <MetaLine className="mt-0.5" items={exam.pantry} />
             </>}
         </div>
 
-        <div className="space-y-2">
-            {exam.hints.map((hint, index) => <div key={hint} className="rounded-2xl bg-[color-mix(in_oklab,#f0b429_12%,transparent)] p-3.5">
-                <p className="flex items-center gap-2 text-xs font-bold text-[color-mix(in_oklab,#f0b429_72%,var(--r-ink))]"><Lightbulb size={13} aria-hidden="true" />Hinweis {index + 1}</p>
-                <p className="mt-1 text-sm leading-6 text-r-ink">{hint}</p>
-            </div>)}
+        <div className="space-y-4">
+            {exam.hints.map((hint, index) => <figure key={hint} className="relative pl-4">
+                <span aria-hidden="true" className="absolute top-0.5 bottom-0.5 left-0 w-[3px] rounded-full bg-[#f0b429]" />
+                <figcaption className="flex items-center gap-1.5 text-[13px] font-semibold text-[color-mix(in_oklab,#f0b429_80%,var(--r-ink))]"><Lightbulb size={15} aria-hidden="true" />Hinweis {index + 1}</figcaption>
+                <p className="mt-1 text-[15px] leading-7 text-r-ink">{hint}</p>
+            </figure>)}
         </div>
 
-        <div className="rounded-[1.5rem] border border-r-line bg-r-surface p-4">
-            <p className="flex items-center gap-2 text-xs font-bold text-r-exam"><Camera size={14} aria-hidden="true" />Pflicht-Zwischenfotos</p>
-            <ol className="mt-2 space-y-1.5 text-sm leading-6 text-r-ink">{exam.photos.map((photo, index) => <li key={photo}>{index + 1}. {photo}</li>)}</ol>
+        <div>
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-r-exam"><Camera size={15} aria-hidden="true" />Pflicht-Zwischenfotos</p>
+            <ol className="mt-1">{exam.photos.map((photo, index) => <li key={photo} className="flex gap-2 border-b border-r-line/70 py-2.5 text-[15px] leading-6 text-r-ink last:border-b-0"><span className="font-semibold text-r-exam">{index + 1}.</span>{photo}</li>)}</ol>
         </div>
     </div>;
 }
@@ -476,9 +478,10 @@ function Plan({ stageId, exam, onChanged }: { stageId: string; exam: ExamInfo; o
         }
     }
 
-    if (exam.plan) return <div className="rounded-[1.5rem] border border-r-line bg-r-surface p-4">
-        <p className="flex items-center gap-2 text-xs font-bold text-emerald-500"><Lock size={13} aria-hidden="true" />Abgegeben</p>
-        <p className="mt-2 text-sm leading-6 whitespace-pre-line text-r-ink">{exam.plan}</p>
+    if (exam.plan) return <div className="relative pl-4">
+        <span aria-hidden="true" className="absolute top-1 bottom-1 left-0 w-[3px] rounded-full bg-emerald-500" />
+        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-500"><Lock size={14} aria-hidden="true" />Abgegeben</p>
+        <p className="mt-1 text-[15px] leading-7 whitespace-pre-line text-r-ink">{exam.plan}</p>
     </div>;
     return <div>
         <p className="text-sm leading-6 text-r-muted">
@@ -504,7 +507,7 @@ function Clock({ limit, elapsed, started, overTime, onReset, onSubmitDirect }: {
     const ratio = limit ? Math.min(1, elapsed / (limit * 60_000)) : 0;
     const circumference = 2 * Math.PI * 26;
     const left = limit * 60_000 - elapsed;
-    return <div className="rounded-[1.5rem] border border-r-line bg-r-surface p-4">
+    return <div>
         <div className="flex items-center gap-4">
             <svg width="64" height="64" viewBox="0 0 64 64" className="shrink-0 -rotate-90" aria-hidden="true">
                 <circle cx="32" cy="32" r="26" fill="none" stroke="var(--r-line)" strokeWidth="6" />
@@ -512,7 +515,7 @@ function Clock({ limit, elapsed, started, overTime, onReset, onSubmitDirect }: {
                     strokeDasharray={circumference} strokeDashoffset={circumference * (1 - ratio)} style={{ transition: "stroke-dashoffset 1s linear" }} />
             </svg>
             <div className="min-w-0">
-                <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">Zeitvorgabe {limit} Min.</p>
+                <p className="text-sm font-medium text-r-muted">Zeitvorgabe {limit} Min.</p>
                 <p className={`font-display text-3xl leading-tight font-semibold tabular-nums ${overTime ? "text-r-exam" : "text-r-ink"}`}>{started ? clock(elapsed) : "0:00"}</p>
                 <p className="text-xs leading-5 text-r-muted">{!started ? "Starte die Uhr, wenn du loslegst. Sie läuft weiter, auch wenn du die App schließt."
                     : overTime ? `${clock(-left)} über der Vorgabe.` : `Noch ${clock(left)}.`}</p>
