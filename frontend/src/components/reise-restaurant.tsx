@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { CookingPot, Flame, Hammer, Lock, Plus, ReceiptText, Star, Store } from "lucide-react";
+import { Armchair, CookingPot, Flame, Hammer, Lock, Plus, ReceiptText, Star, Store, Users } from "lucide-react";
 
 import { celebrate, success, thud, tick, warn } from "@/lib/haptics";
 import { BOTTLENECKS, Bottleneck, PRICE_TIERS, RestaurantDetail, STAFF_ROLES, StaffMember, StaffRole } from "@/lib/reise";
@@ -179,11 +179,12 @@ function Hero({ detail, levelUp }: { detail: RestaurantDetail; levelUp: number }
         <h1 className="-mt-1 text-center font-display text-[2.2rem] leading-[1.05] font-semibold text-r-ink">{ready ? detail.name : "Wird gebaut …"}</h1>
         <p className="mt-1.5 text-center text-sm text-r-muted">{ready && detail.style ? `${detail.style} · ` : ""}nur {detail.dish}</p>
         {ready && detail.slogan && <p className="mt-2 max-w-xs text-center font-display text-lg leading-snug text-r-ink/80 italic">„{detail.slogan}“</p>}
-        {ready && <MetaLine className="mt-3 [&>p]:justify-center" items={[
-            <><Star size={14} className="fill-r-gold text-r-gold" aria-hidden="true" />{decimal(detail.reputation)}</>,
-            `${detail.level_name} · ${detail.seats} Plätze`,
-            `${detail.rates.guests.toLocaleString("de-DE", { maximumFractionDigits: 1 })} Gäste pro Stunde`,
-        ]} />}
+        {/* Zentriert und umbrechend: Symbole statt Punkten trennen die Angaben, so steht nie ein Punkt am Zeilenanfang. */}
+        {ready && <p className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm text-r-muted">
+            <span className="inline-flex items-center gap-1.5" aria-label={`Ruf ${decimal(detail.reputation)} von 5`}><Star size={14} className="fill-r-gold text-r-gold" aria-hidden="true" />{decimal(detail.reputation)}</span>
+            <span className="inline-flex items-center gap-1.5"><Armchair size={14} aria-hidden="true" />{detail.level_name} · {detail.seats} Plätze</span>
+            <span className="inline-flex items-center gap-1.5"><Users size={14} aria-hidden="true" />{detail.rates.guests.toLocaleString("de-DE", { maximumFractionDigits: 1 })} Gäste pro Stunde</span>
+        </p>}
     </div>;
 }
 

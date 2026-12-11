@@ -335,8 +335,9 @@ def storefront_prompt(restaurant: LearnRestaurant) -> str:
     return (
         f"An isometric clay diorama of {look}, a place that serves only {restaurant.dish}. {restaurant.motif} "
         f"Evening mood: warm glowing windows, a soft street lamp, two or three tiny clay guests. Style: {reise.REISE_STYLE}. "
-        "Square 1:1, the building standing alone on a small piece of pavement, plain dark espresso-brown background. "
-        "Absolutely no readable text, letters, numbers or logos on signs."
+        "Square 1:1, the building standing alone on a small piece of pavement in the middle of the picture, small enough to leave "
+        "a wide empty margin of plain dark espresso-brown background on every side (the app fades the edges into a night street). "
+        "Signs, boards and awnings stay blank or show a simple pictogram only: absolutely no readable text, letters, words, numbers or logos anywhere."
     )
 
 
