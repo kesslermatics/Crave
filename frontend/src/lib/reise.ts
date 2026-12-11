@@ -539,6 +539,8 @@ export type StaffMember = {
     key: string; name: string; role: StaffRole; role_name: string; level: number; trait: string; trait_text: string; bio: string;
     /** Lohn pro Stunde in Euro, einmalige Gebühr fürs Einstellen. */
     wage: number; fee: number; hired_at: string | null;
+    /** Phase 9d (nur im Team): Stimmung 0–100, Gehaltserhöhungen, freier Tag bis, Kündigung droht, Preis der nächsten Erhöhung. */
+    mood?: number | null; raises?: number; off_until?: string | null; off?: boolean; warned?: boolean; raise_cost?: number | null;
 };
 export type Bottleneck = "nachfrage" | "plaetze" | "kueche" | "service" | "spuelen";
 export const BOTTLENECKS: Record<Bottleneck, string> = { nachfrage: "Gäste", plaetze: "Plätze", kueche: "Küche", service: "Service", spuelen: "Spülen" };
@@ -565,14 +567,29 @@ export type Restaurant = {
     rates: { guests: number; demand: number; plate: number; revenue: number; ingredients: number; wages: number; profit: number; bottleneck: Bottleneck; limits: Record<Bottleneck, number> };
     hint: string; staff: StaffMember[]; slots: Record<StaffRole, number>;
     upgrade: { to: number; ready_at: string; name: string } | null;
-    next_level: { level: number; name: string; seats: number; cost: number; hours: number; slots: Record<StaffRole, number> } | null;
+    next_level: { level: number; name: string; seats: number; tables: number; cost: number; hours: number; slots: Record<StaffRole, number> } | null;
     earned: number; free_cook: boolean; press: Press | null;
     /** Vorübergehende Wirkungen (Ereignisse, Günther gegenüber). */
     effects: Effect[];
     /** Phase 9c: Sterne vom Inspektor (0–3), sein letzter Besuch und was der nächste Stern braucht. */
     michelin: number; inspection: Inspection | null;
     next_star: { star: number; plate: number; level: string; reputation: number; wait: number } | null;
+    /** Phase 9d: Tische (Plätze), die Einrichtung, der Lieferant, Werbung und Meldungen übers Team. */
+    tables: number; tables_max: number; cap_hours: number; equipment: Record<string, number>; shop: ShopItem[];
+    supplier: number; ads: AdOption[]; notices: StaffNotice[]; ambience: number;
 };
+export type ShopItem = { key: string; name: string; group: "raum" | "technik" | "team" | "deko"; text: string; owned: number; max: number; price: number | null };
+export type AdOption = { key: string; name: string; hours: number; percent: number; cost: number; allowed: boolean; running: boolean; until: string | null };
+export type StaffNotice = { date: string; kind: "warnung" | "kuendigung"; key: string; text: string };
+/** Die Einrichtung als Ton-Figuren (backend/scripts/reise_interior.py, freigestellt in cut/). */
+export const interiorSrc = (key: string, cut = true) => `/reise/interior/${cut ? "cut/" : ""}${key}.webp`;
+/** Lieferanten (gleiche Werte wie SUPPLIERS im Backend): Anteil des Tellerpreises für die Zutaten, Punkte mehr auf dem Teller. */
+export const SUPPLIERS = [
+    { name: "Großhandel", share: 30, quality: 0, text: "Günstig und solide." },
+    { name: "Wochenmarkt", share: 36, quality: 2, text: "Frischer – zwei Punkte mehr auf dem Teller." },
+    { name: "Bio-Hof", share: 42, quality: 4, text: "Beste Zutaten vom Hof – vier Punkte mehr." },
+    { name: "Spitzenlieferant", share: 50, quality: 6, text: "Was Sterneköche kaufen – sechs Punkte mehr, aber teuer." },
+];
 export type Inspection = { date: string; passed: boolean; before: number; after: number; plate: number; wait: number; text: string; seen: boolean };
 /** Die Sterne-Ränge hängen an den Restaurants: der beste Stern-Stand (stars) und so viele gut laufende Lokale (running). */
 export type StarRank = { rank: number; title: string; stars: number; running: number; best: number; count: number; done: boolean };
@@ -603,7 +620,7 @@ export type RestaurantDetail = Restaurant & {
     critic: { price: number; ready: boolean };
     /** Nur in der Antwort auf das Einsammeln: wie viel, und Safran für einen erreichten Meilenstein. */
     collected?: number; saffron_reward?: number; saffron?: number;
-    hired?: string; fee?: number;
+    hired?: string; fee?: number; spent?: number; bought?: string;
 };
 export type EligibleDish = { stage_id: string; title: string; emoji: string; image: string | null; score: number; world: string };
 export type Street = {

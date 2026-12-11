@@ -60,6 +60,12 @@ export const reiseApi = {
     event: (choice: number) => api<Street & { spent: number }>("/reise/restaurants/event", { method: "POST", body: { choice } }),
     /** Der Brief des Inspektors ist gesehen (er erscheint einmal groß). */
     inspectionSeen: (id: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/inspection/seen`, { method: "POST" }),
+    /* Phase 9d: Einrichtung kaufen, Lieferant, Werbung, etwas fürs Team. spent: was es aus der Kasse der Straße gekostet hat. */
+    buy: (id: string, key: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/equipment`, { method: "POST", body: { key } }),
+    setSupplier: (id: string, tier: number) => api<RestaurantDetail>(`/reise/restaurants/${id}/supplier`, { method: "PUT", body: { tier } }),
+    ad: (id: string, key: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/ad`, { method: "POST", body: { key } }),
+    care: (id: string, key: string, action: "raise" | "off") => api<RestaurantDetail>(`/reise/restaurants/${id}/staff/${key}/care`, { method: "POST", body: { action } }),
+    teamMeal: (id: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/teamessen`, { method: "POST" }),
     critic: (id: string) => api<RestaurantDetail & { saffron: number }>(`/reise/restaurants/${id}/critic`, { method: "POST" }),
     repaint: (worldId: string, target: "icon" | "landmark", hint: string, regionId?: string) =>
         api<World>(`/reise/worlds/${worldId}/repaint`, { method: "POST", body: { target, hint, region_id: regionId ?? null } }),

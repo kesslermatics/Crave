@@ -23,7 +23,7 @@ from PIL import Image
 from rembg import new_session, remove
 
 ROOT = Path(__file__).resolve().parents[2] / "frontend" / "public" / "reise"
-FOLDERS = ["visitors", "jury", "rival", "staff", "avatars/m", "avatars/f"]
+FOLDERS = ["visitors", "jury", "rival", "staff", "interior", "avatars/m", "avatars/f"]
 MODEL = "isnet-general-use"
 # Pictures where the default model cuts away parts of the figure (light, round shapes in a group): u2net keeps them.
 MODEL_FOR = {"visitors/dinner": "u2net", "rival/2": "u2net"}

@@ -484,6 +484,10 @@ class LearnRestaurant(Base):
     # or the next one, unannounced {next}.
     michelin: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     inspection: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    # Phase 9d: the room ({item key: level or count}), the supplier tier, and notices about the team (warnings, notice given).
+    equipment: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    supplier: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    notices: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

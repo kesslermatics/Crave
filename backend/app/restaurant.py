@@ -34,7 +34,6 @@ START_CAPITAL = 300         # euro with the first restaurant
 THREE_STARS = reise.STAR_THRESHOLDS[-1]
 CAP_HOURS = 8               # the register fills for at most this long
 TURNOVER = 1.5              # guests per seat and hour
-INGREDIENTS = 0.3           # share of the plate price
 TIPS = 0.05
 REPUTATION_HOURS = 72       # how slowly the reputation follows what it deserves
 GRACE_DAYS = 21             # the team holds the standard this long after opening or a Probekochen
@@ -162,8 +161,8 @@ def staff_level(entry: dict[str, Any], moment: datetime) -> int:
     return min(5, person["level"] + sum(1 for threshold in LEVEL_HOURS if hours >= threshold))
 
 
-def wage(person: dict[str, Any], level: int) -> float:
-    return ROLES[person["role"]]["wage"] * (1 + 0.25 * (level - 1)) * TRAITS[person["trait"]].get("wage", 1)
+def wage(person: dict[str, Any], level: int, raises: int = 0) -> float:
+    return ROLES[person["role"]]["wage"] * (1 + 0.25 * (level - 1)) * TRAITS[person["trait"]].get("wage", 1) * (1 + 0.1 * raises)
 
 
 def hire_fee(person: dict[str, Any]) -> int:
@@ -172,6 +171,15 @@ def hire_fee(person: dict[str, Any]) -> int:
 
 def team(restaurant: LearnRestaurant, moment: datetime) -> list[tuple[dict[str, Any], int]]:
     return [(STAFF_BY_KEY[entry["key"]], staff_level(entry, moment)) for entry in restaurant.staff or [] if entry.get("key") in STAFF_BY_KEY]
+
+
+def crew(restaurant: LearnRestaurant, moment: datetime) -> list[tuple[dict[str, Any], int, dict[str, Any]]]:
+    """The team with each one's entry (mood, raises, day off)."""
+    return [(STAFF_BY_KEY[entry["key"]], staff_level(entry, moment), entry) for entry in restaurant.staff or [] if entry.get("key") in STAFF_BY_KEY]
+
+
+def on_duty(entry: dict[str, Any], moment: datetime) -> bool:
+    return not entry.get("off_until") or moment >= datetime.fromisoformat(entry["off_until"])
 
 
 def standard_at(restaurant: LearnRestaurant, moment: datetime) -> float:
@@ -199,7 +207,8 @@ def quality_at(restaurant: LearnRestaurant, members: list[tuple[dict[str, Any], 
     skill = 0.86 + 0.035 * (sum(level for _, level in cooks) / len(cooks) - 1)
     traits = sum(TRAITS[person["trait"]].get("quality", 0) for person, _ in members)
     events = sum(float(effect["value"]) for effect in active_effects(restaurant, moment) if effect["kind"] == "quality")
-    return max(0.0, min(100.0, standard_at(restaurant, moment) * min(1.0, skill) + traits + events))
+    supplier = SUPPLIERS[restaurant.supplier]["quality"]
+    return max(0.0, min(100.0, menu_standard(restaurant, moment) * min(1.0, skill) + traits + events + supplier))
 
 
 # ---------------------------------------------------------------- what a guest experiences
@@ -261,8 +270,9 @@ def rates(restaurant: LearnRestaurant, moment: datetime, reputation: float | Non
     def capacity(role: str) -> float:
         info = ROLES[role]
         sick = effect_factor(restaurant, moment, {"koch": "kueche", "service": "service"}.get(role, role))
-        return sick * sum((info["base"] + info["per_level"] * (level_ - 1)) * TRAITS[person["trait"]].get("speed", 1)
-                          for person, level_ in members if person["role"] == role)
+        stove = 1 + 0.2 * owned(restaurant, "herd") if role == "koch" else 1
+        return sick * stove * sum((info["base"] + info["per_level"] * (level_ - 1)) * TRAITS[person["trait"]].get("speed", 1) * mood_speed(entry)
+                                  for person, level_, entry in crew(restaurant, moment) if person["role"] == role and on_duty(entry, moment))
 
     boosted = restaurant.boost_until is not None and moment < restaurant.boost_until
     demand = level["base"] * (0.4 + 0.15 * reputation) * min(1.6, max(0.3, (quality / 80) ** 2)) * tier["demand"] * (BOOST if boosted else 1)
@@ -270,10 +280,10 @@ def rates(restaurant: LearnRestaurant, moment: datetime, reputation: float | Non
         demand *= 0.8
     if press_active(restaurant, moment):
         demand *= float(restaurant.press.get("factor", 1))
-    demand *= effect_factor(restaurant, moment, "demand")
+    demand *= effect_factor(restaurant, moment, "demand") * menu_demand(restaurant)
     limits = {
-        "nachfrage": demand, "plaetze": level["seats"] * TURNOVER, "kueche": capacity("koch"),
-        "service": SERVE_ON_THE_SIDE + capacity("service"), "spuelen": WASH_ON_THE_SIDE + capacity("spueler"),
+        "nachfrage": demand, "plaetze": seats_of(restaurant) * TURNOVER, "kueche": capacity("koch") * menu_pace(restaurant),
+        "service": SERVE_ON_THE_SIDE + capacity("service"), "spuelen": WASH_ON_THE_SIDE + DISHWASHER[owned(restaurant, "spuelmaschine")] + capacity("spueler"),
     }
     bottleneck = min(limits, key=lambda key: limits[key])
     guests = max(0.0, limits[bottleneck]) if quality > 0 else 0.0
@@ -281,14 +291,15 @@ def rates(restaurant: LearnRestaurant, moment: datetime, reputation: float | Non
     tips = TIPS + sum(TRAITS[person["trait"]].get("tips", 0) for person, _ in members if person["role"] == "service")
     savings = math.prod(TRAITS[person["trait"]].get("ingredients", 1) for person, _ in members)
     revenue = guests * plate * (1 + tips)
-    ingredients = guests * plate * INGREDIENTS * savings
-    wages = sum(wage(person, level_) for person, level_ in members)
+    ingredients = guests * plate * SUPPLIERS[restaurant.supplier]["share"] * savings
+    wages = sum(wage(person, level_, int(entry.get("raises", 0))) for person, level_, entry in crew(restaurant, moment))
     # What an average guest would give: the plate, the service, the wait, the price – and the chef when he is there.
     servers = [(person, level_) for person, level_ in members if person["role"] == "service"]
     overloaded = bottleneck == "service"
     mood = sum(server_mood(person, level_, overloaded) for person, level_ in servers) / len(servers) if servers else NO_SERVICE_MOOD
     wait = wait_minutes(guests, demand)
-    target = plate_stars(quality) + mood - wait_penalty(wait) + value_for_money(restaurant.price, quality)[0] + (0.25 if boosted else 0)
+    target = (plate_stars(quality) + mood - wait_penalty(wait) + value_for_money(restaurant.price, quality)[0] + (0.25 if boosted else 0)
+              + ambience(restaurant) + menu_reputation(restaurant))
     return {
         "guests": guests, "demand": demand, "limits": limits, "bottleneck": bottleneck, "plate": plate, "quality": quality,
         "revenue": revenue, "ingredients": ingredients, "wages": wages, "profit": revenue - ingredients - wages,
@@ -323,7 +334,7 @@ def settle(restaurant: LearnRestaurant, moment: datetime) -> list[str]:
             moment_ = begin + timedelta(hours=span * (step + 0.5))
             hour = rates(restaurant, moment_, reputation)
             if hour["profit"] > 0:
-                cap = CAP_HOURS * hour["profit"]
+                cap = cap_hours(restaurant) * hour["profit"]
                 added = max(0.0, min(hour["profit"] * span, cap - cash))
                 cash += added
                 earned += added
@@ -335,12 +346,13 @@ def settle(restaurant: LearnRestaurant, moment: datetime) -> list[str]:
             hour = rates(restaurant, end, reputation)
             reputation += (hour["target"] - reputation) * (1 - math.exp(-(hours - STEP_LIMIT) / REPUTATION_HOURS))
         restaurant.cash, restaurant.reputation, restaurant.earned = cash, reputation, restaurant.earned + earned
+    events += settle_moods(restaurant, start, moment)
     restaurant.computed_at = moment
     return events
 
 
 def cap_of(restaurant: LearnRestaurant, hour: dict[str, Any]) -> float:
-    return CAP_HOURS * max(0.0, hour["profit"])
+    return cap_hours(restaurant) * max(0.0, hour["profit"])
 
 
 def bottleneck_text(hour: dict[str, Any], restaurant: LearnRestaurant) -> str:
@@ -355,7 +367,7 @@ def bottleneck_text(hour: dict[str, Any], restaurant: LearnRestaurant) -> str:
         return f"Ohne Spüler wird nebenbei gespült – höchstens {WASH_ON_THE_SIDE} Teller pro Stunde. Ein Spüler bringt mehr."
     texts = {
         "nachfrage": "Mehr Gäste wollen gerade nicht – ein besserer Ruf, ein Probekochen oder ein anderer Preis bringen mehr.",
-        "plaetze": f"Alle {LEVELS[restaurant.level - 1]['seats']} Plätze sind voll – ein Ausbau bringt mehr.",
+        "plaetze": f"Alle {seats_of(restaurant)} Plätze sind voll – " + ("ein Tisch mehr im Gastraum bringt mehr." if owned(restaurant, "tisch") < TABLES_MAX[restaurant.level - 1] else "ein Ausbau macht Platz für mehr Tische."),
         "kueche": f"Die Küche schafft nur {limits['kueche']:.0f} Teller pro Stunde – ein weiterer Koch bringt mehr.",
         "service": f"Der Service schafft nur {limits['service']:.0f} Gäste pro Stunde – eine weitere Servicekraft bringt mehr.",
         "spuelen": f"Die Spülküche schafft nur {limits['spuelen']:.0f} Teller pro Stunde – ein Spüler bringt mehr.",
@@ -413,7 +425,7 @@ def storefront_prompt(restaurant: LearnRestaurant) -> str:
 def review_prompt(restaurant: LearnRestaurant, visits: list[dict[str, Any]], notes: dict[str, Any]) -> str:
     return f"""Du schreibst Gästebewertungen für ein kleines Restaurant in der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave. Das Restaurant wird echt simuliert: Jede Bewertung gehört zu genau einem Besuch unten, und du schreibst, was dieser Gast erlebt hat – kurz, lebendig und glaubwürdig wie echte Bewertungen im Netz, mal begeistert, mal meckernd, mal lustig. Nie beleidigend, und nichts erfinden, was dem Besuch widerspricht.
 
-Das Restaurant: {reise.data({"name": restaurant.name, "art": restaurant.style, "ausbau": LEVELS[restaurant.level - 1]["name"], "plaetze": LEVELS[restaurant.level - 1]["seats"], "preis": PRICE_TIERS[restaurant.price]["name"]})}
+Das Restaurant: {reise.data({"name": restaurant.name, "art": restaurant.style, "ausbau": LEVELS[restaurant.level - 1]["name"], "plaetze": seats_of(restaurant), "preis": PRICE_TIERS[restaurant.price]["name"]})}
 Das Gericht (es gibt nur dieses): {restaurant.dish} – {reise.data({"beschreibung": notes.get("description", ""), "zutaten": notes.get("zutaten", [])})}
 Was die Jury an diesem Gericht festgestellt hat (die Notizen sind an den Koch gerichtet; Gäste erleben es aus eigener Sicht und sagen es in ihren Worten): {reise.data(notes.get("jury", {}))}
 
@@ -651,12 +663,14 @@ async def scout_offer(session: AsyncSession, profile: LearnProfile, stage: Learn
 # ---------------------------------------------------------------- views
 
 
-def staff_view(person: dict[str, Any], level: int | None = None, hired_at: str | None = None) -> dict[str, Any]:
+def staff_view(person: dict[str, Any], level: int | None = None, hired_at: str | None = None, entry: dict[str, Any] | None = None) -> dict[str, Any]:
     level = level or person["level"]
     trait = TRAITS[person["trait"]]
+    entry = entry or {}
     return {"key": person["key"], "name": person["name"], "role": person["role"], "role_name": ROLES[person["role"]]["name"], "level": level,
-            "trait": trait["label"], "trait_text": trait["text"], "bio": person["bio"], "wage": round(wage(person, level), 1),
-            "fee": hire_fee(person), "hired_at": hired_at}
+            "trait": trait["label"], "trait_text": trait["text"], "bio": person["bio"], "wage": round(wage(person, level, int(entry.get("raises", 0))), 1),
+            "fee": hire_fee(person), "hired_at": hired_at, "mood": round(mood_of(entry)) if entry else None, "raises": int(entry.get("raises", 0)),
+            "off_until": entry.get("off_until"), "off": bool(entry) and not on_duty(entry, now_utc()), "warned": bool(entry.get("warned_at")), "raise_cost": raise_cost(person, level, entry) if entry else None}
 
 
 def restaurant_view(restaurant: LearnRestaurant, moment: datetime, detail: bool = False) -> dict[str, Any]:
@@ -670,7 +684,7 @@ def restaurant_view(restaurant: LearnRestaurant, moment: datetime, detail: bool 
         "id": str(restaurant.id), "slot": restaurant.slot, "phase": restaurant.phase, "name": restaurant.name, "style": restaurant.style,
         "slogan": restaurant.slogan, "emoji": restaurant.emoji, "dish": restaurant.dish, "stage_id": str(restaurant.stage_id), "world_id": str(restaurant.world_id),
         "image": restaurant.image_data, "image_pending": restaurant.image_phase == "pending",
-        "level": restaurant.level, "level_name": level["name"], "seats": level["seats"], "price": restaurant.price,
+        "level": restaurant.level, "level_name": level["name"], "seats": seats_of(restaurant), "price": restaurant.price,
         "cash": math.floor(restaurant.cash), "cap": math.floor(cap), "full": cap > 0 and restaurant.cash >= cap * 0.98 - 0.5,
         "full_in_hours": round((cap - restaurant.cash) / hour["profit"], 1) if hour["profit"] > 0 and restaurant.cash < cap else 0,
         "reputation": round(restaurant.reputation, 1), "quality": round(hour["quality"]), "best": restaurant.best,
@@ -680,11 +694,14 @@ def restaurant_view(restaurant: LearnRestaurant, moment: datetime, detail: bool 
                   "ingredients": round(hour["ingredients"]), "wages": round(hour["wages"]), "profit": round(hour["profit"]), "bottleneck": hour["bottleneck"],
                   "limits": {key: round(value, 1) for key, value in hour["limits"].items()}},
         "hint": bottleneck_text(hour, restaurant),
-        "staff": [staff_view(person, level_, entry.get("hired_at")) for entry, (person, level_) in zip(restaurant.staff or [], team(restaurant, moment))],
+        "staff": [staff_view(person, level_, entry.get("hired_at"), entry) for person, level_, entry in crew(restaurant, moment)],
         "slots": level["slots"],
         "upgrade": {"to": upgrade["to"], "ready_at": upgrade["ready_at"], "name": LEVELS[int(upgrade["to"]) - 1]["name"]} if upgrade else None,
-        "next_level": {"level": restaurant.level + 1, "name": following["name"], "seats": following["seats"], "cost": following["cost"], "hours": following["hours"],
-                       "slots": following["slots"]} if following and not upgrade else None,
+        "next_level": {"level": restaurant.level + 1, "name": following["name"], "seats": TABLES_MAX[restaurant.level] * TABLE_SEATS, "tables": TABLES_MAX[restaurant.level],
+                       "cost": following["cost"], "hours": following["hours"], "slots": following["slots"]} if following and not upgrade else None,
+        "tables": owned(restaurant, "tisch"), "tables_max": TABLES_MAX[restaurant.level - 1], "cap_hours": cap_hours(restaurant),
+        "equipment": {key: owned(restaurant, key) for key in EQUIPMENT}, "shop": shop_view(restaurant),
+        "supplier": restaurant.supplier, "ads": ads_view(restaurant, moment), "notices": (restaurant.notices or [])[:6], "ambience": round(ambience(restaurant), 2),
         "earned": math.floor(restaurant.earned), "free_cook": restaurant.hires == 0,
         "press": {**restaurant.press, "active": press_active(restaurant, moment)} if restaurant.press else None,
         "effects": [{"label": effect["label"], "kind": effect["kind"], "value": effect["value"], "until": effect.get("until")} for effect in active_effects(restaurant, moment)],
@@ -1165,6 +1182,160 @@ def earn_star_ranks(profile: LearnProfile, restaurants: list[LearnRestaurant], m
     return earned
 
 
+# ---------------------------------------------------------------- 9d: the room, suppliers, ads, the team's mood
+
+# Seats come from tables: an Imbiss opens with one, and every rebuild only makes room for more – they are bought.
+TABLE_SEATS = 4
+TABLES_MAX = (1, 3, 6, 10)
+DISHWASHER = (0, 10, 25)              # plates per hour a dishwasher machine adds, by its level
+CAP_BY_REGISTER = (CAP_HOURS, 10, 12)  # hours the register holds, by the cash system's level
+PAUSE_ROOM = (0, 8, 15)               # mood the break room adds
+AMBIENCE = 0.08                       # reputation every piece of decoration adds to what the restaurant deserves
+EQUIPMENT: dict[str, dict[str, Any]] = {
+    "tisch": {"name": "Tisch", "group": "raum", "text": "4 Plätze mehr", "max": None},
+    "herd": {"name": "Profi-Herd", "group": "technik", "text": "Die Küche schafft 20 % mehr", "prices": [150, 600, 2_000]},
+    "spuelmaschine": {"name": "Spülmaschine", "group": "technik", "text": "Mehr saubere Teller pro Stunde", "prices": [120, 700]},
+    "kasse": {"name": "Kassensystem", "group": "technik", "text": "Die Kasse fasst länger", "prices": [200, 1_200]},
+    "kuehltheke": {"name": "Kühltheke", "group": "technik", "text": "Desserts auf der Karte", "prices": [250]},
+    "bar": {"name": "Bar mit Kaffeemaschine", "group": "technik", "text": "Getränke auf der Karte", "prices": [300]},
+    "pausenraum": {"name": "Pausenraum", "group": "team", "text": "Das Team ist zufriedener", "prices": [150, 700]},
+    "pflanzen": {"name": "Pflanzen", "group": "deko", "text": "Etwas Grün – der Ruf steigt", "prices": [80]},
+    "blumen": {"name": "Frische Blumen", "group": "deko", "text": "Auf jedem Tisch – der Ruf steigt", "prices": [60]},
+    "lampen": {"name": "Warme Lampen", "group": "deko", "text": "Gemütliches Licht – der Ruf steigt", "prices": [120]},
+    "bilder": {"name": "Bilder an der Wand", "group": "deko", "text": "Etwas fürs Auge – der Ruf steigt", "prices": [150]},
+    "musik": {"name": "Musikanlage", "group": "deko", "text": "Leise Musik – der Ruf steigt", "prices": [200]},
+}
+DEKO = [key for key, item in EQUIPMENT.items() if item["group"] == "deko"]
+SUPPLIERS = [
+    {"name": "Großhandel", "share": 0.30, "quality": 0, "text": "Günstig und solide."},
+    {"name": "Wochenmarkt", "share": 0.36, "quality": 2, "text": "Frischer – zwei Punkte mehr auf dem Teller."},
+    {"name": "Bio-Hof", "share": 0.42, "quality": 4, "text": "Beste Zutaten vom Hof – vier Punkte mehr."},
+    {"name": "Spitzenlieferant", "share": 0.50, "quality": 6, "text": "Was Sterneköche kaufen – sechs Punkte mehr, aber teuer."},
+]
+ADS: dict[str, dict[str, Any]] = {
+    "flyer": {"name": "Flyer verteilen", "hours": 24, "factor": 1.2, "cost": 5, "level": 1},
+    "radio": {"name": "Radiospot", "hours": 72, "factor": 1.35, "cost": 12, "level": 1},
+    "festival": {"name": "Stand auf dem Food-Festival", "hours": 48, "factor": 1.6, "cost": 20, "level": 2},
+}
+MOOD_START = 70
+MOOD_HOURS = 36            # how slowly a mood moves
+QUIT_MOOD = 25             # below this for long, someone thinks about leaving …
+QUIT_DAYS = 3              # … and leaves after this, unless things get better
+
+
+def owned(restaurant: LearnRestaurant, key: str) -> int:
+    return int((restaurant.equipment or {}).get(key, 1 if key == "tisch" else 0))
+
+
+def seats_of(restaurant: LearnRestaurant) -> int:
+    return TABLE_SEATS * min(owned(restaurant, "tisch"), TABLES_MAX[restaurant.level - 1])
+
+
+def cap_hours(restaurant: LearnRestaurant) -> int:
+    return CAP_BY_REGISTER[owned(restaurant, "kasse")]
+
+
+def ambience(restaurant: LearnRestaurant) -> float:
+    return AMBIENCE * sum(1 for key in DEKO if owned(restaurant, key))
+
+
+def item_price(restaurant: LearnRestaurant, key: str) -> int | None:
+    """The price of the next one (None: nothing more to buy, or not in this room)."""
+    level = owned(restaurant, key)
+    if key == "tisch":
+        return 50 * (level + 1) if level < TABLES_MAX[restaurant.level - 1] else None
+    prices = EQUIPMENT[key]["prices"]
+    return prices[level] if level < len(prices) else None
+
+
+def shop_view(restaurant: LearnRestaurant) -> list[dict[str, Any]]:
+    return [{"key": key, "name": item["name"], "group": item["group"], "text": item["text"], "owned": owned(restaurant, key),
+             "max": TABLES_MAX[restaurant.level - 1] if key == "tisch" else len(item["prices"]), "price": item_price(restaurant, key)}
+            for key, item in EQUIPMENT.items()]
+
+
+def ads_view(restaurant: LearnRestaurant, moment: datetime) -> list[dict[str, Any]]:
+    running = next((effect for effect in active_effects(restaurant, moment) if effect.get("key") == "werbung"), None)
+    return [{"key": key, "name": ad["name"], "hours": ad["hours"], "percent": round((ad["factor"] - 1) * 100), "cost": ad_cost(restaurant, key),
+             "allowed": restaurant.level >= ad["level"], "running": bool(running and running.get("label") == ad["name"]),
+             "until": running.get("until") if running and running.get("label") == ad["name"] else None} for key, ad in ADS.items()]
+
+
+def ad_cost(restaurant: LearnRestaurant, key: str) -> int:
+    return round(LEVELS[restaurant.level - 1]["price"] * ADS[key]["cost"])
+
+
+def mood_of(entry: dict[str, Any]) -> float:
+    return float(entry.get("mood", MOOD_START))
+
+
+def mood_speed(entry: dict[str, Any]) -> float:
+    """A happy team works a bit faster, an unhappy one slower (60 is normal)."""
+    return 0.85 + 0.25 * mood_of(entry) / 100
+
+
+def raise_cost(person: dict[str, Any], level: int, entry: dict[str, Any]) -> int | None:
+    raises = int(entry.get("raises", 0))
+    return round(wage(person, level, raises) * 20) if raises < 3 else None
+
+
+def mood_target(restaurant: LearnRestaurant, person: dict[str, Any], entry: dict[str, Any], hour: dict[str, Any], moment: datetime) -> float:
+    """Where someone's mood is heading: raises and a break room help, a team meal too; always being the one everybody
+    waits for (the bottleneck) wears them down."""
+    target = 62 + 8 * min(2, int(entry.get("raises", 0))) + PAUSE_ROOM[owned(restaurant, "pausenraum")]
+    if hour["bottleneck"] == {"koch": "kueche", "service": "service", "spueler": "spuelen"}[person["role"]]:
+        target -= 22
+    if any(effect.get("key") == "teamessen" for effect in active_effects(restaurant, moment)):
+        target += 12
+    return max(10.0, min(95.0, target))
+
+
+def settle_moods(restaurant: LearnRestaurant, start: datetime, moment: datetime) -> list[str]:
+    """Moves everyone's mood towards where it is heading; someone very unhappy for long gives notice – first a warning,
+    three days later they leave unless it got better."""
+    hours = max(0.0, (moment - start).total_seconds() / 3600)
+    if hours <= 0 or restaurant.phase != "ready" or not restaurant.staff:
+        return []
+    hour = rates(restaurant, moment)
+    events, staff, notices = [], [], list(restaurant.notices or [])
+    for entry in restaurant.staff:
+        person = STAFF_BY_KEY.get(entry.get("key"))
+        if person is None:
+            continue
+        mood = mood_of(entry) + (mood_target(restaurant, person, entry, hour, moment) - mood_of(entry)) * (1 - math.exp(-hours / MOOD_HOURS))
+        entry = {**entry, "mood": round(mood, 1)}
+        first = person["name"].split()[0]
+        if mood < QUIT_MOOD and not entry.get("warned_at"):
+            entry["warned_at"] = moment.isoformat()
+            notices.insert(0, {"date": moment.isoformat(), "kind": "warnung", "key": person["key"], "text": f"{first} ist unzufrieden und denkt übers Aufhören nach."})
+        elif mood >= QUIT_MOOD + 10 and entry.get("warned_at"):
+            entry.pop("warned_at")
+        elif entry.get("warned_at") and mood < QUIT_MOOD and moment >= datetime.fromisoformat(entry["warned_at"]) + timedelta(days=QUIT_DAYS):
+            notices.insert(0, {"date": moment.isoformat(), "kind": "kuendigung", "key": person["key"], "text": f"{first} hat gekündigt."})
+            events.append(f"quit:{person['key']}")
+            continue
+        staff.append(entry)
+    restaurant.staff, restaurant.notices = staff, notices[:12]
+    return events
+
+
+# The menu (9e) – until then the restaurant sells its signature dish alone.
+def menu_standard(restaurant: LearnRestaurant, moment: datetime) -> float:
+    return standard_at(restaurant, moment)
+
+
+def menu_demand(restaurant: LearnRestaurant) -> float:
+    return 1.0
+
+
+def menu_pace(restaurant: LearnRestaurant) -> float:
+    return 1.0
+
+
+def menu_reputation(restaurant: LearnRestaurant) -> float:
+    return 0.0
+
+
 # ---------------------------------------------------------------- routes
 
 
@@ -1326,6 +1497,107 @@ async def set_price(restaurant_id: UUID, request: PriceRequest, background: Back
     settle(restaurant, now_utc())
     restaurant.price = request.tier
     return await detail_view(session, restaurant, user, background)
+
+
+class BuyRequest(BaseModel):
+    key: str = Field(min_length=1, max_length=20)
+
+
+class TierRequest(BaseModel):
+    tier: int = Field(ge=0, le=3)
+
+
+class CareRequest(BaseModel):
+    action: str = Field(pattern="^(raise|off)$")
+
+
+def pay_euro(profile: LearnProfile, amount: int) -> None:
+    state = dict(profile.restaurant or {})
+    if int(state.get("euro", 0)) < amount:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Dafür fehlen dir noch {amount - int(state.get('euro', 0))} €.")
+    profile.restaurant = {**state, "euro": int(state.get("euro", 0)) - amount}
+
+
+@router.post("/{restaurant_id}/equipment")
+async def buy_equipment(restaurant_id: UUID, request: BuyRequest, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Buys a table, a machine or a piece of decoration for the room (from the street's money)."""
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    if request.key not in EQUIPMENT:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Das gibt es nicht.")
+    price = item_price(restaurant, request.key)
+    if price is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Mehr Tische passen erst nach einem Ausbau." if request.key == "tisch" else "Das hast du schon.")
+    settle(restaurant, now_utc())
+    pay_euro(await reise.locked_profile(session, user.id), price)
+    restaurant.equipment = {**(restaurant.equipment or {}), request.key: owned(restaurant, request.key) + 1}
+    return await detail_view(session, restaurant, user, background, {"spent": price, "bought": request.key})
+
+
+@router.put("/{restaurant_id}/supplier")
+async def set_supplier(restaurant_id: UUID, request: TierRequest, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    settle(restaurant, now_utc())
+    restaurant.supplier = request.tier
+    return await detail_view(session, restaurant, user, background)
+
+
+@router.post("/{restaurant_id}/ad")
+async def run_ad(restaurant_id: UUID, request: BuyRequest, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Advertising: more guests for a while – worth it only when the guests are what holds the restaurant back."""
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    ad = ADS.get(request.key)
+    moment = now_utc()
+    if ad is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Diese Werbung gibt es nicht.")
+    if restaurant.level < ad["level"]:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Das Festival nimmt erst ein Bistro.")
+    if any(effect.get("key") == "werbung" for effect in active_effects(restaurant, moment)):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Es läuft schon eine Werbung.")
+    cost = ad_cost(restaurant, request.key)
+    pay_euro(await reise.locked_profile(session, user.id), cost)
+    settle(restaurant, moment)
+    add_effect(restaurant, moment, "werbung", "demand", ad["factor"], ad["hours"], ad["name"])
+    return await detail_view(session, restaurant, user, background, {"spent": cost})
+
+
+@router.post("/{restaurant_id}/staff/{key}/care")
+async def care(restaurant_id: UUID, key: str, request: CareRequest, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Something for one person: a raise (costs once, then a higher wage) or a day off (free, a day without them)."""
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    moment = now_utc()
+    settle(restaurant, moment)
+    entry = next((item for item in restaurant.staff or [] if item.get("key") == key), None)
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Diese Person arbeitet hier nicht.")
+    person = STAFF_BY_KEY[key]
+    spent = 0
+    if request.action == "raise":
+        spent = raise_cost(person, staff_level(entry, moment), entry) or 0
+        if not spent:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Mehr Gehalt geht nicht.")
+        pay_euro(await reise.locked_profile(session, user.id), spent)
+        entry = {**entry, "raises": int(entry.get("raises", 0)) + 1, "mood": min(100.0, mood_of(entry) + 15)}
+    else:
+        if not on_duty(entry, moment):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Heute hat diese Person schon frei.")
+        entry = {**entry, "off_until": (moment + timedelta(hours=24)).isoformat(), "mood": min(100.0, mood_of(entry) + 25)}
+    restaurant.staff = [entry if item.get("key") == key else item for item in restaurant.staff]
+    return await detail_view(session, restaurant, user, background, {"spent": spent})
+
+
+@router.post("/{restaurant_id}/teamessen")
+async def team_meal(restaurant_id: UUID, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """A meal for the whole team: everyone's mood rises at once and stays better for three days."""
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    moment = now_utc()
+    if any(effect.get("key") == "teamessen" for effect in active_effects(restaurant, moment)):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Das letzte Teamessen ist noch keine drei Tage her.")
+    cost = LEVELS[restaurant.level - 1]["price"] * max(1, len(restaurant.staff or []))
+    pay_euro(await reise.locked_profile(session, user.id), cost)
+    settle(restaurant, moment)
+    restaurant.staff = [{**entry, "mood": min(100.0, mood_of(entry) + 12)} for entry in restaurant.staff or []]
+    add_effect(restaurant, moment, "teamessen", "demand", 1.0, 72, "Teamessen")
+    return await detail_view(session, restaurant, user, background, {"spent": cost})
 
 
 class EventChoice(BaseModel):

@@ -1,11 +1,12 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- die Einrichtung sind kleine feste Bilder */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Armchair, CookingPot, Flame, Hammer, LoaderCircle, Lock, Newspaper, Plus, ReceiptText, Star, Store, TrendingDown, TrendingUp, Users } from "lucide-react";
 
-import { celebrate, success, thud, tick, warn } from "@/lib/haptics";
-import { BOTTLENECKS, Bottleneck, PRICES, PRICE_TIERS, Press, RestaurantDetail, Review, STAFF_ROLES, StaffMember, StaffRole } from "@/lib/reise";
+import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
+import { BOTTLENECKS, Bottleneck, PRICES, PRICE_TIERS, Press, RestaurantDetail, Review, STAFF_ROLES, SUPPLIERS, ShopItem, StaffMember, StaffRole, interiorSrc } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
 import { BackButton, Burst, CyclingLine, DiveLayer, HoldButton, MetaLine, Notice, Point, SectionTitle, ease } from "@/components/reise-ui";
 import { Price, SaffronBar, useSaffron } from "@/components/reise-saffron";
@@ -39,6 +40,8 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
     const [fresh, setFresh] = useState<string | null>(null);
     const [levelUp, setLevelUp] = useState(0);
     const [scrolled, setScrolled] = useState(false);
+    const [tab, setTab] = useState<Tab>("overview");
+    const [bought, setBought] = useState<string | null>(null);
     const register = useRef<HTMLDivElement>(null);
     const level = useRef<number | null>(null);
     const [quickLoads, setQuickLoads] = useState(0);
@@ -133,6 +136,13 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
         if ((next.press?.rating ?? 5) >= 7) success(); else thud();
     });
 
+    const spendFrom = (next: RestaurantDetail) => { if (next.spent) coins.spend(next.spent, next.euro); };
+    const buy = (key: string) => run("buy", () => reiseApi.buy(id, key), (next) => { spendFrom(next); pop(); setBought(`${key}-${Date.now()}`); });
+    const chooseSupplier = (tier: number) => { if (detail && tier !== detail.supplier) { tick(); run("supplier", () => reiseApi.setSupplier(id, tier)); } };
+    const advertise = (key: string) => run("ad", () => reiseApi.ad(id, key), (next) => { spendFrom(next); success(); });
+    const careFor = (key: string, action: "raise" | "off") => run("care", () => reiseApi.care(id, key, action), (next) => { spendFrom(next); success(); });
+    const teamMeal = () => run("meal", () => reiseApi.teamMeal(id), (next) => { spendFrom(next); celebrate(); });
+
     const upgrade = () => {
         const cost = detail?.next_level?.cost ?? 0;
         run("upgrade", () => reiseApi.upgrade(id), (next) => { success(); coins.spend(cost, next.euro); });
@@ -156,23 +166,35 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
                 : <div className="mx-auto max-w-2xl px-5 pb-[calc(3rem+env(safe-area-inset-bottom))]">
                     <Hero detail={detail} levelUp={levelUp} />
                     {detail.phase === "ready" && <>
-                        <Register detail={detail} cash={Math.floor(liveCash(detail, loadedAt, now))} now={now} loadedAt={loadedAt} busy={busy === "collect"} registerRef={register}
-                            receipt={receipt} onReceipt={() => { tick(); setReceipt((value) => !value); }} onCollect={collect} />
-                        <Flow detail={detail} now={now} />
-                        <Team detail={detail} fresh={fresh} onHire={() => { tick(); setSheet("hire"); }} onPerson={(person) => { tick(); setSheet({ person }); }} />
-                        <PriceControl detail={detail} busy={busy === "price"} onPick={setPrice} />
-                        <Quality detail={detail} now={now} onCook={() => { tick(); onCook(detail.world_id, detail.stage_id); }} />
-                        <Michelin detail={detail} />
-                        <PressSection detail={detail} now={now} busy={busy === "critic"} onInvite={inviteCritic} />
-                        <Upgrade detail={detail} now={now} busy={busy === "upgrade"} onUpgrade={upgrade} />
-                        <Reviews detail={detail} />
+                        <Tabs tab={tab} onTab={(next) => { tick(); setTab(next); }} detail={detail} />
+                        {tab === "overview" && <>
+                            <Register detail={detail} cash={Math.floor(liveCash(detail, loadedAt, now))} now={now} loadedAt={loadedAt} busy={busy === "collect"} registerRef={register}
+                                receipt={receipt} onReceipt={() => { tick(); setReceipt((value) => !value); }} onCollect={collect} />
+                            <Flow detail={detail} now={now} />
+                            <PriceControl detail={detail} busy={busy === "price"} onPick={setPrice} />
+                            <SupplierControl detail={detail} busy={busy === "supplier"} onPick={chooseSupplier} />
+                            <Ads detail={detail} now={now} busy={busy === "ad"} onRun={advertise} />
+                            <Quality detail={detail} now={now} onCook={() => { tick(); onCook(detail.world_id, detail.stage_id); }} />
+                            <Michelin detail={detail} />
+                            <PressSection detail={detail} now={now} busy={busy === "critic"} onInvite={inviteCritic} />
+                            <Upgrade detail={detail} now={now} busy={busy === "upgrade"} onUpgrade={upgrade} />
+                            <Reviews detail={detail} />
+                        </>}
+                        {tab === "room" && <>
+                            <Room detail={detail} bought={bought} />
+                            <Shop detail={detail} busy={busy === "buy"} onBuy={buy} />
+                        </>}
+                        {tab === "team" && <>
+                            <Team detail={detail} fresh={fresh} onHire={() => { tick(); setSheet("hire"); }} onPerson={(person) => { tick(); setSheet({ person }); }} />
+                            <TeamCare detail={detail} busy={busy === "meal"} onMeal={teamMeal} />
+                        </>}
                     </>}
                 </div>}
         </motion.div>
         <AnimatePresence>
             {sheet === "hire" && detail && <HireSheet key="hire" detail={detail} busy={busy === "hire"} onHire={hire} onClose={() => setSheet(null)} />}
             {sheet && sheet !== "hire" && detail && <PersonSheet key="person" person={detail.staff.find((member) => member.key === sheet.person.key) ?? sheet.person}
-                busy={busy === "fire"} onFire={fire} onClose={() => setSheet(null)} />}
+                busy={busy === "fire" || busy === "care"} onFire={fire} onCare={(action) => careFor(sheet.person.key, action)} onClose={() => setSheet(null)} />}
         </AnimatePresence>
     </motion.div>;
 }
@@ -360,6 +382,7 @@ function TeamRow({ role, name, what, detail, fresh, onHire, onPerson }: {
                 <StaffPortrait person={member} size={56} className="ring-2 ring-offset-2 ring-offset-r-bg" />
                 <span className="mt-1.5 w-full truncate text-center text-xs font-semibold text-r-ink">{firstName(member.name)}</span>
                 <span className="mt-1"><Pips level={member.level} tone={tone} size={5} /></span>
+                {member.mood !== null && member.mood !== undefined && <MoodBar mood={member.mood} warned={Boolean(member.warned)} off={Boolean(member.off)} />}
             </motion.button>)}
             {Array.from({ length: Math.max(0, slots - members.length) }, (_, index) => <motion.button key={`free-${index}`} type="button" onClick={onHire} whileTap={{ scale: 0.92 }}
                 className="flex w-16 shrink-0 flex-col items-center" aria-label={`Freie Stelle: ${name}`}>
@@ -449,7 +472,10 @@ function Stamp() {
 }
 
 /** Eine Person aus dem Team: wer sie ist, was sie kann – und entlassen, mit einer Rückfrage. */
-function PersonSheet({ person, busy, onFire, onClose }: { person: StaffMember; busy: boolean; onFire: (person: StaffMember) => void; onClose: () => void }) {
+function PersonSheet({ person, busy, onFire, onCare, onClose }: {
+    person: StaffMember; busy: boolean; onFire: (person: StaffMember) => void; onCare: (action: "raise" | "off") => void; onClose: () => void;
+}) {
+    const off = Boolean(person.off);
     const [asking, setAsking] = useState(false);
     const tone = ROLE_TONES[person.role];
     const [since] = useState(() => person.hired_at ? Math.floor((Date.now() - Date.parse(person.hired_at)) / 86_400_000) : 0);
@@ -465,7 +491,24 @@ function PersonSheet({ person, busy, onFire, onClose }: { person: StaffMember; b
         <p className="mt-5 text-[15px] font-semibold text-r-ink">{person.trait}</p>
         <p className="text-sm leading-6 text-r-muted">{person.trait_text}</p>
         <p className="mt-3 text-sm leading-6 text-r-muted italic">„{person.bio}“</p>
-        <MetaLine className="mt-3" items={[`${plate(person.wage)} Lohn pro Stunde`, "wird mit der Zeit erfahrener"]} />
+        <MetaLine className="mt-3" items={[`${plate(person.wage)} Lohn pro Stunde`, person.raises ? `${person.raises}× mehr Gehalt bekommen` : "wird mit der Zeit erfahrener"]} />
+        {person.mood !== null && person.mood !== undefined && <div className="mt-5">
+            <p className="flex items-baseline justify-between text-sm"><span className="font-semibold text-r-ink">Stimmung: {moodWord(person.mood)}</span><span className="text-r-muted tabular-nums">{person.mood} / 100</span></p>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-r-line"><motion.div className="h-full rounded-full" initial={{ width: 0 }} animate={{ width: `${person.mood}%` }} style={{ background: moodColor(person.mood) }} transition={{ duration: 0.7, ease }} /></div>
+            {person.warned && <p className="mt-2 text-sm font-semibold text-r-exam">{firstName(person.name)} denkt übers Aufhören nach – tu etwas, sonst geht {firstName(person.name)} in drei Tagen.</p>}
+            <p className="mt-2 text-xs leading-5 text-r-muted">Wer dauernd der Engpass ist, wird unzufrieden. Gute Laune macht schneller und freundlicher.</p>
+            <div className="mt-3 border-t border-r-line/60">
+                <button type="button" disabled={busy || !person.raise_cost} onClick={() => { tick(); onCare("raise"); }}
+                    className="flex min-h-14 w-full items-center gap-3 border-b border-r-line/60 py-2.5 text-left transition active:opacity-60 disabled:opacity-50">
+                    <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold text-r-ink">Gehaltserhöhung</span><span className="block text-sm text-r-muted">{person.raise_cost ? "10 % mehr Lohn – die Laune steigt sofort und bleibt besser." : "Mehr geht nicht."}</span></span>
+                    {person.raise_cost ? <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-r-ink tabular-nums"><Coin size={16} />{person.raise_cost}</span> : null}
+                </button>
+                <button type="button" disabled={busy || off} onClick={() => { tick(); onCare("off"); }}
+                    className="flex min-h-14 w-full items-center gap-3 py-2.5 text-left transition active:opacity-60 disabled:opacity-50">
+                    <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold text-r-ink">{off ? "Hat heute frei" : "Einen Tag frei geben"}</span><span className="block text-sm text-r-muted">Kostet nichts, aber einen Tag fehlt die Arbeitskraft.</span></span>
+                </button>
+            </div>
+        </div>}
         <div className="mt-6 border-t border-r-line/70 pt-4">
             <AnimatePresence mode="wait" initial={false}>
                 {asking
@@ -633,6 +676,182 @@ function dayLabel(day: string) {
     const diff = Math.round((new Date(today.toDateString()).getTime() - new Date(date.toDateString()).getTime()) / 86_400_000);
     return diff <= 0 ? "Heute" : diff === 1 ? "Gestern" : date.toLocaleDateString("de-DE", { day: "numeric", month: "long" });
 }
+
+/* ---------------------------------------------------------------- 9d: Reiter, Gastraum, Lieferant, Werbung, Team */
+
+type Tab = "overview" | "room" | "team";
+const TABS: { key: Tab; label: string }[] = [{ key: "overview", label: "Überblick" }, { key: "room", label: "Gastraum" }, { key: "team", label: "Team" }];
+
+/** Reiter mit gleitendem Strich – keine Knöpfe. Das Team zeigt einen roten Punkt, wenn jemand unzufrieden ist. */
+function Tabs({ tab, onTab, detail }: { tab: Tab; onTab: (tab: Tab) => void; detail: RestaurantDetail }) {
+    const unhappy = detail.staff.some((member) => member.warned);
+    return <div role="tablist" className="mt-7 grid grid-cols-3 border-b border-r-line">
+        {TABS.map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} onClick={() => onTab(item.key)}
+            className={`relative pb-3 text-[15px] font-semibold transition ${tab === item.key ? "text-r-ink" : "text-r-muted"}`}>
+            {item.label}
+            {item.key === "team" && unhappy && <span className="absolute top-0.5 ml-1 inline-block h-2 w-2 rounded-full bg-r-exam shadow-[0_0_8px_var(--r-exam)]" aria-label="jemand ist unzufrieden" />}
+            {tab === item.key && <motion.span layoutId={`tab-${detail.id}`} className="absolute inset-x-6 -bottom-px h-[3px] rounded-full bg-r-gold shadow-[0_0_10px_var(--r-gold)]" />}
+        </button>)}
+    </div>;
+}
+
+const TABLE_SPOTS = [[18, 64], [42, 66], [66, 64], [30, 84], [56, 85], [82, 83], [8, 84], [90, 66], [44, 48], [70, 47]] as const;
+const WALL_ITEMS = ["herd", "spuelmaschine", "kuehltheke", "bar", "kasse"] as const;
+
+/** Der Gastraum: Wand mit Fenster und Vertäfelung, Holzboden; was gekauft ist, steht an seinem Platz, freie Tischplätze
+ *  sind gestrichelt. Ein neues Teil ploppt herein. */
+function Room({ detail, bought }: { detail: RestaurantDetail; bought: string | null }) {
+    const reduceMotion = useReducedMotion();
+    const has = (key: string) => (detail.equipment[key] ?? 0) > 0;
+    const fresh = bought?.split("-")[0];
+    const appear = (key: string, delay = 0) => ({ initial: reduceMotion || fresh !== key ? false : { scale: 0, y: -30 }, animate: { scale: 1, y: 0 },
+        transition: { type: "spring" as const, stiffness: 380, damping: 13, delay } });
+    const wall = WALL_ITEMS.filter(has);
+    return <section className="mt-6">
+        <div className="relative h-[290px] overflow-hidden rounded-[1.6rem] shadow-[inset_0_0_40px_rgba(0,0,0,0.5)]"
+            style={{ background: "linear-gradient(to bottom, #4a3324 0%, #3d2a1e 50%, #2d1f16 51%, #2d1f16 54%, #5a3e2a 54.5%, #4a3222 100%)" }}>
+            {/* Holzboden und Vertäfelung */}
+            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[46%] [background:repeating-linear-gradient(90deg,transparent_0_46px,rgba(0,0,0,0.18)_46px_48px)]" />
+            <span aria-hidden="true" className="absolute inset-x-0 top-[38%] h-[13%] [background:repeating-linear-gradient(90deg,#3a281c_0_30px,#33231a_30px_32px)] opacity-80" />
+            {/* Fenster mit der Nacht draußen */}
+            <span aria-hidden="true" className="absolute top-[8%] left-[6%] block h-[24%] w-[22%] rounded-t-full border-4 border-[#6b4a33] bg-[linear-gradient(to_bottom,#1b1d3a,#3a2a3d)]">
+                <span className="absolute top-[30%] left-[30%] block h-1 w-1 rounded-full bg-[#fff6d8]" /><span className="absolute top-[55%] left-[65%] block h-1 w-1 rounded-full bg-[#fff6d8]/70" />
+            </span>
+            {/* Warmes Licht */}
+            <span aria-hidden="true" className="absolute inset-0" style={{ background: `radial-gradient(ellipse at 50% 20%, rgba(255,190,110,${0.12 + 0.18 * (has("lampen") ? 1 : 0)}), transparent 65%)` }} />
+            {has("lampen") && [30, 55, 80].map((x, index) => <motion.img key={`lamp-${x}`} src={interiorSrc("lampen")} alt="" className="absolute top-[-6px] h-12 w-12 -translate-x-1/2 object-contain" style={{ left: `${x}%` }} {...appear("lampen", index * 0.08)} />)}
+            {has("bilder") && <motion.img src={interiorSrc("bilder")} alt="" className="absolute top-[9%] left-[34%] h-16 w-16 object-contain" {...appear("bilder")} />}
+            {has("musik") && <motion.img src={interiorSrc("musik")} alt="" className="absolute top-[14%] right-[6%] h-14 w-14 object-contain" {...appear("musik")} />}
+            {/* Theke und Technik an der Wand */}
+            <div className="absolute inset-x-[3%] top-[24%] flex items-end justify-center gap-0.5">
+                {wall.map((key) => <motion.img key={key} src={interiorSrc(key)} alt="" className="h-16 w-16 object-contain drop-shadow-[0_6px_6px_rgba(0,0,0,0.5)]" {...appear(key)} />)}
+            </div>
+            {has("pausenraum") && <motion.img src={interiorSrc("pausenraum")} alt="" className="absolute bottom-[42%] left-[2%] h-14 w-14 object-contain opacity-90" {...appear("pausenraum")} />}
+            {/* Tische: gekaufte und freie Plätze */}
+            {TABLE_SPOTS.slice(0, detail.tables_max).map(([x, y], index) => {
+                const there = index < detail.tables;
+                return <span key={index} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x}%`, top: `${y}%` }}>
+                    {there
+                        ? <motion.img src={interiorSrc("tisch")} alt="" className="h-[58px] w-[58px] object-contain drop-shadow-[0_8px_6px_rgba(0,0,0,0.5)]" {...appear(index === detail.tables - 1 ? "tisch" : "-", 0)} />
+                        : <span className="grid h-12 w-12 place-items-center rounded-[50%] border-2 border-dashed border-r-gold/35 text-r-gold/60"><Plus size={16} aria-hidden="true" /></span>}
+                    {there && index === 0 && has("blumen") && <motion.img src={interiorSrc("blumen")} alt="" className="absolute -top-4 left-1/2 h-7 w-7 -translate-x-1/2 object-contain" {...appear("blumen")} />}
+                </span>;
+            })}
+            {has("pflanzen") && <>
+                <motion.img src={interiorSrc("pflanzen")} alt="" className="absolute bottom-[2%] left-[-2%] h-20 w-20 object-contain" {...appear("pflanzen")} />
+                <motion.img src={interiorSrc("pflanzen")} alt="" className="absolute right-[-2%] bottom-[2%] h-20 w-20 object-contain" {...appear("pflanzen", 0.1)} />
+            </>}
+        </div>
+        <MetaLine className="mt-3" items={[`${detail.seats} Plätze an ${detail.tables} ${detail.tables === 1 ? "Tisch" : "Tischen"}`, `Platz für ${detail.tables_max}`, `Kasse fasst ${detail.cap_hours} Std.`]} />
+    </section>;
+}
+
+const SHOP_GROUPS: { key: ShopItem["group"]; title: string }[] = [
+    { key: "raum", title: "Tische" }, { key: "technik", title: "Küche & Technik" }, { key: "team", title: "Fürs Team" }, { key: "deko", title: "Deko – macht den Ruf besser" },
+];
+
+/** Der Laden für den Gastraum: klein anfangen, sich hocharbeiten. */
+function Shop({ detail, busy, onBuy }: { detail: RestaurantDetail; busy: boolean; onBuy: (key: string) => void }) {
+    return <section className="mt-8">
+        <SectionTitle aside={<span className="inline-flex items-center gap-1 tabular-nums"><Coin size={15} />{euro(detail.euro)}</span>}>Einrichten</SectionTitle>
+        <p className="mt-1 text-sm leading-6 text-r-muted">Alles aus der Kasse deiner Straße. Was die Küche schneller macht, zahlt sich aus – die Deko macht das Lokal schöner und den Ruf besser.</p>
+        {SHOP_GROUPS.map((group) => <div key={group.key} className="mt-5">
+            <p className="text-xs font-semibold text-r-muted">{group.title}</p>
+            <ul>
+                {detail.shop.filter((item) => item.group === group.key).map((item) => {
+                    const done = item.price === null;
+                    const short = !done && (item.price ?? 0) > detail.euro;
+                    return <li key={item.key} className="flex items-center gap-3 border-b border-r-line/60 py-2.5 last:border-b-0">
+                        <img src={interiorSrc(item.key)} alt="" className={`h-12 w-12 shrink-0 object-contain ${item.owned ? "" : "opacity-50 grayscale"}`} />
+                        <span className="min-w-0 flex-1">
+                            <span className="block text-[15px] font-semibold text-r-ink">{item.name}{item.max > 1 && <span className="ml-1.5 text-xs font-normal text-r-muted tabular-nums">{item.owned}/{item.max}</span>}</span>
+                            <span className="block text-sm leading-5 text-r-muted">{item.text}</span>
+                        </span>
+                        {done
+                            ? <span className="shrink-0 text-sm text-r-muted">{item.key === "tisch" && detail.next_level ? "voll – erst ausbauen" : "✓"}</span>
+                            : <motion.button type="button" whileTap={{ scale: 0.94 }} disabled={busy || short} onClick={() => { tick(); onBuy(item.key); }}
+                                className={`flex shrink-0 items-center gap-1 rounded-full px-3 py-2 text-sm font-bold tabular-nums transition disabled:opacity-45 ${short ? "text-r-muted" : "bg-[linear-gradient(135deg,#d99a1e,#f6c445)] text-[#2a1a05]"}`}>
+                                <Coin size={15} />{item.price}
+                            </motion.button>}
+                    </li>;
+                })}
+            </ul>
+        </div>)}
+    </section>;
+}
+
+/** Der Lieferant als Liste mit Haken: besser einkaufen kostet mehr pro Teller und bringt Punkte. */
+function SupplierControl({ detail, busy, onPick }: { detail: RestaurantDetail; busy: boolean; onPick: (tier: number) => void }) {
+    return <section className="mt-10">
+        <SectionTitle>Lieferant</SectionTitle>
+        <ul role="radiogroup" aria-label="Lieferant" className="mt-2">
+            {SUPPLIERS.map((supplier, index) => {
+                const active = index === detail.supplier;
+                return <li key={supplier.name} className="border-b border-r-line/60 last:border-b-0">
+                    <button type="button" role="radio" aria-checked={active} disabled={busy} onClick={() => onPick(index)} className="flex w-full items-center gap-3 py-2.5 text-left transition active:opacity-60">
+                        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${active ? "border-r-gold" : "border-r-line"}`}>{active && <motion.span layoutId={`supplier-${detail.id}`} className="block h-2.5 w-2.5 rounded-full bg-r-gold" />}</span>
+                        <span className="min-w-0 flex-1"><span className={`block text-[15px] font-semibold ${active ? "text-r-ink" : "text-r-muted"}`}>{supplier.name}</span><span className="block text-sm leading-5 text-r-muted">{supplier.text}</span></span>
+                        <span className="shrink-0 text-right text-xs text-r-muted tabular-nums">{supplier.share} % Ware<br />{supplier.quality ? `+${supplier.quality} Punkte` : "–"}</span>
+                    </button>
+                </li>;
+            })}
+        </ul>
+    </section>;
+}
+
+/** Werbung: lohnt sich nur, wenn die Gäste der Engpass sind – das sagt die Zeile darüber gleich. */
+function Ads({ detail, now, busy, onRun }: { detail: RestaurantDetail; now: number; busy: boolean; onRun: (key: string) => void }) {
+    const running = detail.ads.find((ad) => ad.running);
+    const demandLimited = detail.rates.bottleneck === "nachfrage";
+    return <section className="mt-10">
+        <SectionTitle>Werbung</SectionTitle>
+        <p className={`mt-1 text-sm leading-6 ${demandLimited ? "text-r-muted" : "text-r-exam"}`}>
+            {demandLimited ? "Gerade wollen zu wenige Gäste – Werbung bringt mehr." : `Gerade bremst ${BOTTLENECKS[detail.rates.bottleneck]} – mehr Gäste würden nur warten. Werbung lohnt sich erst, wenn die Gäste der Engpass sind.`}
+        </p>
+        <ul className="mt-1">
+            {detail.ads.map((ad) => {
+                const short = ad.cost > detail.euro;
+                return <li key={ad.key} className="flex items-center gap-3 border-b border-r-line/60 py-2.5 last:border-b-0">
+                    <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-semibold text-r-ink">{ad.name}</span>
+                        <span className="block text-sm text-r-muted">{ad.running && ad.until ? `läuft noch ${untilText(ad.until, now)}` : !ad.allowed ? "erst ab dem Bistro" : `+${ad.percent} % Gäste · ${ad.hours >= 48 ? `${ad.hours / 24} Tage` : `${ad.hours} Std.`}`}</span>
+                    </span>
+                    {!ad.running && <motion.button type="button" whileTap={{ scale: 0.94 }} disabled={busy || short || !ad.allowed || Boolean(running)} onClick={() => { tick(); onRun(ad.key); }}
+                        className="flex shrink-0 items-center gap-1 rounded-full border border-r-gold/60 px-3 py-2 text-sm font-bold text-r-gold tabular-nums transition disabled:opacity-40"><Coin size={15} />{ad.cost}</motion.button>}
+                </li>;
+            })}
+        </ul>
+    </section>;
+}
+
+export const moodWord = (mood: number) => mood >= 75 ? "richtig gut" : mood >= 55 ? "zufrieden" : mood >= 35 ? "angespannt" : "unzufrieden";
+const moodColor = (mood: number) => mood >= 55 ? "#7ccf8a" : mood >= 35 ? "#f0b429" : "#e0525a";
+
+function MoodBar({ mood, warned, off }: { mood: number; warned: boolean; off: boolean }) {
+    return <span className="mt-1.5 flex w-12 flex-col items-center" aria-label={`Stimmung ${moodWord(mood)}${off ? ", hat heute frei" : ""}`}>
+        <span className="block h-1 w-full overflow-hidden rounded-full bg-r-line"><span className="block h-full rounded-full" style={{ width: `${mood}%`, background: moodColor(mood) }} /></span>
+        {(warned || off) && <span className={`mt-1 text-[10px] font-semibold ${warned ? "text-r-exam" : "text-r-muted"}`}>{warned ? "will gehen" : "frei"}</span>}
+    </span>;
+}
+
+/** Fürs ganze Team: Meldungen (wer unzufrieden ist, wer gekündigt hat) und das Teamessen. */
+function TeamCare({ detail, busy, onMeal }: { detail: RestaurantDetail; busy: boolean; onMeal: () => void }) {
+    const meal = detail.effects.some((effect) => effect.label === "Teamessen");
+    const cost = detail.rates.plate > 0 ? Math.round((detail.rates.plate / PRICE_FACTOR[detail.price]) * Math.max(1, detail.staff.length)) : 0;
+    return <section className="mt-8">
+        {detail.notices.length > 0 && <ul className="mb-6">
+            {detail.notices.slice(0, 4).map((notice) => <li key={notice.date + notice.key} className={`border-l-[3px] py-1.5 pl-3 text-sm leading-6 ${notice.kind === "kuendigung" ? "border-r-exam text-r-exam" : "border-r-gold/70 text-r-ink"}`}>{notice.text}</li>)}
+        </ul>}
+        <SectionTitle>Teamessen</SectionTitle>
+        <p className="mt-1 text-sm leading-6 text-r-muted">Alle essen zusammen – die Stimmung steigt sofort und bleibt drei Tage besser.</p>
+        <motion.button type="button" whileTap={{ scale: 0.97 }} disabled={busy || meal || cost > detail.euro} onClick={() => { tick(); onMeal(); }}
+            className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-r-gold/60 text-[15px] font-bold text-r-gold transition disabled:opacity-45">
+            {meal ? "Das letzte Teamessen wirkt noch" : <>Teamessen ausgeben · <Coin size={16} /><span className="tabular-nums">{cost}</span></>}
+        </motion.button>
+    </section>;
+}
+
+const PRICE_FACTOR = [0.75, 1, 1.4];
 
 /* ---------------------------------------------------------------- Sterne vom Inspektor (9c) */
 
