@@ -3,7 +3,7 @@
 
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Camera, Gavel, LoaderCircle, Newspaper, X } from "lucide-react";
+import { Camera, ChevronRight, Gavel, LoaderCircle, Newspaper, X } from "lucide-react";
 
 import { pop, success, thud, tick, warn } from "@/lib/haptics";
 import { compressImage } from "@/lib/image";
@@ -56,21 +56,23 @@ export function TastingExtras({ attemptId, objectable, objection, review, jury, 
     return <div className="mt-6">
         {objection && <ObjectionCard objection={objection} />}
         {review && <div className={objection ? "mt-3" : ""}><VisitCard visit={review} /></div>}
-        {(objectable && !objection) || !review ? <div className="mt-3 grid gap-2">
+        {(objectable && !objection) || !review ? <div className="mt-2 border-t border-r-line/70">
             {objectable && !objection && <button type="button" onClick={() => { tick(); setForm(true); }}
-                className="flex min-h-14 items-center gap-3 rounded-[1.4rem] border border-r-line bg-r-surface px-4 text-left transition active:scale-[0.98]">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-r-exam/20 text-r-exam"><Gavel size={18} aria-hidden="true" /></span>
-                <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-r-ink">Einspruch!</span><span className="block text-xs text-r-muted">Die Jury sieht nochmal hin – rauf oder runter.</span></span>
-                <Price amount={PRICES.einspruch} className="text-sm font-bold text-r-ink" />
+                className="flex min-h-16 w-full items-center gap-3.5 border-b border-r-line/70 py-3 text-left transition active:opacity-60">
+                <Gavel size={21} className="shrink-0 text-r-exam" aria-hidden="true" />
+                <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold text-r-ink">Einspruch einlegen</span><span className="block text-sm text-r-muted">Die Jury sieht nochmal hin – rauf oder runter.</span></span>
+                <Price amount={PRICES.einspruch} className="text-sm font-semibold text-r-ink" />
+                <ChevronRight size={17} className="shrink-0 text-r-muted" aria-hidden="true" />
             </button>}
             {!review && <button ref={reviewRef} type="button" onClick={commission} disabled={critic === "busy"}
-                className={`flex min-h-14 items-center gap-3 rounded-[1.4rem] border px-4 text-left transition active:scale-[0.98] ${critic === "confirm" ? "border-r-gold/70 bg-r-gold/15" : "border-r-line bg-r-surface"}`}>
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#f4ecdc] text-[#2a1f14]">{critic === "busy" ? <LoaderCircle size={17} className="animate-spin" aria-hidden="true" /> : <Newspaper size={17} aria-hidden="true" />}</span>
+                className={`flex min-h-16 w-full items-center gap-3.5 border-b border-r-line/70 py-3 text-left transition active:opacity-60 ${critic === "confirm" ? "text-r-gold" : ""}`}>
+                {critic === "busy" ? <LoaderCircle size={21} className="shrink-0 animate-spin text-r-muted" aria-hidden="true" /> : <Newspaper size={21} className="shrink-0 text-[#e8dcc4]" aria-hidden="true" />}
                 <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-bold text-r-ink">{critic === "confirm" ? "Kritik bestellen?" : critic === "busy" ? "Der Kritiker schreibt …" : "Zeitungskritik"}</span>
-                    <span className="block text-xs text-r-muted">{critic === "confirm" ? "Nochmal tippen zum Bestellen." : "Der Kritiker schreibt über dein Gericht – fürs Zeitungsarchiv."}</span>
+                    <span className={`block text-[15px] font-semibold ${critic === "confirm" ? "text-r-gold" : "text-r-ink"}`}>{critic === "confirm" ? "Kritik bestellen?" : critic === "busy" ? "Der Kritiker schreibt …" : "Zeitungskritik bestellen"}</span>
+                    <span className="block text-sm text-r-muted">{critic === "confirm" ? "Nochmal tippen zum Bestellen." : "Der Kritiker schreibt über dein Gericht – fürs Zeitungsarchiv."}</span>
                 </span>
-                <Price amount={PRICES.kritik} className="text-sm font-bold text-r-ink" />
+                <Price amount={PRICES.kritik} className="text-sm font-semibold text-r-ink" />
+                <ChevronRight size={17} className="shrink-0 text-r-muted" aria-hidden="true" />
             </button>}
         </div> : null}
         {error && <p role="alert" className="mt-2 rounded-2xl border border-r-exam/40 bg-r-exam/10 px-4 py-3 text-sm text-r-ink">{error}</p>}

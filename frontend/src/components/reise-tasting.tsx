@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUp, Award, GraduationCap, LoaderCircle, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp, Trophy } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
 import { AttemptDetail, Chef, ExamResult, GOLD_SEAL, Objection, Rank, TastingResult, VisitResult, avatarSrc, juryFigure, rankLabel, starsFor, visitor, weightedScore, xpProgress } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
-import { Burst, CountUp, CyclingLine, Seal, Stars, XpBar, ease, tint } from "@/components/reise-ui";
+import { Burst, CountUp, CyclingLine, Seal, Stars, ease, tint } from "@/components/reise-ui";
 import { Rewards } from "@/components/reise-collection";
 import { InspectionCard, ShoutBurst, VisitCard, VisitEntrance } from "@/components/reise-visit";
 import { RivalBattle, RivalCard } from "@/components/reise-rival";
@@ -318,7 +318,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
         onScroll={onScroll} onWheel={() => { manual.current = true; }} onTouchMove={() => { manual.current = true; }}>
         <div className={`sticky top-0 z-10 border-b transition-colors duration-300 ${scrolled ? "border-r-line bg-r-bg/80 backdrop-blur-md" : "border-transparent"}`}>
             <div className="mx-auto box-content flex h-12 max-w-xl items-center justify-between px-5 pt-[env(safe-area-inset-top)]">
-                <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">{exam ? "Prüfung · Ergebnis" : "Verkostung"}</p>
+                <p className="text-sm font-semibold text-r-muted">{exam ? "Prüfung · Ergebnis" : "Verkostung"}</p>
                 {(saffron || extras) && !replay && <SaffronBar className="ml-auto mr-1" />}
                 {step < total && <button type="button" onClick={() => { skipped.current = true; setStep(total); }} className="-mr-3 flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-r-muted transition active:scale-95">
                     <SkipForward size={15} aria-hidden="true" />Überspringen
@@ -331,22 +331,28 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 mood={!shown(n) ? "tasting" : !verdictShown ? "idle" : exam ? (passed ? "happy" : "sad") : juryStars === 3 ? "happy" : juryStars === 0 ? "sad" : "okay"} />
             {photo && <Photo src={photo} />}
 
-            <ul className="mt-6 space-y-2.5">
-                {result.criteria.map((criterion, index) => shown(index + 1) && <motion.li key={criterion.name} data-follow {...animateIn} className="rounded-[1.25rem] border border-r-line bg-r-surface p-4">
-                    <div className="flex items-center justify-between gap-3">
-                        <span className="flex items-center gap-2 text-sm font-semibold text-r-ink">{criterion.name}{criterion.weight !== 1 && <span className="rounded-full bg-r-line px-1.5 py-0.5 text-[10px] font-bold text-r-muted">×{String(criterion.weight).replace(".", ",")}</span>}</span>
-                        <span className={`text-lg font-bold tabular-nums ${exam && criterion.score < 4 ? "text-r-exam" : "text-r-ink"}`}>{criterion.score}<span className="text-xs text-r-muted">/10</span></span>
+            {/* Die Wertung als eine Liste: jede Note füllt ihre Leiste Segment für Segment. */}
+            <ol className="mt-7">
+                {result.criteria.map((criterion, index) => shown(index + 1) && <motion.li key={criterion.name} data-follow {...animateIn}
+                    className="border-t border-r-line/70 py-4 first:border-t-0 first:pt-1">
+                    <div className="flex items-baseline gap-3">
+                        <span className="min-w-0 flex-1 text-[15px] font-semibold text-r-ink">{criterion.name}
+                            {criterion.weight !== 1 && <span className="ml-2 text-xs font-medium text-r-muted">zählt {criterion.weight === 2 ? "doppelt" : `${String(criterion.weight).replace(".", ",")}-fach`}</span>}
+                        </span>
+                        <span className={`font-display text-[1.7rem] leading-none font-semibold tabular-nums ${exam && criterion.score < 4 ? "text-r-exam" : "text-r-ink"}`}>{criterion.score}<span className="ml-0.5 text-sm font-normal text-r-muted">/10</span></span>
                     </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-r-line">
-                        <motion.div className={`h-full rounded-full ${exam && criterion.score < 4 ? "bg-r-exam" : "bg-r-accent"}`} initial={{ width: 0 }} animate={{ width: `${criterion.score * 10}%` }} transition={{ duration: 0.7, delay: 0.15, ease }} />
-                    </div>
+                    <Segments value={criterion.score} danger={exam && criterion.score < 4} />
                     <p className="mt-2 text-sm leading-6 text-r-muted">{criterion.comment}</p>
                 </motion.li>)}
-            </ul>
+            </ol>
 
-            {shown(idx.score) && <motion.div data-follow {...animateIn} className="relative mt-5 overflow-hidden rounded-[1.75rem] border border-r-line bg-r-raised p-6 text-center shadow-xl">
-                <p className="text-[11px] font-semibold tracking-[0.2em] text-r-muted uppercase">Gesamt</p>
-                <p className="mt-1 font-display text-7xl leading-none font-semibold text-r-ink"><CountUp to={score} from={boosted ? juryScore : 0} duration={boosted ? 0.9 : 1.2} /><span className="text-2xl text-r-muted">/100</span></p>
+            {shown(idx.score) && <motion.div data-follow {...animateIn} className="relative mt-6 border-t border-r-line/70 px-2 pt-8 pb-4 text-center">
+                {/* Lichtschein hinter der Zahl: blüht beim Aufdecken auf und bleibt als warmes Glühen. */}
+                <motion.span aria-hidden="true" className="pointer-events-none absolute top-6 left-1/2 h-56 w-56 -translate-x-1/2 rounded-full blur-3xl"
+                    style={{ background: `radial-gradient(circle, ${exam ? (passed ? "var(--r-gold)" : "var(--r-exam)") : "var(--r-accent)"} 0%, transparent 70%)` }}
+                    initial={reduceMotion ? false : { opacity: 0, scale: 0.4 }} animate={{ opacity: verdictShown ? 0.32 : 0.18, scale: 1 }} transition={{ duration: 0.9, ease }} />
+                <p className="relative text-sm font-medium text-r-muted">Gesamt</p>
+                <p className="relative mt-1 font-display text-[5.75rem] leading-[0.95] font-semibold text-r-ink"><CountUp to={score} from={boosted ? juryScore : 0} duration={boosted ? 0.9 : 1.2} /><span className="ml-1 text-2xl font-normal text-r-muted">/100</span></p>
                 <div className={`mt-5 flex items-center justify-center gap-3 ${!exam ? "h-16" : passed && !gold ? "h-14" : "h-20"}`}>
                     {!exam && verdictShown && [0, 1, 2].map((index) => <motion.span key={`${index}-${index < stars}`}
                         initial={reduceMotion ? false : { scale: 0, rotate: -60, opacity: 0 }} animate={{ scale: index < stars ? 1 : 0.8, rotate: 0, opacity: 1 }}
@@ -355,12 +361,12 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                         {index < stars && index === stars - 1 && !reduceMotion && <Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={stars === 3 ? 26 : 12} distance={stars === 3 ? 170 : 90} />}
                     </motion.span>)}
                 </div>
-                {!exam && verdictShown && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 + stars * 0.43 }} className="text-sm font-semibold text-r-ink">
-                    {stars === 3 ? "Drei Sterne. Perfekt." : stars === 2 ? "Zwei Sterne – stark." : stars === 1 ? "Ein Stern – geschafft." : "Noch kein Stern – aber weiter geht's trotzdem."}
+                {!exam && verdictShown && <motion.p initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 + stars * 0.43 }} className="relative font-display text-xl text-r-ink">
+                    {stars === 3 ? "Drei Sterne. Perfekt." : stars === 2 ? "Zwei Sterne – stark." : stars === 1 ? "Ein Stern – geschafft." : "Noch kein Stern – weiter geht's trotzdem."}
                 </motion.p>}
-                {!exam && verdictShown && best !== null && <motion.p initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7 + stars * 0.43 }}
-                    className={`mx-auto mt-3 flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${score > best ? "bg-r-gold/20 text-r-gold" : "bg-r-line text-r-muted"}`}>
-                    {score > best ? <><Trophy size={13} aria-hidden="true" />Neuer Bestwert – vorher {best}</> : `Dein Bestwert bleibt ${best}`}
+                {!exam && verdictShown && best !== null && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.7 + stars * 0.43 }}
+                    className={`relative mt-1.5 flex items-center justify-center gap-1.5 text-sm ${score > best ? "font-semibold text-r-gold" : "text-r-muted"}`}>
+                    {score > best ? <><Trophy size={14} aria-hidden="true" />Neuer Bestwert, vorher {best}</> : `Dein Bestwert bleibt ${best}.`}
                 </motion.p>}
                 {exam && verdictShown && <motion.div className="pointer-events-none absolute inset-x-0 bottom-5 grid place-items-center"
                     initial={reduceMotion ? false : { scale: 2.8, opacity: 0, rotate: -22 }} animate={{ scale: 1, opacity: 1, rotate: -9 }}
@@ -373,17 +379,11 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 </motion.div>}
             </motion.div>}
 
-            {shown(idx.feedback) && <motion.div data-follow {...animateIn} className="mt-5 space-y-2.5">
+            {shown(idx.feedback) && <motion.div data-follow {...animateIn} className="mt-6 space-y-5">
                 {examResult && <ExamOutcome result={examResult} />}
                 {inspection && <InspectionCard visit={inspection} />}
-                <div className="rounded-[1.5rem] border border-r-line bg-r-surface p-4">
-                    <p className="flex items-center gap-2 text-xs font-bold text-r-accent"><ThumbsUp size={14} aria-hidden="true" />Das war stark</p>
-                    <p className="mt-1.5 text-sm leading-6 text-r-ink">{result.strong}</p>
-                </div>
-                <div className="rounded-[1.5rem] border border-r-line bg-r-surface p-4">
-                    <p className="flex items-center gap-2 text-xs font-bold text-r-gold"><Sparkles size={14} aria-hidden="true" />Nächstes Mal</p>
-                    <p className="mt-1.5 text-sm leading-6 text-r-ink">{result.next}</p>
-                </div>
+                <Quote icon={<ThumbsUp size={15} aria-hidden="true" />} label="Das war stark" color="var(--r-accent)" text={result.strong} />
+                <Quote icon={<Sparkles size={15} aria-hidden="true" />} label="Nächstes Mal" color="var(--r-gold)" text={result.next} delay={0.15} />
             </motion.div>}
 
             {guest && shown(idx.visit) && <motion.div data-follow {...animateIn} className="mt-5">
@@ -391,35 +391,39 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 {visitPoints > 0 && <VisitBonus name={visitor(guest.key).name} points={visitPoints} from={juryScore} to={finalScore} replay={replay} />}
             </motion.div>}
 
-            {rivalDuel && shown(idx.rival) && <motion.div data-follow {...animateIn} className="mt-5">
+            {rivalDuel && shown(idx.rival) && <motion.div data-follow {...animateIn} className="mt-9">
                 <RivalCard duel={rivalDuel} score={finalScore} photo={photo} />
             </motion.div>}
 
-            {shown(idx.xp) && <motion.div data-follow {...animateIn} className="mt-5 rounded-[1.75rem] border border-r-line bg-r-raised p-5">
-                <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold text-r-ink">{rankLabel((rankUp && !rankClosed ? before : after).rank)}</span>
-                    <motion.span initial={reduceMotion ? false : { scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 15 }}
-                        className={`rounded-full px-3 py-1 text-sm font-bold tabular-nums ${gained > 0 ? "bg-r-accent text-r-on-accent" : "bg-r-line text-r-muted"}`}>+{gained} XP</motion.span>
+            {/* Fortschritt wie nach einem Level: Rang, XP zählen hoch, die Leiste füllt sich, Fähigkeiten steigen auf. */}
+            {shown(idx.xp) && <motion.section data-follow {...animateIn} className="mt-9 border-t border-r-line/70 pt-7">
+                <div className="flex items-end justify-between gap-4">
+                    <div className="min-w-0">
+                        <p className="text-sm font-medium text-r-muted">Dein Rang</p>
+                        <p className="truncate font-display text-[1.7rem] leading-tight font-semibold text-r-ink">{rankLabel((rankUp && !rankClosed ? before : after).rank)}</p>
+                    </div>
+                    <p className={`shrink-0 font-display text-[2rem] leading-none font-semibold tabular-nums ${gained > 0 ? "text-r-accent" : "text-r-muted"}`}>
+                        +<CountUp to={gained} duration={reduceMotion ? 0 : 1.1} /><span className="ml-1 text-base font-semibold">XP</span>
+                    </p>
                 </div>
-                <XpBar ratio={rankUp && !rankClosed ? 1 : after.ratio} className="mt-3 h-2.5" />
-                <p className="mt-2 text-xs leading-5 text-r-muted">{!after.next ? "Höchster Rang erreicht."
+                <ProgressBar ratio={rankUp && !rankClosed ? 1 : after.ratio} from={before.index === after.index ? before.ratio : 0} />
+                <p className="mt-2.5 text-sm leading-6 text-r-muted">{!after.next ? "Höchster Rang erreicht."
                     : after.blocked ? after.next.exam === "Inspektor"
                         ? <>Die XP für {rankLabel(after.next)} hast du. Es fehlt nur noch der Stern vom <span className="font-semibold text-r-ink">Inspektor</span> – er kommt unangekündigt zu einer deiner nächsten fünf Stationen.</>
                         : <>Die XP für {rankLabel(after.next)} hast du. Es fehlt nur noch die <span className="font-semibold text-r-ink">{after.next.exam}</span> – deine nächste Regionsprüfung wird dazu.</>
-                        : <>Noch <span className="font-semibold text-r-ink tabular-nums">{(after.next.xp - (xpBefore + gained)).toLocaleString("de-DE")} XP</span> bis {rankLabel(after.next)}</>}</p>
-                {guest && guest.bonus_xp > 0 && <p className="mt-1 text-xs leading-5 text-r-muted">Davon +{guest.bonus_xp} Bonus-XP für den Besuch.</p>}
-                {examResult && passed && examResult.factor > 1 && result.xp > 0 && <p className="mt-1 text-xs leading-5 text-r-muted">Bestandene Prüfung: XP ×{examResult.factor}.</p>}
-                {examResult && !passed && <p className="mt-1 text-xs leading-5 text-r-muted">Nicht bestanden: die normalen XP, ohne Prüfungsbonus.</p>}
-                {(result.xp === 0 && best !== null) && <p className="mt-1 text-xs leading-5 text-r-muted">Beim Nachkochen zählt nur die Verbesserung gegenüber deinem Bestwert.</p>}
-                {(result.step_photos ?? 0) > 0 && result.xp > 0 && <p className="mt-1 text-xs leading-5 text-r-muted">Inklusive +{(result.step_photos ?? 0) * 10} % für {result.step_photos === 1 ? "dein Zwischenfoto" : "deine Zwischenfotos"}.</p>}
-                {result.skills.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">
-                    {result.skills.map((skill, index) => <motion.li key={skill.skill} initial={reduceMotion ? false : { opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.3 + index * 0.15 }}
-                        className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${skill.to > skill.from ? "bg-r-accent/15 text-r-ink" : "bg-r-line text-r-muted"}`}>
-                        {skill.to > skill.from && <ArrowUp size={12} className="text-r-accent" aria-hidden="true" />}{skill.from === 0 ? "Neu: " : ""}{skill.skill} · Stufe {skill.to}
-                        {skill.rating !== undefined && <span className="text-r-muted">· {skill.rating}/10</span>}
-                    </motion.li>)}
+                        : <>Noch <span className="font-semibold text-r-ink tabular-nums">{(after.next.xp - (xpBefore + gained)).toLocaleString("de-DE")} XP</span> bis {rankLabel(after.next)}.</>}</p>
+                {(guest && guest.bonus_xp > 0) || (examResult && passed && examResult.factor > 1 && result.xp > 0) || (examResult && !passed) || (result.xp === 0 && best !== null) || ((result.step_photos ?? 0) > 0 && result.xp > 0)
+                    ? <p className="mt-1 text-xs leading-5 text-r-muted/80">{[
+                        guest && guest.bonus_xp > 0 ? `Davon +${guest.bonus_xp} Bonus-XP für den Besuch.` : "",
+                        examResult && passed && examResult.factor > 1 && result.xp > 0 ? `Bestandene Prüfung: XP ×${examResult.factor}.` : "",
+                        examResult && !passed ? "Nicht bestanden: die normalen XP, ohne Prüfungsbonus." : "",
+                        result.xp === 0 && best !== null ? "Beim Nachkochen zählt nur die Verbesserung gegenüber deinem Bestwert." : "",
+                        (result.step_photos ?? 0) > 0 && result.xp > 0 ? `Inklusive +${(result.step_photos ?? 0) * 10} % für ${result.step_photos === 1 ? "dein Zwischenfoto" : "deine Zwischenfotos"}.` : "",
+                    ].filter(Boolean).join(" ")}</p> : null}
+                {result.skills.length > 0 && <ul className="mt-5">
+                    {result.skills.map((skill, index) => <SkillRow key={skill.skill} skill={skill} delay={0.35 + index * 0.18} live={!replay} />)}
                 </ul>}
-            </motion.div>}
+            </motion.section>}
 
             {shown(idx.xp) && !replay && <Rewards gear={result.gear ?? []} perfectRegion={result.perfect_region ?? null} />}
 
@@ -445,7 +449,76 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
     </motion.div>;
 }
 
-/** Was dieses Urteil an Safran bringt, Posten für Posten. Neu verdient: Die Fäden fliegen aus der Summe in die Leiste. */
+/** Eine Note als Leiste aus zehn Segmenten, die nacheinander aufleuchten – wie eine Kraftanzeige im Spiel. */
+function Segments({ value, danger = false }: { value: number; danger?: boolean }) {
+    const reduceMotion = useReducedMotion();
+    const color = danger ? "var(--r-exam)" : "var(--r-accent)";
+    return <div className="mt-2.5 flex gap-1" aria-hidden="true">
+        {Array.from({ length: 10 }, (_, index) => {
+            const lit = index < value;
+            return <span key={index} className="relative h-2 flex-1 overflow-hidden rounded-[3px] bg-r-line/80">
+                {lit && <motion.span className="absolute inset-0 rounded-[3px]" style={{ background: color, boxShadow: index === value - 1 ? `0 0 10px ${color}` : undefined }}
+                    initial={reduceMotion ? false : { scaleY: 0.2, opacity: 0 }} animate={{ scaleY: 1, opacity: 1 }}
+                    transition={{ delay: 0.12 + index * 0.045, type: "spring", stiffness: 520, damping: 24 }} />}
+            </span>;
+        })}
+    </div>;
+}
+
+/** Ein Satz der Jury als Zitat: farbige Linie, kleines Etikett, der Satz selbst trägt. */
+function Quote({ icon, label, color, text, delay = 0 }: { icon: ReactNode; label: string; color: string; text: string; delay?: number }) {
+    const reduceMotion = useReducedMotion();
+    return <motion.figure className="relative pl-4" initial={reduceMotion ? false : { opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay, duration: 0.4, ease }}>
+        <motion.span aria-hidden="true" className="absolute top-1 bottom-1 left-0 w-[3px] origin-top rounded-full" style={{ background: color }}
+            initial={reduceMotion ? false : { scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ delay: delay + 0.1, duration: 0.45, ease }} />
+        <figcaption className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color }}>{icon}{label}</figcaption>
+        <blockquote className="mt-1 text-[15px] leading-7 text-r-ink">{text}</blockquote>
+    </motion.figure>;
+}
+
+/** Die XP-Leiste nach einem Urteil: dick, füllt sich vom alten auf den neuen Stand, ein Glanzlicht läuft darüber. */
+function ProgressBar({ ratio, from }: { ratio: number; from: number }) {
+    const reduceMotion = useReducedMotion();
+    const width = `${Math.max(3, ratio * 100)}%`;
+    return <div className="relative mt-4 h-3.5 overflow-hidden rounded-full bg-r-line/80">
+        <motion.div className="relative h-full overflow-hidden rounded-full bg-[linear-gradient(90deg,color-mix(in_oklab,var(--r-accent)_70%,#7a3b12),var(--r-accent))] shadow-[0_0_16px_var(--r-accent)]"
+            initial={reduceMotion ? false : { width: `${Math.max(3, from * 100)}%` }} animate={{ width }} transition={{ duration: 1.2, delay: 0.25, ease }}>
+            {!reduceMotion && <motion.span aria-hidden="true" className="absolute inset-y-0 w-16 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.55),transparent)]"
+                initial={{ x: "-4rem" }} animate={{ x: "40rem" }} transition={{ duration: 1.6, delay: 1.3, repeat: Infinity, repeatDelay: 2.6, ease: "easeInOut" }} />}
+        </motion.div>
+    </div>;
+}
+
+/** Eine Fähigkeit nach dem Urteil: Stufe und Bewertung; ein Aufstieg leuchtet auf, springt und vibriert. */
+function SkillRow({ skill, delay, live }: { skill: TastingResult["skills"][number]; delay: number; live: boolean }) {
+    const reduceMotion = useReducedMotion();
+    const up = skill.to > skill.from;
+    useEffect(() => {
+        if (!up || !live || reduceMotion) return;
+        const timer = window.setTimeout(pop, delay * 1000 + 250);
+        return () => window.clearTimeout(timer);
+    }, [up, live, reduceMotion, delay]);
+    return <motion.li className="relative flex items-center gap-3 border-t border-r-line/60 py-3"
+        initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay, duration: 0.35, ease }}>
+        {up && !reduceMotion && <motion.span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-xl bg-[linear-gradient(90deg,transparent,color-mix(in_oklab,var(--r-accent)_22%,transparent),transparent)]"
+            initial={{ opacity: 0, x: "-30%" }} animate={{ opacity: [0, 1, 0], x: ["-30%", "0%", "30%"] }} transition={{ delay: delay + 0.2, duration: 1.1, ease: "easeOut" }} />}
+        <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold text-r-ink">{skill.skill}</span>
+            {skill.rating !== undefined && <span className="block text-xs text-r-muted">Heute {skill.rating} von 10</span>}
+        </span>
+        <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
+            {up && skill.from > 0 && <span className="text-sm text-r-muted line-through decoration-r-muted/50">{skill.from}</span>}
+            {up && <motion.span initial={reduceMotion ? false : { y: 6, opacity: 0 }} animate={{ y: [6, -4, 0], opacity: 1 }} transition={{ delay: delay + 0.25, duration: 0.5 }}>
+                <ArrowUp size={14} className="inline text-r-accent" aria-hidden="true" />
+            </motion.span>}
+            <span className="text-xs text-r-muted">Stufe</span>
+            <span className={`font-display text-2xl leading-none font-semibold ${up ? "text-r-accent" : "text-r-ink"}`}>{skill.to}</span>
+        </span>
+        {up && <span className="sr-only">{skill.from === 0 ? "Neu gelernt" : `Aufgestiegen von Stufe ${skill.from}`}</span>}
+    </motion.li>;
+}
+
+/** Was dieses Urteil an Safran bringt. Neu verdient: Die Fäden fliegen aus der Summe in die Leiste. */
 function SaffronCard({ saffron, replay, onFlown }: { saffron: NonNullable<TastingResult["saffron"]>; replay: boolean; onFlown: () => void }) {
     const { fly } = useSaffron();
     const reduceMotion = useReducedMotion();
@@ -463,17 +536,19 @@ function SaffronCard({ saffron, replay, onFlown }: { saffron: NonNullable<Tastin
         return () => window.clearTimeout(timer);
     }, [replay, fly, saffron.before, saffron.total, reduceMotion]);
     return <motion.div data-follow data-saffron-card initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease }}
-        className="relative mt-5 overflow-hidden rounded-[1.75rem] border border-[#ff6a24]/35 bg-r-raised bg-[radial-gradient(circle_at_85%_0%,rgba(255,106,36,0.22),transparent_60%)] p-5">
-        <div className="flex items-center justify-between gap-3">
-            <p className="flex items-center gap-2 text-sm font-semibold text-r-ink"><SaffronIcon size={20} />Safran</p>
-            <span ref={ref} className="flex items-center gap-1 rounded-full bg-[linear-gradient(135deg,#d8341c,#ff7a2f)] px-3 py-1 text-sm font-black text-white tabular-nums shadow-[0_8px_20px_-8px_#ff6a24]">+{saffron.total}</span>
+        className="relative mt-6 flex items-center gap-4 border-t border-r-line/70 pt-6">
+        <motion.span className="relative grid h-14 w-14 shrink-0 place-items-center" initial={reduceMotion ? false : { scale: 0.4, rotate: -25 }} animate={{ scale: 1, rotate: 0 }}
+            transition={{ type: "spring", stiffness: 380, damping: 13, delay: 0.1 }}>
+            <span aria-hidden="true" className="absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(255,106,36,0.45),transparent_70%)] blur-md" />
+            <SaffronIcon size={40} />
+        </motion.span>
+        <div className="min-w-0 flex-1">
+            <p className="font-display text-[1.7rem] leading-tight font-semibold">
+                <span ref={ref} className="bg-[linear-gradient(135deg,#ff5a2a,#ffb347)] bg-clip-text text-transparent tabular-nums">+{saffron.total}</span>
+                <span className="ml-1.5 text-r-ink">Safran</span>
+            </p>
+            <p className="text-sm leading-6 text-r-muted">{saffron.items.map((item) => `${item.label} +${item.amount}`).join(" · ")}</p>
         </div>
-        <ul className="mt-3 space-y-1.5">
-            {saffron.items.map((item, index) => <motion.li key={item.key + item.label} initial={reduceMotion ? false : { opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.15 + index * 0.12 }}
-                className="flex items-center justify-between gap-3 text-sm text-r-muted">
-                <span>{item.label}</span><span className="font-semibold text-r-ink tabular-nums">+{item.amount}</span>
-            </motion.li>)}
-        </ul>
     </motion.div>;
 }
 
@@ -488,7 +563,7 @@ function VisitBonus({ name, points, from, to, replay }: { name: string; points: 
         className={`relative mt-2.5 overflow-hidden rounded-[1.5rem] border p-4 ${more ? "border-r-gold/60 bg-r-surface bg-[radial-gradient(circle_at_80%_0%,color-mix(in_oklab,var(--r-gold)_22%,transparent),transparent_65%)]" : "border-r-line bg-r-surface"}`}>
         <div className="flex items-center justify-between gap-3">
             <p className="text-sm font-semibold text-r-ink">{name} legt drauf</p>
-            <span className="rounded-full bg-r-accent px-3 py-1 text-sm font-black text-r-on-accent tabular-nums">+{points} Punkte</span>
+            <span className="font-display text-xl font-semibold text-r-accent tabular-nums">+{points} Punkte</span>
         </div>
         <div className="mt-2 flex items-center gap-3 text-r-ink">
             <span className="font-display text-2xl font-semibold tabular-nums">{from}</span>

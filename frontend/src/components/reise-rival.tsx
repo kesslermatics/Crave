@@ -3,10 +3,10 @@
 
 import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Swords } from "lucide-react";
+import { Crown, Swords } from "lucide-react";
 
 import { celebrate, pop, thud, tick, warn } from "@/lib/haptics";
-import { DUEL_LABELS, DuelOutcome, RivalDuel, RivalRecord, rivalSrc } from "@/lib/reise";
+import { DuelOutcome, RivalDuel, RivalRecord, rivalSrc } from "@/lib/reise";
 import { Burst, CountUp, ease } from "@/components/reise-ui";
 import { ShoutBurst, SpeedLines } from "@/components/reise-visit";
 
@@ -210,44 +210,63 @@ function Plates({ duel, score, photo, decided, counting }: { duel: RivalDuel; sc
     </div>;
 }
 
-/** Das Duell als Karte in der Verkostung (auch beim Nachschauen eines alten Versuchs). */
+const HEADLINE: Record<DuelOutcome, string> = { win: "gewonnen", loss: "verloren", draw: "unentschieden" };
+
+/** Das Duell in der Verkostung (auch beim Nachschauen): das Ergebnis als Satz, beide Teller wie Fotos auf dem Tisch,
+ *  die Krone fällt auf den Sieger, dann der Vergleich der Jury und seine Antwort als Sprechblase. */
 export function RivalCard({ duel, score, photo }: { duel: RivalDuel; score: number; photo?: string | null }) {
-    const color = OUTCOME_COLOR[duel.outcome];
+    const reduceMotion = useReducedMotion();
     const comparison = duel.comparison.trim() || fallbackComparison(duel, score);
-    return <div className="overflow-hidden rounded-[1.5rem] border bg-r-surface" style={{ borderColor: `color-mix(in oklab, ${RIVAL_COLOR} 45%, transparent)` }}>
-        <div className="flex items-center gap-3 border-b border-r-line px-4 py-3" style={{ background: `linear-gradient(110deg, color-mix(in oklab, ${RIVAL_COLOR} 18%, transparent), transparent 70%)` }}>
-            <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full border-2 bg-r-bg" style={{ borderColor: RIVAL_COLOR }}>
-                <img src={rivalSrc(duel.figure)} alt="" className="h-full w-full object-cover" draggable={false} />
-            </span>
-            <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-r-ink">{duel.rematch ? `Revanche gegen ${duel.name}` : `Duell gegen ${duel.name}`}</span>
-                <span className="block text-xs text-r-muted">Dein Rivale · {duel.level}</span>
-            </span>
-            <span className="shrink-0 rounded-full px-2.5 py-1 text-xs font-black uppercase" style={{ color: duel.outcome === "draw" ? "var(--r-ink)" : "#15100c", background: color }}>{DUEL_LABELS[duel.outcome]}</span>
+    const color = OUTCOME_COLOR[duel.outcome];
+    const sides = [
+        { key: "you", label: "Du", image: photo, points: score, won: duel.outcome === "win", tilt: -4 },
+        { key: "rival", label: duel.name, image: duel.image, points: duel.score, won: duel.outcome === "loss", tilt: 4 },
+    ];
+    return <section aria-label={`Duell gegen ${duel.name}`}>
+        <div className="flex items-start gap-3.5">
+            <img src={rivalSrc(duel.figure)} alt="" className="mt-0.5 h-12 w-12 shrink-0 rounded-full object-cover shadow-[0_0_0_2px_#120c08,0_0_0_4px_rgba(226,81,58,0.7)]" draggable={false} />
+            <div className="min-w-0">
+                <p className="font-display text-[1.45rem] leading-tight font-semibold text-r-ink">{duel.rematch ? "Revanche" : "Duell"} gegen {duel.name}: <span style={{ color }}>{HEADLINE[duel.outcome]}</span></p>
+                <p className="mt-0.5 text-sm text-r-muted">Dein Rivale, heute als {duel.level}</p>
+            </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 px-4 pt-4">
-            {[{ label: "Du", image: photo, points: score, won: duel.outcome === "win" }, { label: duel.name, image: duel.image, points: duel.score, won: duel.outcome === "loss" }].map((side) =>
-                <div key={side.label} className="text-center">
-                    <span className={`relative block aspect-square overflow-hidden rounded-2xl border-2 ${side.won ? "border-r-gold" : "border-r-line"}`}>
-                        {side.image ? <img src={side.image} alt={side.label === "Du" ? "Dein Teller" : `Der Teller von ${duel.name}`} className="h-full w-full object-cover" draggable={false} />
+
+        {/* Zwei Teller wie Fotos auf dem Tisch; die Krone fällt auf den Sieger. */}
+        <div className="relative mt-9 grid grid-cols-2 gap-5 px-2">
+            {sides.map((side, index) => <motion.div key={side.key} className="relative text-center"
+                initial={reduceMotion ? false : { opacity: 0, x: index ? 40 : -40, rotate: 0 }}
+                animate={{ opacity: !side.won && duel.outcome !== "draw" ? 0.62 : 1, x: 0, rotate: side.tilt, scale: side.won ? 1.04 : 1 }}
+                transition={{ type: "spring", stiffness: 220, damping: 20, delay: index * 0.08 }}>
+                {side.won && <motion.span aria-hidden="true" className="absolute -top-6 left-1/2 z-10 -translate-x-1/2 text-r-gold drop-shadow-[0_4px_10px_rgba(240,180,41,0.6)]"
+                    initial={reduceMotion ? false : { y: -40, opacity: 0, rotate: -30 }} animate={{ y: 0, opacity: 1, rotate: side.tilt * -1 }} transition={{ delay: 0.55, type: "spring", stiffness: 420, damping: 12 }}>
+                    <Crown size={30} fill="currentColor" />
+                </motion.span>}
+                <span className="relative block overflow-hidden rounded-xl bg-[#f3ece0] p-1.5 pb-7 shadow-[0_18px_30px_-14px_rgba(0,0,0,0.85)]">
+                    <span className="relative block aspect-square overflow-hidden rounded-md bg-r-surface">
+                        {side.image ? <img src={side.image} alt={index ? `Der Teller von ${duel.name}` : "Dein Teller"} className={`h-full w-full object-cover ${!side.won && duel.outcome !== "draw" ? "grayscale-[0.6]" : ""}`} draggable={false} />
                             : <span className="grid h-full w-full place-items-center text-3xl" aria-hidden="true">🍽️</span>}
                     </span>
-                    <span className="mt-1.5 block text-xs font-semibold text-r-muted">{side.label} · <b className={`text-base tabular-nums ${side.won ? "text-r-gold" : "text-r-ink"}`}>{side.points}</b></span>
-                </div>)}
+                    <span className="absolute inset-x-0 bottom-1.5 text-[13px] font-semibold text-[#3b2c20]">{side.label}</span>
+                </span>
+                <p className={`mt-3 font-display text-[2.1rem] leading-none font-semibold tabular-nums ${side.won ? "text-r-gold" : "text-r-ink"}`}>{side.points}</p>
+            </motion.div>)}
+            <motion.span aria-hidden="true" className="absolute top-[36%] left-1/2 z-20 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-[#f3ece0] bg-[#1a120d] font-display text-lg font-black text-[#f3ece0] italic shadow-[0_0_0_4px_rgba(26,18,13,0.6),0_10px_24px_rgba(0,0,0,0.6)]"
+                initial={reduceMotion ? false : { scale: 0, rotate: -40 }} animate={{ scale: 1, rotate: -8 }} transition={{ delay: 0.3, type: "spring", stiffness: 500, damping: 14 }}>VS</motion.span>
         </div>
-        <div className="space-y-2.5 px-4 pt-3 pb-4">
-            <p className="text-sm leading-6 text-r-ink">{comparison}</p>
-            {duel.line && <p className="relative rounded-2xl rounded-tl-sm border border-r-line bg-r-raised px-3.5 py-2.5 text-sm leading-6 text-r-ink">
-                <span className="mr-1.5 text-xs font-black uppercase" style={{ color: RIVAL_COLOR }}>{duel.name}:</span>„{duel.line}“
-            </p>}
-            {duel.flaws.length > 0 && <p className="text-xs leading-5 text-r-muted">Seine Schwächen heute: {duel.flaws.join(" · ")}</p>}
-            <p className="flex items-center gap-1.5 text-xs text-r-muted"><Swords size={13} aria-hidden="true" />Bilanz gegen {duel.name}: <b className="text-r-ink tabular-nums">{recordText(duel.record)}</b></p>
-            {duel.outcome !== "win" && <p className="rounded-xl bg-r-bg/50 px-3 py-2 text-xs leading-5 text-r-muted">
-                {duel.name} wartet an dieser Station auf deine Revanche – koch sie nochmal, dann tritt er wieder an.
-            </p>}
-            {duel.outcome === "win" && duel.rematch && <p className="text-xs font-semibold text-r-gold">Revanche geglückt.</p>}
-        </div>
-    </div>;
+
+        <p className="mt-6 text-[15px] leading-7 text-r-ink">{comparison}</p>
+        {duel.line && <div className="mt-4 flex items-start gap-3">
+            <img src={rivalSrc(duel.figure)} alt="" className="mt-1 h-8 w-8 shrink-0 rounded-full object-cover" draggable={false} />
+            <p className="relative rounded-2xl rounded-tl-md bg-r-raised px-4 py-2.5 text-[15px] leading-6 text-r-ink">
+                <span className="sr-only">{duel.name}: </span>„{duel.line}“
+            </p>
+        </div>}
+        <p className="mt-4 text-sm leading-6 text-r-muted">
+            Bilanz gegen {duel.name}: <span className="font-semibold text-r-ink tabular-nums">{recordText(duel.record)}</span>.
+            {duel.outcome !== "win" ? ` Er wartet an dieser Station auf deine Revanche – koch sie nochmal.` : duel.rematch ? " Revanche geglückt." : ""}
+            {duel.flaws.length > 0 && <span className="block text-r-muted/80">Seine Schwächen heute: {duel.flaws.join(", ")}.</span>}
+        </p>
+    </section>;
 }
 
 /** Kleines Abzeichen an der Station auf der Karte, sobald er dort war: gekreuzte Klingen, golden nach einem Sieg. */
