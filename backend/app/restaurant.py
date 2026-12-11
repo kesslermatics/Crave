@@ -419,7 +419,7 @@ Was die Jury an diesem Gericht festgestellt hat (die Notizen sind an den Koch ge
 
 Die Besuche, in dieser Reihenfolge: {reise.data(visits)}
 
-Schreib genau {len(visits)} Bewertungen, eine pro Besuch in derselben Reihenfolge. Jede hat name (ein Vorname oder Spitzname, gern mit Initiale, z. B. „Jana K.“) und text (1–2 Sätze, höchstens 220 Zeichen). Die Sterne stehen fest – der Text muss zu ihnen passen. Greif ein, zwei Dinge aus dem Besuch auf: was am Teller auffiel (faellt_auf), die Wartezeit, die Bedienung oder den Preis. Die Bedienung kennen Gäste beim Namen; den Koch nennen sie nur, wenn sie ihn sehen konnten (beim Imbiss mit offener Küche) oder wenn der Chef selbst da war.
+Schreib genau {len(visits)} Bewertungen, eine pro Besuch in derselben Reihenfolge. Jede hat name (ein Vorname oder Spitzname, gern mit Initiale, z. B. „Jana K.“) und text (1–2 Sätze, höchstens 220 Zeichen). Die Sterne stehen fest – der Text muss zu ihnen passen. Greif ein, zwei Dinge aus dem Besuch auf: was am Teller auffiel (faellt_auf), die Wartezeit, die Bedienung oder den Preis. Kurze Wartezeiten erwähnt kaum jemand; lange gern, aber wie ein Mensch und nicht minutengenau (z. B. „fast eine Dreiviertelstunde“). Die Bedienung kennen Gäste beim Namen; den Koch nennen sie nur, wenn sie ihn sehen konnten (beim Imbiss mit offener Küche) oder wenn der Chef selbst da war.
 Alles auf Deutsch, keine Markdown-Formatierung.
 {reise.json_format_instruction(ReviewsOut)}"""
 
