@@ -1098,6 +1098,7 @@ def curriculum_prompt(world: LearnWorld, profile: LearnProfile, previous: list[d
              (f"\nBisheriger Lehrplan auf diesem Weg (Daten): {data({'leitidee': curriculum.get('idea'), 'etappen': known})}" if known else "")
     spec = branch_of(curriculum, branch) or {}
     others = [item.get("title") for item in curriculum.get("branches", []) if item.get("key") != branch]
+    suggested = [item.get("title") for item in curriculum.get("suggestions") or []]
     if part == "spezial":
         task = (f"Die Person hat den Lehrplan der Welt „{world.name}“ abgeschlossen und öffnet einen eigenen Zweig: eine Spezialisierung auf "
                 f"{data(spec.get('title', ''))}: {data(spec.get('text', ''))} Schreib genau {count} Etappen für diesen Zweig, ab Etappe {start}: Profi-Niveau, "
@@ -1112,7 +1113,8 @@ def curriculum_prompt(world: LearnWorld, profile: LearnProfile, previous: list[d
         task = (f"Die Person hat den Lehrplan der Welt „{world.name}“ abgeschlossen und reist auf dem Hauptweg frei weiter: ohne Spezialgebiet, quer durch alles, "
                 f"was die Welt hergibt. Schreib die nächsten {count} Etappen, ab Etappe {start}: Profi-Niveau, abwechslungsreich (neue Küchen der Welt, Techniken, "
                 "Zutaten und Anlässe), aufbauend auf allem Bisherigen und ohne etwas zu wiederholen."
-                + (f" Für diese Spezialgebiete hat die Person eigene Zweige, die lässt der Hauptweg ihnen: {data(others)}." if others else ""))
+                + (f" Diese Spezialgebiete haben eigene Zweige oder sind als Zweige vorgeschlagen, die lässt der Hauptweg ihnen: {data(others + suggested)}."
+                   if others or suggested else ""))
         goal = "abwechslungsreich und anspruchsvoll, jede Etappe ein neues Feld"
     elif start == 1:
         task = f"Die Person hat gerade die Welt „{world.name}“ erschaffen. Schreib ihren Lehrplan."
