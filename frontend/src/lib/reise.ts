@@ -136,6 +136,8 @@ export type Region = {
     swapped?: boolean;
     /** Mit dieser Region wurde der Lehrplan oder eine Spezialisierung abgeschlossen. */
     milestone?: string | null;
+    /** null: der Hauptweg. Sonst der Zweig (Spezialisierung nach dem Lehrplan), zu dem die Region gehört. */
+    branch?: string | null;
 };
 export type WorldSummary = {
     id: string; name: string; emoji: string; icon: string | null; icon_pending: boolean;
@@ -169,15 +171,30 @@ export type World = WorldSummary & {
      *  frei sind und welche Station dein Wunsch würde. Darüber hinaus gibt es Extra-Wünsche im Laden. */
     wish: { allowed: number; left: number; target: string | null } | null;
     holiday: OpenHoliday | null;
-    /** Der Lehrplan der Welt, so weit er sichtbar ist: abgeschlossene Teile, die laufende Spezialisierung und nach einem
-     *  Abschluss die Wahl der nächsten. Kommende Etappen bleiben im Nebel. */
+    /** Der Lehrplan der Welt, so weit er sichtbar ist: abgeschlossene Teile und nach dem Lehrplan die Wege (Hauptweg und
+     *  Zweige) samt Vorschlägen für neue Zweige. Kommende Etappen bleiben im Nebel. Die Karte zeigt den Weg `active`. */
     course?: Course;
 };
 export type CourseOption = { title: string; emoji: string; text: string };
+/** Ein Weg der Welt nach dem Lehrplan: der Hauptweg (key null) oder ein Zweig mit eigenem Fortschritt ab der Abzweigung. */
+export type CoursePath = {
+    key: string | null; title: string; emoji: string; text: string;
+    /** Die höchste Region des Wegs; null, solange ein neuer Zweig seine erste Region noch plant. */
+    region: number | null;
+    planning: boolean;
+    /** Die Spezialisierung des Zweigs ist abgeschlossen; jetzt geht er in die Tiefe. */
+    specialized: boolean;
+};
 export type Course = {
-    completed: { title: string; kind: "lehrplan" | "spezialisierung"; region: number; date: string }[];
-    specialization: { title: string; emoji: string } | null;
-    choice: CourseOption[] | null;
+    completed: { title: string; kind: "lehrplan" | "spezialisierung"; region: number; branch: string | null; date: string }[];
+    /** Die letzte Region des Lehrplans: Ab hier gibt es Zweige. null bis zum Abschluss. */
+    fork: number | null;
+    active: string | null;
+    paths: CoursePath[];
+    suggestions: CourseOption[] | null;
+    /** Die KI schreibt gerade Vorschläge für Zweige. */
+    suggesting: boolean;
+    max_branches: number;
 };
 
 export type LessonCardKind = "warum" | "tipp" | "fehler" | "erkennen" | "wissen" | "zusatz" | "foto" | "letztes";

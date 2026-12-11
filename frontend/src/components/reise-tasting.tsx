@@ -511,8 +511,8 @@ function ExamOutcome({ result }: { result: ExamResult }) {
             <p className="mt-3 text-[11px] font-semibold tracking-[0.24em] text-r-gold uppercase">Abschluss</p>
             <p className="font-display text-2xl leading-tight font-semibold text-r-ink">{result.milestone.title}</p>
             <p className="mt-1 text-sm leading-6 text-r-muted">{result.milestone.kind === "lehrplan"
-                ? "Du hast den ganzen Lehrplan dieser Welt geschafft. Wie nach dem Studium wählst du jetzt dein Spezialgebiet – die Vorschläge warten auf der Karte im Nebel."
-                : "Spezialisierung gemeistert. Auf der Karte wartet die Wahl der nächsten."}</p>
+                ? "Du hast den ganzen Lehrplan dieser Welt geschafft. Ab hier gabelt sich dein Weg: Der Hauptweg geht frei weiter, und wie nach dem Studium kannst du Zweige öffnen – jeder ein eigenes Spezialgebiet. Du wechselst jederzeit."
+                : "Spezialisierung gemeistert. Dieser Zweig geht jetzt immer tiefer ins Spezialgebiet – oder du öffnest einen neuen."}</p>
         </div>}
         {certificate && <div className="relative overflow-hidden rounded-[1.5rem] border-4 border-double border-r-gold/70 bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklab,var(--r-gold)_22%,transparent),transparent_70%)] p-5 text-center">
             <motion.span {...pop} className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-r-gold text-[#3a2a00] shadow-[0_10px_26px_-8px_var(--r-gold)]"><Award size={32} aria-hidden="true" /></motion.span>

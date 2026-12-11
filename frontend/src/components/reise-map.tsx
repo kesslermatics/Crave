@@ -4,14 +4,13 @@
 
 import { MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Award, Crown, Flag, GraduationCap, Lock, RotateCcw, ScrollText, Sparkles, X } from "lucide-react";
+import { Award, Crown, Flag, GraduationCap, Lock, RotateCcw, ScrollText, Signpost, Sparkles, X } from "lucide-react";
 
 import { celebrate, pop } from "@/lib/haptics";
-import { Chef, EXAM_TITLES, GOLD_SEAL, GearKey, Region, Station, World, examPassed, examType, gearItem, gearSrc, regionPerfect, shortDate, specialLabel, stationLabel, stationStars, visitorSrc } from "@/lib/reise";
+import { Chef, CoursePath, EXAM_TITLES, GOLD_SEAL, GearKey, Region, Station, World, examPassed, examType, gearItem, gearSrc, regionPerfect, shortDate, specialLabel, stationLabel, stationStars, visitorSrc } from "@/lib/reise";
 import { ShineSweep } from "@/components/reise-collection";
 import { Burst, ChefPortrait, CyclingLine, Plate, Point, Seal, Stars, cssVars, ease, tint } from "@/components/reise-ui";
 import { SKIN_STYLES, SkinBackdrop, SkinRoad } from "@/components/reise-skins";
-import { SpecializationChoice } from "@/components/reise-course";
 
 export type { Point };
 
@@ -32,8 +31,6 @@ const GATE_ROOM = 110;
 
 /** Rechnet die Karte von unten nach oben aus (Start unten) und dreht sie danach für das DOM um. */
 function layout(world: World, width: number) {
-    // Wartet nach einem Abschluss die Wahl der Spezialisierung, braucht der Nebel Platz für die drei Vorschläge.
-    const fog = world.course?.choice?.length ? 680 : FOG;
     const center = width / 2;
     const swing = Math.min(width * 0.27, 118);
     const raw: (Omit<MapNode, "y"> & { up: number })[] = [];
@@ -64,7 +61,7 @@ function layout(world: World, width: number) {
     }
     // In einer neuen Welt (noch keine Region) sitzt der Nebel höher, damit der Planungs-Hinweis Abstand zum Start hat.
     const fogHead = up + (world.regions.length ? 100 : 160);
-    const height = up + fog;
+    const height = up + FOG;
     const flip = (value: number) => height - value;
     const nodes: MapNode[] = raw.map(({ up: value, ...node }) => ({ ...node, y: flip(value) }));
     const points: Point[] = [{ x: center, y: flip(70) }, ...nodes.map(({ x, y }) => ({ x, y })), { x: center, y: flip(up + 150) }];
@@ -99,7 +96,7 @@ function smoothPath(points: Point[]) {
 /** Feste Pseudo-Zufallszahl 0–1 – Deko soll bei jedem Render gleich liegen. */
 const seeded = (seed: number) => { const value = Math.sin(seed * 12.9898) * 43758.5453; return value - Math.floor(value); };
 
-export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, sparkle, onOpen, onRetryPlan, onSpecialize }: {
+export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, sparkle, onOpen, onRetryPlan }: {
     world: World;
     /** Rang der Person: bestimmt das Porträt des Kochs auf der Karte. */
     rankIndex: number; chef: Chef;
@@ -113,7 +110,6 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
     onOpen: (station: Station, region: Region, origin: Point) => void;
     onRetryPlan: () => void;
     /** Nach einem Abschluss: eine der vorgeschlagenen Spezialisierungen wählen. */
-    onSpecialize: (option: number) => Promise<void>;
 }) {
     const reduceMotion = useReducedMotion();
     const ref = useRef<HTMLDivElement>(null);
@@ -168,9 +164,12 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
     const skin = world.skin ? SKIN_STYLES[world.skin] ?? null : null;
     const bands = skin?.bands ?? 1;
     const allPath = smoothPath(map.points);
-    // Gerade abgeschlossen: Die KI sucht Spezialisierungen (noch keine gewählt).
+    // Gerade den Lehrplan abgeschlossen: Die KI sucht Zweige, der Hauptweg geht weiter. Oder ein neuer Zweig plant seine erste Region.
     const lastRegion = world.regions[world.regions.length - 1];
-    const finishing = Boolean(world.planning && lastRegion && !world.course?.specialization && world.course?.completed.some((item) => item.region === lastRegion.number));
+    const active = world.course?.active ?? null;
+    const branchStart = Boolean(active && lastRegion?.branch !== active);
+    const finishing = Boolean(!active && lastRegion && world.course?.completed.some((item) => item.kind === "lehrplan" && item.region === lastRegion.number));
+    const branches = new Map((world.course?.paths ?? []).map((path) => [path.key, path]));
     const donePath = smoothPath(map.donePoints);
     // Die Regionen tönen durchscheinend: Auf der normalen Karte sieht das aus wie vorher, auf einem Kartenstil bleibt dessen Fläche sichtbar.
     const wash = (tone: string, percent: number) => `color-mix(in oklab, ${tone} ${percent * bands}%, transparent)`;
@@ -244,7 +243,8 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
         </div>
 
         {/* Regions-Banner mit Wahrzeichen */}
-        {map.heads.map(({ region, y }) => <RegionBanner key={region.id} region={region} y={y} />)}
+        {map.heads.map(({ region, y }, index) => <RegionBanner key={region.id} region={region} y={y}
+            branch={region.branch && map.heads[index - 1]?.region.branch !== region.branch ? branches.get(region.branch) : undefined} />)}
 
         {/* Tore zwischen den Regionen: zu, bis die Prüfung bestanden ist – dann schwingen sie auf. */}
         {map.gates.map(({ region, y }) => <Gate key={region.id} y={y} open={region.exam_passed} gold={(region.exam_score ?? 0) >= GOLD_SEAL} />)}
@@ -278,12 +278,7 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
                 style={{ left: `${-10 + index * 28}%`, top: 220 + (index % 2) * 90 }}
                 animate={reduceMotion ? undefined : { x: [0, 40, 0] }} transition={{ duration: 9 + index * 2, repeat: Infinity, ease: "easeInOut" }} />)}
         </div>
-        {/* Abschluss: Statt der nächsten Region wartet im Nebel die Wahl der Spezialisierung. */}
-        {world.course?.choice?.length && !world.planning
-            ? <div className="absolute left-1/2 z-[6] w-[min(92%,420px)] -translate-x-1/2 -translate-y-full" style={{ top: map.fogHead + 80 }}>
-                <SpecializationChoice course={world.course} onChoose={onSpecialize} />
-            </div>
-            : <div className="absolute left-1/2 w-[min(80%,320px)] -translate-x-1/2 -translate-y-1/2 text-center" style={{ top: map.fogHead + 40 }}>
+        <div className="absolute left-1/2 w-[min(80%,320px)] -translate-x-1/2 -translate-y-1/2 text-center" style={{ top: map.fogHead + 40 }}>
             <motion.span className={`mx-auto grid h-16 w-16 place-items-center rounded-[1.25rem] border border-dashed border-r-muted/40 text-3xl ${world.planning ? "" : "opacity-60 blur-[1.5px]"}`}
                 animate={world.planning && !reduceMotion ? { opacity: [0.4, 1, 0.4], filter: ["blur(2px)", "blur(0px)", "blur(2px)"] } : undefined}
                 transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}>{world.upcoming.emoji}</motion.span>
@@ -292,8 +287,8 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
                 ? <>
                     <p className="font-display text-xl text-r-ink">Der Nebel lichtet sich …</p>
                     <PlanningDots />
-                    <div className="mt-2 min-h-10"><CyclingLine lines={finishing ? FINISH_LINES : world.regions.length ? PLAN_LINES : FIRST_PLAN_LINES} className="text-xs leading-5 text-r-muted" /></div>
-                    <p className="text-[11px] text-r-muted/70">{world.regions.length ? "Dauert etwa eine halbe Minute." : "Beim ersten Mal etwa eine Minute."}</p>
+                    <div className="mt-2 min-h-10"><CyclingLine lines={branchStart ? BRANCH_LINES : finishing ? FINISH_LINES : world.regions.length ? PLAN_LINES : FIRST_PLAN_LINES} className="text-xs leading-5 text-r-muted" /></div>
+                    <p className="text-[11px] text-r-muted/70">{world.regions.length && !branchStart ? "Dauert etwa eine halbe Minute." : "Dauert etwa eine Minute."}</p>
                 </>
                 : world.plan_error
                     ? <>
@@ -304,15 +299,22 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
                         </button>
                     </>
                     : <><p className="font-display text-xl text-r-ink/70">Noch im Nebel</p><p className="mt-1 text-xs leading-5 text-r-muted">Besteh die Prüfung, dann lichtet sich der Nebel.</p></>}
-        </div>}
+        </div>
     </div>;
 }
 
-/** Nach einem Abschluss sucht die KI Spezialisierungen. */
+/** Nach dem Lehrplan: Die KI sucht Zweige, dann plant sie die nächste Region des Hauptwegs. */
 const FINISH_LINES = [
-    "Abgeschlossen! Die KI sieht sich deinen Weg an …",
-    "Welche Spezialgebiete passen zu dir? …",
-    "Drei Vorschläge werden vorbereitet …",
+    "Lehrplan geschafft! Hier gabelt sich dein Weg …",
+    "Die KI sucht Spezialgebiete für deine Zweige …",
+    "Der Hauptweg geht frei weiter …",
+];
+
+/** Ein neuer Zweig: erst der Lehrplan der Spezialisierung, dann seine erste Region. */
+const BRANCH_LINES = [
+    "Dein neuer Zweig zweigt ab …",
+    "Die KI schreibt den Lehrplan deines Spezialgebiets …",
+    "Die erste Region des Zweigs entsteht …",
 ];
 
 /** In einer neuen Welt schreibt die KI zuerst ihren Lehrplan, dann die erste Region. */
@@ -350,7 +352,7 @@ function PlanningDots() {
 
 /** Banner am Anfang einer Region, ihr Wahrzeichen steht obendrauf. Eine perfekte Region (jede Station drei Sterne,
  *  Gold-Siegel) wird golden – wird sie es, während die Karte offen ist, gibt es ein Feuerwerk. */
-function RegionBanner({ region, y }: { region: Region; y: number }) {
+function RegionBanner({ region, y, branch }: { region: Region; y: number; branch?: CoursePath }) {
     const reduceMotion = useReducedMotion();
     const perfect = regionPerfect(region);
     const gold = (region.exam_score ?? 0) >= GOLD_SEAL;
@@ -373,6 +375,8 @@ function RegionBanner({ region, y }: { region: Region; y: number }) {
             style={{ paddingTop: LANDMARK_OVERLAP + 10, background: tint(perfect ? `color-mix(in oklab, ${region.tone} 30%, var(--r-gold))` : region.tone, perfect ? 30 : 34) }}>
             {perfect && <ShineSweep />}
             {perfect && <span className="absolute top-3 right-3 flex items-center gap-1 rounded-full bg-r-gold px-2 py-0.5 text-[10px] font-bold text-[#3a2a00] shadow-md"><Crown size={11} aria-hidden="true" />Perfekt</span>}
+            {branch && <p className="mx-auto mb-1.5 flex w-fit items-center gap-1.5 rounded-full border border-r-gold/60 bg-r-bg/50 px-2.5 py-0.5 text-[11px] font-bold text-r-gold">
+                <Signpost size={12} aria-hidden="true" />Zweig: <span aria-hidden="true">{branch.emoji}</span>{branch.title}</p>}
             <p className="text-[10px] font-semibold tracking-[0.2em] text-r-muted uppercase">Region {region.number}</p>
             <p className="font-display text-[1.6rem] leading-tight font-semibold text-r-ink">{region.name}</p>
             <p className="mx-auto mt-0.5 max-w-[19rem] text-xs leading-5 text-r-muted">{region.theme}</p>

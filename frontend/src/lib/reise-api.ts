@@ -58,6 +58,10 @@ export const reiseApi = {
     repaint: (worldId: string, target: "icon" | "landmark", hint: string, regionId?: string) =>
         api<World>(`/reise/worlds/${worldId}/repaint`, { method: "POST", body: { target, hint, region_id: regionId ?? null } }),
     /** Nach einem Abschluss: eine der vorgeschlagenen Spezialisierungen wählen; ihre Etappen und die nächste Region folgen im Hintergrund. */
-    specialize: (worldId: string, option: number) => api<World>(`/reise/worlds/${worldId}/specialize`, { method: "POST", body: { option } }),
+    /** Neuer Zweig nach dem Lehrplan: ein Vorschlag (option) oder ein eigenes Spezialgebiet (text, die KI prüft es). */
+    openBranch: (worldId: string, body: { option: number } | { text: string }) => api<World>(`/reise/worlds/${worldId}/branches`, { method: "POST", body }),
+    /** Die Karte auf einen anderen Weg stellen: einen Zweig oder den Hauptweg (null). */
+    switchBranch: (worldId: string, key: string | null) => api<World>(`/reise/worlds/${worldId}/branch`, { method: "PUT", body: { key } }),
+    suggestions: (worldId: string) => api<World>(`/reise/worlds/${worldId}/suggestions`, { method: "POST" }),
     chat: (stageId: string, text: string, photo?: string | null) => api<{ chat: ChatMessage[] }>(`/reise/stages/${stageId}/chat`, { method: "POST", body: { text, photo: photo ?? null } }),
 };

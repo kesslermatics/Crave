@@ -18,11 +18,13 @@ import { Guestbook } from "@/components/reise-visit";
 import { ThemeForm } from "@/components/reise-theme";
 import { SaffronBar, SaffronIcon, SaffronProvider, useSaffron } from "@/components/reise-saffron";
 import { Shop } from "@/components/reise-shop";
-import { Milestones } from "@/components/reise-course";
+import { ForkCard, Milestones, NewBranch, PathBar } from "@/components/reise-course";
 import { ChefPortrait, XpBar, cssVars, ease } from "@/components/reise-ui";
 import { Toast, useToast } from "@/components/toast";
 
 const WORLD_KEY = "crave_reise_world";
+/** Welten, deren Abzweigungs-Karte weggeklickt wurde („Später“); der Umschalter bleibt. */
+const FORK_LATER_KEY = "crave_reise_fork_later";
 const NO_EXAMS: number[] = [];
 
 type Layer =
@@ -67,7 +69,11 @@ function ReiseApp() {
     const [arrivedFrom, setArrivedFrom] = useState<string | null>(null);
     const [shaking, setShaking] = useState<string | null>(null);
     const [layer, setLayer] = useState<Layer | null>(null);
-    const [sheet, setSheet] = useState<"worlds" | "profile" | "lexicon" | "wish" | "theme" | "shop" | null>(null);
+    const [sheet, setSheet] = useState<"worlds" | "profile" | "lexicon" | "wish" | "theme" | "shop" | "branch" | null>(null);
+    // Zweige: der Vorschlag, mit dem das Blatt aufgeht, und der Weg, auf den gerade umgeschaltet wird (undefined: keiner).
+    const [branchPick, setBranchPick] = useState<number | null>(null);
+    const [switching, setSwitching] = useState<string | null | undefined>(undefined);
+    const [forkLater, setForkLater] = useState<string[]>(() => typeof window === "undefined" ? [] : JSON.parse(localStorage.getItem(FORK_LATER_KEY) ?? "[]"));
     const [archiveOpen, setArchiveOpen] = useState(false);
     const [sparkle, setSparkle] = useState<string | null>(null);
     const [deleting, setDeleting] = useState<string | null>(null);
@@ -129,7 +135,7 @@ function ReiseApp() {
     // Solange die KI im Hintergrund arbeitet (Region planen, Icon malen, Station kochen, Prüfung bewerten), die Karte nachladen.
     // Eine Prüfung schaltet erst mit dem Urteil weiter – das soll auch ankommen, wenn man die Verkostung vorher schließt.
     // Solange eine Ebene offen ist, wartet das, damit Tor und Koch sichtbar weiterziehen.
-    const busy = Boolean(shownWorld && (shownWorld.planning || shownWorld.icon_pending || shownWorld.regions.some((region) => region.landmark.pending) || allStations.some(({ station }) =>
+    const busy = Boolean(shownWorld && (shownWorld.planning || shownWorld.course?.suggesting || shownWorld.icon_pending || shownWorld.regions.some((region) => region.landmark.pending) || allStations.some(({ station }) =>
         station.phase === "generating" || (!layer && station.kind === "exam" && station.attempts.some((attempt) => attempt.phase === "judging")))));
     useEffect(() => {
         if (!busy || !worldId) return;
@@ -277,6 +283,34 @@ function ReiseApp() {
         }
     }
 
+    /** Auf einen anderen Weg der Welt umschalten: Hauptweg oder Zweig, jeder mit eigenem Fortschritt. */
+    async function switchPath(key: string | null) {
+        if (!shownWorld) return;
+        setSwitching(key);
+        try {
+            const next = await reiseApi.switchBranch(shownWorld.id, key);
+            dive();
+            setWorld(next);
+            setWorlds((list) => list?.map((item) => item.id === next.id ? summarize(next) : item) ?? list);
+        } catch (error) {
+            warn();
+            show(message(error));
+        }
+        setSwitching(undefined);
+    }
+
+    function openBranchSheet(option: number | null) {
+        setBranchPick(option);
+        setSheet("branch");
+    }
+
+    /** Abzweigungs-Karte wegklicken: Zweige gibt es weiter über den Umschalter. */
+    function forkLaterFor(id: string) {
+        const next = [...forkLater.filter((item) => item !== id), id];
+        setForkLater(next);
+        localStorage.setItem(FORK_LATER_KEY, JSON.stringify(next));
+    }
+
     /** Thema gesetzt, gewechselt oder herausgenommen. */
     function themed(next: World, note: string) {
         setWorld(next);
@@ -387,9 +421,6 @@ function ReiseApp() {
                                     <div className="mt-2 flex flex-wrap gap-1.5">
                                         <span className="flex items-center gap-1.5 rounded-full bg-r-accent/15 px-2.5 py-1 text-[11px] font-semibold text-r-accent"><UtensilsCrossed size={12} aria-hidden="true" />Jede Station: {shownWorld.meal}</span>
                                         {shownWorld.rules.map((rule) => <span key={rule} className="rounded-full border border-r-line px-2.5 py-1 text-[11px] font-semibold text-r-muted">{rule}</span>)}
-                                        {shownWorld.course?.specialization && <span className="flex items-center gap-1.5 rounded-full border border-r-gold/50 bg-r-gold/15 px-2.5 py-1 text-[11px] font-bold text-r-gold">
-                                            <span aria-hidden="true">{shownWorld.course.specialization.emoji}</span>Spezialisierung: {shownWorld.course.specialization.title}
-                                        </span>}
                                         {shownWorld.theme
                                             ? <button type="button" onClick={() => { tick(); setSheet("theme"); }} aria-label={`Thema: ${shownWorld.theme.label}. Ändern oder herausnehmen`}
                                                 className="flex items-center gap-1.5 rounded-full bg-r-accent px-2.5 py-1 text-[11px] font-bold text-r-on-accent transition active:scale-95">
@@ -400,6 +431,11 @@ function ReiseApp() {
                                                 <Palette size={12} aria-hidden="true" />Thema wählen
                                             </button>}
                                     </div>
+                                    {shownWorld.course?.fork != null && <PathBar course={shownWorld.course} switching={switching} onSwitch={switchPath} onNew={() => openBranchSheet(null)} />}
+                                    <AnimatePresence initial={false}>
+                                        {shownWorld.course?.fork != null && shownWorld.course.paths.length === 1 && !forkLater.includes(shownWorld.id)
+                                            && <ForkCard key="fork" course={shownWorld.course} onOpen={openBranchSheet} onLater={() => forkLaterFor(shownWorld.id)} />}
+                                    </AnimatePresence>
                                     {shownWorld.holiday && <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}
                                         className="mt-3 flex items-center gap-3 rounded-2xl border border-r-gold/40 bg-r-gold/10 px-4 py-3">
                                         <motion.span animate={{ rotate: [0, -10, 10, -6, 0] }} transition={{ duration: 1.2, repeat: Infinity, repeatDelay: 2.4 }} className="text-2xl leading-none" aria-hidden="true">{shownWorld.holiday.emoji}</motion.span>
@@ -422,14 +458,9 @@ function ReiseApp() {
                                     </AnimatePresence>
                                 </div>
                                 <div className="mx-auto max-w-2xl pb-[calc(5rem+env(safe-area-inset-bottom))]">
-                                    <motion.div key={shownWorld.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, ease }}>
-                                        <ReiseMap world={shownWorld} rankIndex={progress.index} chef={chef} gear={latestGear} arrivedFrom={arrivedFrom} shaking={shaking} sparkle={sparkle} onOpen={onOpen} onRetryPlan={retryPlan}
-                                            onSpecialize={async (option) => {
-                                                const next = await reiseApi.specialize(shownWorld.id, option);
-                                                setWorld(next);
-                                                const chosen = next.course?.specialization;
-                                                if (chosen) show(`Spezialisierung „${chosen.title}“ – die nächste Region wird geplant.`);
-                                            }} />
+                                    {/* Jeder Weg ist eine eigene Karte: Beim Umschalten blendet sie neu ein. */}
+                                    <motion.div key={`${shownWorld.id}-${shownWorld.course?.active ?? "main"}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, ease }}>
+                                        <ReiseMap world={shownWorld} rankIndex={progress.index} chef={chef} gear={latestGear} arrivedFrom={arrivedFrom} shaking={shaking} sparkle={sparkle} onOpen={onOpen} onRetryPlan={retryPlan} />
                                     </motion.div>
                                 </div>
                             </>}
@@ -549,6 +580,14 @@ function ReiseApp() {
                     }} />
                 </Sheet>}
                 {sheet === "lexicon" && <Sheet key="lexicon" title="Lexikon" onClose={() => setSheet(null)}><LexiconView /></Sheet>}
+                {sheet === "branch" && shownWorld?.course?.fork != null && <Sheet key="branch" title="Neuer Zweig" onClose={() => setSheet(null)}>
+                    <NewBranch world={shownWorld} initial={branchPick} onWorld={setWorld} onOpened={(next, title) => {
+                        setWorld(next);
+                        setWorlds((list) => list?.map((item) => item.id === next.id ? summarize(next) : item) ?? list);
+                        setSheet(null);
+                        show(`Zweig „${title}“ geöffnet – seine erste Region wird geplant.`);
+                    }} />
+                </Sheet>}
                 {sheet === "theme" && shownWorld && <Sheet key="theme" title="Thema der Welt" onClose={() => setSheet(null)}>
                     <ThemeForm world={shownWorld} onChanged={themed} />
                 </Sheet>}

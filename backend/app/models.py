@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, String, Table, Text, Uuid, func
+from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, Enum, Float, ForeignKey, Index, Integer, String, Table, Text, Uuid, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -336,19 +336,25 @@ class LearnWorld(Base):
     archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     # Phase 7: the map style bought in the shop (SKINS in backend/app/reise.py); None is the normal map.
     skin: Mapped[str | None] = mapped_column(String(20))
-    # The world's own curriculum, written by the AI when the world is created (continued when it runs out):
-    # {"idea": the learning idea of this world, "stages": [{"region", "title", "focus", "techniques", "angle"}]}.
+    # The world's own curriculum, written by the AI when the world is created, and its branches after it (docs/reise.md →
+    # Lehrplan der Welt): {"idea", "stages": [{"region", "branch", "part", "title", "focus", "techniques", "angle"}],
+    # "completed": [...], "fork": last region of the curriculum, "branches": [{"key", "title", "emoji", "text", "start"}],
+    # "active": the branch on the map (None: the main path), "suggestions": [...], "planning_for": paths being planned}.
     curriculum: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
 class LearnRegion(Base):
     __tablename__ = "learn_regions"
-    __table_args__ = (Index("ix_learn_regions_world_number", "world_id", "number", unique=True),)
+    # Region numbers count per path: the main path and every branch (specialization) after the fork have their own.
+    __table_args__ = (Index("ix_learn_regions_world_branch_number", "world_id", text("coalesce(branch, '')"), "number", unique=True),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     world_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("learn_worlds.id", ondelete="CASCADE"), nullable=False)
     number: Mapped[int] = mapped_column(Integer, nullable=False)
+    # None: the main path (the curriculum and, after it, the free journey). A key: a branch the person opened after the
+    # curriculum, e.g. a specialization in pasta (LearnWorld.curriculum["branches"]).
+    branch: Mapped[str | None] = mapped_column(String(40))
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     emoji: Mapped[str] = mapped_column(String(16), nullable=False)
     theme: Mapped[str] = mapped_column(Text, nullable=False)

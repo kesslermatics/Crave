@@ -51,7 +51,14 @@ Die Gerichte-Spalte rechnet mit einem Schnitt von 75 Punkten und +10 % für Foto
 
 **Lehrplan der Welt** (seit 11.12.2026): Beim Erschaffen schreibt die KI einen eigenen Lehrplan für genau diese Welt: eine Leitidee (was man hier lernt, z. B. bei „Cut & Diät“ satt essen mit wenig Kalorien und viel Protein: Volumen, magere Proteinquellen, Saucen ohne Sahne, Ersatzprodukte) und acht Etappen von den Grundlagen des Formats bis zur Meisterschaft (beim Backen beginnt es mit Abwiegen und Teigarten, bei Bowls mit dem Quellen von Getreide, bei Kaffee mit Mahlgrad und Extraktion). Jede Etappe hat Titel, Lernziel, Kerntechniken und ihren Bezug zum Ziel der Welt. Jede neue Region setzt eine Etappe um; die Lektionen kennen die Leitidee und greifen sie in den Lernkarten auf, und damit auch die Theoriefragen. Welten von vorher bekommen ihren Lehrplan (acht Etappen ab der nächsten Region), wenn ihre nächste Region geplant wird. Fällt die KI dafür aus, wird die Region trotzdem geplant, mit dem allgemeinen Aufbau. Der Lehrplan wird nicht angezeigt – kommende Etappen bleiben im Nebel (`learn_worlds.curriculum`).
 
-**Abschluss und Spezialisierung** (wie ein Master nach dem Studium): Mit der bestandenen Prüfung der letzten Etappe ist der Lehrplan der Welt abgeschlossen – eine Karte in der Verkostung, ein Band am Regions-Banner, ein Eintrag unter „Abschlüsse“ im Profil und 150 Safran. Statt der nächsten Region schlägt die KI im Nebel drei Spezialisierungen vor, die zur Welt und zum bisher Gekochten passen (z. B. in einer Wok-Welt gebratene Nudeln und Reis, Sichuan oder Wok-Saucen). Die gewählte bekommt drei Etappen, also drei Regionen, auf Profi-Niveau; ihr Titel steht als Chip bei der Welt. Mit ihrer letzten Prüfung ist sie abgeschlossen (100 Safran), und die nächste Wahl kommt – ohne schon gemachte Spezialisierungen. Kommt es ohne Wahl zum Ende des Plans (nur nach einem Ausfall), schreibt die KI drei Etappen weiter.
+**Abschluss und Zweige** (wie ein Master nach dem Studium): Mit der bestandenen Prüfung der letzten Etappe ist der Lehrplan der Welt abgeschlossen – eine Karte in der Verkostung, ein Band am Regions-Banner, ein Eintrag unter „Abschlüsse“ im Profil und 150 Safran. Hier gabelt sich die Welt (die Abzweigung):
+
+- **Der Hauptweg** geht von selbst weiter, ohne Spezialgebiet und ohne Ende: Die KI schreibt immer drei Etappen auf Profi-Niveau weiter, quer durch alles, was die Welt hergibt (neue Küchen, Techniken, Zutaten, Anlässe), und lässt die Gebiete der Zweige aus.
+- **Zweige** öffnet man selbst, beliebig viele (höchstens acht pro Welt): aus drei Vorschlägen der KI, die zur Welt und zum Lehrplan passen (z. B. in einer Mittagessen-Welt Nudeln, Reisgerichte oder Sichuan), oder mit einem eigenen Spezialgebiet, das die KI wie ein Thema prüft (passt es nicht zu Format, Regeln oder Küchenprofil, sagt sie warum und schlägt etwas vor). Jeder Zweig beginnt an der Abzweigung, hat eigene Regionen (ihre Nummern zählen ab der Abzweigung weiter), eine eigene aktuelle Station und einen eigenen Fortschritt. Er bekommt drei Etappen Spezialisierung; mit deren letzter Prüfung ist sie abgeschlossen (100 Safran, Band, Abschluss im Profil), danach geht der Zweig immer tiefer ins Spezialgebiet, wieder drei Etappen nach der anderen.
+- **Wechseln** geht jederzeit über „Deine Wege“ oben bei der Welt; die Karte zeigt immer einen Weg: den Hauptweg, oder einen Zweig samt dem Hauptweg bis zur Abzweigung. Bis zum ersten Zweig steht dort eine Karte mit den Vorschlägen (wegklickbar), die erste Region eines Zweigs trägt sein Schild. XP, Sterne, Safran, Fähigkeiten und Prüfungs-Hürden zählen auf allen Wegen gleich; Wunsch- und Trainingsstationen gehören zum Weg auf der Karte.
+- **Nie doppelt:** Jede neue Region bekommt die zuletzt gekochten Gerichte aller Welten und Wege als Verbot; was trotzdem gleich heißt wie ein Gericht von früher, plant die KI einmal neu.
+
+Läuft der Lehrplan ohne aufgezeichneten Abschluss aus (nur nach einem Ausfall), geht der Hauptweg frei weiter und die Abzweigung wird nachgetragen. Technisch: `learn_regions.branch` (leer für den Hauptweg), im Lehrplan `fork`, `branches`, `active`, `suggestions` und pro Weg, was gerade geplant wird oder fehlgeschlagen ist.
 
 ## Küchenprofil (global)
 
@@ -248,7 +255,7 @@ Safran ist die Währung der Reise (Phase 7). Die Preise sind bewusst hoch, damit
 | Regionsprüfung zum ersten Mal bestanden | 30 (Gesellenprüfung 100, Meisterprüfung 200) |
 | Erstes Gold-Siegel einer Region | 30 |
 | Region wird perfekt | 50 |
-| Lehrplan der Welt abgeschlossen / Spezialisierung abgeschlossen | 150 / 100 |
+| Lehrplan der Welt abgeschlossen / Spezialisierung eines Zweigs abgeschlossen | 150 / 100 |
 | Besuch hat ein Urteil gesprochen | 10 (Ramsay 40) |
 | Sterne-Inspektion bestanden | 100 |
 

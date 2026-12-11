@@ -117,6 +117,11 @@ async def initialize_database() -> None:
             await connection.execute(text(f"ALTER TABLE learn_stages ADD COLUMN IF NOT EXISTS {column}"))
         for column in ("saffron INTEGER NOT NULL DEFAULT 0", "objection JSONB", "review JSONB"):
             await connection.execute(text(f"ALTER TABLE learn_attempts ADD COLUMN IF NOT EXISTS {column}"))
+        # Branches after the curriculum: region numbers count per path (main path or branch).
+        await connection.execute(text("ALTER TABLE learn_regions ADD COLUMN IF NOT EXISTS branch VARCHAR(40)"))
+        await connection.execute(text("DROP INDEX IF EXISTS ix_learn_regions_world_number"))
+        await connection.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_learn_regions_world_branch_number ON learn_regions (world_id, coalesce(branch, ''), number)"))
 
     await extend_recipe_type_enum()
     await backfill_thumbnails()
