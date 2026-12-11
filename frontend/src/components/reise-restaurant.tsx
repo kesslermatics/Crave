@@ -707,52 +707,105 @@ function Tabs({ tab, onTab, detail }: { tab: Tab; onTab: (tab: Tab) => void; det
     </div>;
 }
 
-const TABLE_SPOTS = [[18, 64], [42, 66], [66, 64], [30, 84], [56, 85], [82, 83], [8, 84], [90, 66], [44, 48], [70, 47]] as const;
-const WALL_ITEMS = ["herd", "spuelmaschine", "kuehltheke", "bar", "kasse"] as const;
+/* Der Gastraum als isometrischer Raum: eine Raute als Holzboden, links und rechts eine Wand. Ein Punkt auf dem Boden ist
+ * (gx, gy): gx läuft an der rechten Wand entlang nach vorn, gy an der linken. Alles steht mit dem Fuß auf seinem Punkt. */
+const ROOM = { w: 350, h: 290, back: [175, 118], right: [342, 200], left: [8, 200], wall: 112 } as const;
 
-/** Der Gastraum: Wand mit Fenster und Vertäfelung, Holzboden; was gekauft ist, steht an seinem Platz, freie Tischplätze
- *  sind gestrichelt. Ein neues Teil ploppt herein. */
+function floorPoint(gx: number, gy: number) {
+    const [bx, by] = ROOM.back;
+    return { x: bx + gx * (ROOM.right[0] - bx) + gy * (ROOM.left[0] - bx), y: by + gx * (ROOM.right[1] - by) + gy * (ROOM.left[1] - by) };
+}
+
+type Placed = { key: string; item: string; gx: number; gy: number; size: number; ghost?: boolean; delay?: number };
+// Die Technik an der rechten Wand, Tische im Raum, Pflanzen in den Ecken, der Sessel an der linken Wand.
+const WALL_SPOTS: Record<string, [number, number]> = { herd: [0.16, 0.08], spuelmaschine: [0.33, 0.08], kuehltheke: [0.5, 0.08], bar: [0.67, 0.08], kasse: [0.84, 0.1] };
+const TABLE_GRID: [number, number][] = [[0.42, 0.42], [0.68, 0.36], [0.36, 0.68], [0.66, 0.64], [0.9, 0.42], [0.42, 0.92], [0.9, 0.7], [0.66, 0.9], [0.16, 0.42], [0.9, 0.92]];
+
+/** Der Gastraum: Was gekauft ist, steht mit weichem Schatten an seinem Platz, freie Tischplätze sind gestrichelt.
+ *  Ein neues Teil fällt von oben herein und federt. */
 function Room({ detail, bought }: { detail: RestaurantDetail; bought: string | null }) {
     const reduceMotion = useReducedMotion();
     const has = (key: string) => (detail.equipment[key] ?? 0) > 0;
     const fresh = bought?.split("-")[0];
-    const appear = (key: string, delay = 0) => ({ initial: reduceMotion || fresh !== key ? false : { scale: 0, y: -30 }, animate: { scale: 1, y: 0 },
-        transition: { type: "spring" as const, stiffness: 380, damping: 13, delay } });
-    const wall = WALL_ITEMS.filter(has);
+    const placed: Placed[] = [
+        ...Object.entries(WALL_SPOTS).filter(([key]) => has(key)).map(([key, [gx, gy]]) => ({ key, item: key, gx, gy, size: 58 })),
+        ...TABLE_GRID.slice(0, detail.tables_max).map(([gx, gy], index) => ({ key: `tisch-${index}`, item: "tisch", gx, gy, size: 60, ghost: index >= detail.tables })),
+        ...(has("pflanzen") ? [{ key: "pflanze-a", item: "pflanzen", gx: 0.05, gy: 0.9, size: 70 }, { key: "pflanze-b", item: "pflanzen", gx: 0.95, gy: 0.06, size: 62, delay: 0.1 }] : []),
+        ...(has("pausenraum") ? [{ key: "pausenraum", item: "pausenraum", gx: 0.07, gy: 0.6, size: 60 }] : []),
+    ].sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy));
+    const pct = (x: number, y: number) => ({ left: `${(x / ROOM.w) * 100}%`, top: `${(y / ROOM.h) * 100}%` });
+    const drop = (key: string, delay = 0) => ({ initial: reduceMotion || fresh !== key ? false : { y: -60, opacity: 0, scale: 0.8 }, animate: { y: 0, opacity: 1, scale: 1 },
+        transition: { type: "spring" as const, stiffness: 340, damping: 14, delay } });
+    const back = ROOM.back, left = ROOM.left, right = ROOM.right, front = [back[0] + (right[0] - back[0]) + (left[0] - back[0]), back[1] + (right[1] - back[1]) + (left[1] - back[1])];
+    const top = (point: readonly number[]) => `${point[0]},${point[1] - ROOM.wall}`;
+    const wallSkew = Math.atan2(right[1] - back[1], right[0] - back[0]) * (180 / Math.PI);
+    const firstTable = TABLE_GRID[0];
     return <section className="mt-6">
-        <div className="relative h-[290px] overflow-hidden rounded-[1.6rem] shadow-[inset_0_0_40px_rgba(0,0,0,0.5)]"
-            style={{ background: "linear-gradient(to bottom, #4a3324 0%, #3d2a1e 50%, #2d1f16 51%, #2d1f16 54%, #5a3e2a 54.5%, #4a3222 100%)" }}>
-            {/* Holzboden und Vertäfelung */}
-            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[46%] [background:repeating-linear-gradient(90deg,transparent_0_46px,rgba(0,0,0,0.18)_46px_48px)]" />
-            <span aria-hidden="true" className="absolute inset-x-0 top-[38%] h-[13%] [background:repeating-linear-gradient(90deg,#3a281c_0_30px,#33231a_30px_32px)] opacity-80" />
-            {/* Fenster mit der Nacht draußen */}
-            <span aria-hidden="true" className="absolute top-[8%] left-[6%] block h-[24%] w-[22%] rounded-t-full border-4 border-[#6b4a33] bg-[linear-gradient(to_bottom,#1b1d3a,#3a2a3d)]">
-                <span className="absolute top-[30%] left-[30%] block h-1 w-1 rounded-full bg-[#fff6d8]" /><span className="absolute top-[55%] left-[65%] block h-1 w-1 rounded-full bg-[#fff6d8]/70" />
-            </span>
-            {/* Warmes Licht */}
-            <span aria-hidden="true" className="absolute inset-0" style={{ background: `radial-gradient(ellipse at 50% 20%, rgba(255,190,110,${0.12 + 0.18 * (has("lampen") ? 1 : 0)}), transparent 65%)` }} />
-            {has("lampen") && [30, 55, 80].map((x, index) => <motion.img key={`lamp-${x}`} src={interiorSrc("lampen")} alt="" className="absolute top-[-6px] h-12 w-12 -translate-x-1/2 object-contain" style={{ left: `${x}%` }} {...appear("lampen", index * 0.08)} />)}
-            {has("bilder") && <motion.img src={interiorSrc("bilder")} alt="" className="absolute top-[9%] left-[34%] h-16 w-16 object-contain" {...appear("bilder")} />}
-            {has("musik") && <motion.img src={interiorSrc("musik")} alt="" className="absolute top-[14%] right-[6%] h-14 w-14 object-contain" {...appear("musik")} />}
-            {/* Theke und Technik an der Wand */}
-            <div className="absolute inset-x-[3%] top-[24%] flex items-end justify-center gap-0.5">
-                {wall.map((key) => <motion.img key={key} src={interiorSrc(key)} alt="" className="h-16 w-16 object-contain drop-shadow-[0_6px_6px_rgba(0,0,0,0.5)]" {...appear(key)} />)}
-            </div>
-            {has("pausenraum") && <motion.img src={interiorSrc("pausenraum")} alt="" className="absolute bottom-[42%] left-[2%] h-14 w-14 object-contain opacity-90" {...appear("pausenraum")} />}
-            {/* Tische: gekaufte und freie Plätze */}
-            {TABLE_SPOTS.slice(0, detail.tables_max).map(([x, y], index) => {
-                const there = index < detail.tables;
-                return <span key={index} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x}%`, top: `${y}%` }}>
-                    {there
-                        ? <motion.img src={interiorSrc("tisch")} alt="" className="h-[58px] w-[58px] object-contain drop-shadow-[0_8px_6px_rgba(0,0,0,0.5)]" {...appear(index === detail.tables - 1 ? "tisch" : "-", 0)} />
-                        : <span className="grid h-12 w-12 place-items-center rounded-[50%] border-2 border-dashed border-r-gold/35 text-r-gold/60"><Plus size={16} aria-hidden="true" /></span>}
-                    {there && index === 0 && has("blumen") && <motion.img src={interiorSrc("blumen")} alt="" className="absolute -top-4 left-1/2 h-7 w-7 -translate-x-1/2 object-contain" {...appear("blumen")} />}
+        <div className="relative mx-auto w-full max-w-[350px]" style={{ aspectRatio: `${ROOM.w} / ${ROOM.h}` }}>
+            <svg viewBox={`0 0 ${ROOM.w} ${ROOM.h}`} className="absolute inset-0 h-full w-full" aria-hidden="true">
+                <defs>
+                    <linearGradient id="room-left" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#4a3426" /><stop offset="1" stopColor="#5c412e" /></linearGradient>
+                    <linearGradient id="room-right" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#6a4b34" /><stop offset="1" stopColor="#563d2a" /></linearGradient>
+                    <linearGradient id="room-floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#8a5f3c" /><stop offset="1" stopColor="#6e4a2e" /></linearGradient>
+                    <radialGradient id="room-light" cx="0.5" cy="0.35" r="0.6"><stop offset="0" stopColor="#ffcf8a" stopOpacity={has("lampen") ? 0.32 : 0.16} /><stop offset="1" stopColor="#ffcf8a" stopOpacity="0" /></radialGradient>
+                    <linearGradient id="room-night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1b1d3a" /><stop offset="1" stopColor="#40304a" /></linearGradient>
+                </defs>
+                {/* Wände mit Vertäfelung unten */}
+                <polygon points={`${left.join(",")} ${back.join(",")} ${top(back)} ${top(left)}`} fill="url(#room-left)" />
+                <polygon points={`${back.join(",")} ${right.join(",")} ${top(right)} ${top(back)}`} fill="url(#room-right)" />
+                <polygon points={`${left[0]},${left[1]} ${back[0]},${back[1]} ${back[0]},${back[1] - 34} ${left[0]},${left[1] - 34}`} fill="#3a281c" opacity="0.55" />
+                <polygon points={`${back[0]},${back[1]} ${right[0]},${right[1]} ${right[0]},${right[1] - 34} ${back[0]},${back[1] - 34}`} fill="#3a281c" opacity="0.45" />
+                <line x1={back[0]} y1={back[1]} x2={back[0]} y2={back[1] - ROOM.wall} stroke="#2e2016" strokeWidth="1.5" />
+                {/* Fenster mit Nacht an der rechten Wand */}
+                {(() => {
+                    const a = floorPoint(0.52, 0), b = floorPoint(0.78, 0);
+                    return <g>
+                        <polygon points={`${a.x},${a.y - 92} ${b.x},${b.y - 92} ${b.x},${b.y - 50} ${a.x},${a.y - 50}`} fill="url(#room-night)" stroke="#7a5638" strokeWidth="3" />
+                        <line x1={(a.x + b.x) / 2} y1={(a.y + b.y) / 2 - 92} x2={(a.x + b.x) / 2} y2={(a.y + b.y) / 2 - 50} stroke="#7a5638" strokeWidth="2" />
+                        <circle cx={a.x + 12} cy={a.y - 80} r="1.3" fill="#fff6d8" /><circle cx={b.x - 14} cy={b.y - 72} r="1" fill="#fff6d8" opacity="0.7" />
+                    </g>;
+                })()}
+                {/* Holzboden: Raute mit Dielen */}
+                <polygon points={`${back.join(",")} ${right.join(",")} ${front.join(",")} ${left.join(",")}`} fill="url(#room-floor)" />
+                {Array.from({ length: 9 }, (_, index) => {
+                    const t = (index + 1) / 10;
+                    const a = floorPoint(t, 0), b = floorPoint(t, 1);
+                    return <line key={index} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#5a3b24" strokeOpacity="0.35" strokeWidth="1" />;
+                })}
+                <polygon points={`${back.join(",")} ${right.join(",")} ${front.join(",")} ${left.join(",")}`} fill="url(#room-light)" />
+            </svg>
+            {/* Wandschmuck: ein Bild an der linken Wand, der Plattenspieler auf einem Brett rechts */}
+            {has("bilder") && <span className="absolute block h-[54px] w-[54px]" style={{ ...pct(92, 92), marginLeft: -27, marginTop: -27, transform: `skewY(${-wallSkew}deg)` }}>
+                <motion.img src={interiorSrc("bilder")} alt="" className="h-full w-full object-contain drop-shadow-[2px_4px_4px_rgba(0,0,0,0.45)]" {...drop("bilder")} />
+            </span>}
+            {has("musik") && (() => {
+                const spot = floorPoint(0.32, 0);
+                return <span className="absolute -translate-x-1/2" style={pct(spot.x, spot.y - 74)}>
+                    <span className="absolute top-[30px] left-1/2 block h-[5px] w-[56px] -translate-x-1/2 rounded-sm bg-[#3a281c]" style={{ transform: `translateX(-50%) skewY(${wallSkew}deg)` }} />
+                    <motion.img src={interiorSrc("musik")} alt="" className="relative h-10 w-10 object-contain" {...drop("musik")} />
+                </span>;
+            })()}
+            {/* Alles, was auf dem Boden steht, von hinten nach vorn */}
+            {placed.map((thing) => {
+                const point = floorPoint(thing.gx, thing.gy);
+                return <span key={thing.key} className="absolute" style={{ ...pct(point.x, point.y), width: thing.size, height: thing.size, marginLeft: -thing.size / 2, marginTop: -thing.size * 0.86 }}>
+                    {thing.ghost
+                        ? <span className="absolute inset-x-[18%] bottom-[8%] grid h-[30%] place-items-center rounded-[50%] border-2 border-dashed border-[#f0d9a8]/45 text-[#f0d9a8]/70"><Plus size={14} aria-hidden="true" /></span>
+                        : <>
+                            <span className="absolute inset-x-[14%] bottom-[6%] block h-[18%] rounded-[50%] bg-[radial-gradient(ellipse,rgba(0,0,0,0.45),transparent_70%)]" aria-hidden="true" />
+                            <motion.img src={interiorSrc(thing.item)} alt="" draggable={false} className="relative h-full w-full object-contain" {...drop(thing.item === "tisch" && thing.key === `tisch-${detail.tables - 1}` ? "tisch" : thing.item, thing.delay)} />
+                        </>}
                 </span>;
             })}
-            {has("pflanzen") && <>
-                <motion.img src={interiorSrc("pflanzen")} alt="" className="absolute bottom-[2%] left-[-2%] h-20 w-20 object-contain" {...appear("pflanzen")} />
-                <motion.img src={interiorSrc("pflanzen")} alt="" className="absolute right-[-2%] bottom-[2%] h-20 w-20 object-contain" {...appear("pflanzen", 0.1)} />
-            </>}
+            {has("blumen") && detail.tables > 0 && (() => {
+                const point = floorPoint(firstTable[0], firstTable[1]);
+                return <motion.img src={interiorSrc("blumen")} alt="" className="absolute h-7 w-7 -translate-x-1/2 object-contain" style={pct(point.x, point.y - 52)} {...drop("blumen")} />;
+            })()}
+            {/* Lampen hängen an Schnüren über dem Raum */}
+            {has("lampen") && [floorPoint(0.42, 0.42), floorPoint(0.66, 0.64), floorPoint(0.36, 0.68)].map((point, index) => <span key={`lamp-${index}`} className="absolute -translate-x-1/2" style={pct(point.x, 0)}>
+                <span className="mx-auto block w-px bg-[#2e2016]" style={{ height: point.y - 128 > 4 ? point.y - 128 : 4 }} />
+                <motion.img src={interiorSrc("lampen")} alt="" className="-mt-1 h-9 w-9 object-contain drop-shadow-[0_6px_10px_rgba(255,190,110,0.55)]" {...drop("lampen", index * 0.08)} />
+            </span>)}
         </div>
         <MetaLine className="mt-3" items={[`${detail.seats} Plätze an ${detail.tables} ${detail.tables === 1 ? "Tisch" : "Tischen"}`, `Platz für ${detail.tables_max}`, `Kasse fasst ${detail.cap_hours} Std.`]} />
     </section>;
