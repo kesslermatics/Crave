@@ -567,7 +567,23 @@ export type Restaurant = {
     upgrade: { to: number; ready_at: string; name: string } | null;
     next_level: { level: number; name: string; seats: number; cost: number; hours: number; slots: Record<StaffRole, number> } | null;
     earned: number; free_cook: boolean; press: Press | null;
+    /** Vorübergehende Wirkungen (Ereignisse, Günther gegenüber). */
+    effects: Effect[];
 };
+export type Effect = { label: string; kind: "demand" | "quality" | "kueche" | "service"; value: number; until: string | null };
+/** Phase 9b: das Ereignis des Tages mit zwei Antworten. figure: ein Besucher-Bild, "staff" (person) oder "bus". */
+export type StreetEvent = {
+    key: string; figure: string; person: string | null; restaurant_id: string; restaurant: string; title: string; text: string;
+    options: { label: string; hint: string; cost: number }[]; status: "open" | "done"; choice: number | null; outcome: string | null;
+};
+export type GuentherDuel = { outcome: "win" | "loss"; score: number; his_score: number; name: string; line: string; steal: number; saffron: number };
+/** Günthers Laden gegenüber: Er verkauft dein Gericht mit score Punkten und klaut steal deiner Gäste, bis du ihn schlägst. */
+export type GuentherShop = {
+    phase: "open" | "closed"; name: string; slogan: string; line: string; dish: string; against: string; restaurant_id: string; stage_id: string;
+    score: number; steal: number; duels: number; wins: number; since: string; closed_at: string | null; image: string | null; image_phase: string; last: GuentherDuel | null;
+};
+/** Günthers Aussehen wächst mit deinem Rang (wie beim Rivalen): ab der Gesellenprüfung Koch, ab der Meisterprüfung Meister. */
+export const guentherFigure = (rank: number) => rank >= 9 ? 3 : rank >= 4 ? 2 : 1;
 export type RestaurantDetail = Restaurant & {
     reviews: Review[]; euro: number; candidates: StaffMember[];
     /** Der Kritiker kann kommen, solange es einen Versuch dieses Gerichts ohne Kritik gibt. */
@@ -585,8 +601,9 @@ export type Street = {
     milestones: { euro: number; saffron: number; reached: boolean }[]; total: number;
     /** Nur nach dem Eröffnen: das neue Restaurant. */
     opened?: string;
+    event: StreetEvent | null; guenther: GuentherShop | null;
 };
-export type ProbeResult = { id: string; name: string; emoji: string; before: number; standard: number; boost_hours: number };
+export type ProbeResult = { id: string; name: string; emoji: string; before: number; standard: number; boost_hours: number; guenther?: GuentherDuel };
 export type ScoutOffer = { stage_id: string; price: number; free: number };
 /** Startkapital des ersten Restaurants (START_CAPITAL im Backend). */
 export const START_CAPITAL = 300;

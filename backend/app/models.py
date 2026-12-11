@@ -478,6 +478,8 @@ class LearnRestaurant(Base):
     reviews_day: Mapped[str | None] = mapped_column(String(10))
     # The latest Zeitungskritik of its dish, framed on the wall: {headline, line, text, rating, date, until, factor, effect, attempt_id}.
     press: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    # Passing effects of events and Günther across the street: [{key, kind, value, until, label}] (phase 9b).
+    effects: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

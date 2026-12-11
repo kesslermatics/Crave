@@ -2,14 +2,16 @@
 
 import { ReactNode, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
-import { ChefHat, ChevronRight, Flame, Hammer, LoaderCircle, Lock, Plus, RotateCcw, Store, Users } from "lucide-react";
+/* eslint-disable @next/next/no-img-element -- Günthers Ladenfront ist eine generierte Data-URL, seine Figur ein kleines festes Bild */
+import { Bus, Check, ChefHat, ChevronRight, Flame, Hammer, LoaderCircle, Lock, Plus, RotateCcw, Store, Swords, Users } from "lucide-react";
 
-import { success, tick, warn } from "@/lib/haptics";
-import { EligibleDish, ProbeResult, Restaurant, RestaurantDetail, ScoutOffer, START_CAPITAL, STREET_LOTS, Street, nextLotRank, streetSlots } from "@/lib/reise";
+import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
+import { EligibleDish, GuentherShop, ProbeResult, Restaurant, RestaurantDetail, ScoutOffer, START_CAPITAL, STREET_LOTS, Street, StreetEvent, VisitKey, guentherFigure, nextLotRank, rivalSrc, streetSlots } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
 import { BackButton, DiveLayer, MetaLine, Notice, Plate, Point, SectionTitle, ease } from "@/components/reise-ui";
 import { Price, SaffronBar, SaffronIcon, useSaffron } from "@/components/reise-saffron";
-import { Coin, EuroHud, EuroProvider, Storefront, euro, liveCash, useEuro, useNow } from "@/components/reise-street-ui";
+import { Coin, EuroHud, EuroProvider, StaffPortrait, Storefront, StreetSheet, euro, liveCash, useEuro, useNow } from "@/components/reise-street-ui";
+import { VisitorIcon } from "@/components/reise-visit";
 import { RestaurantView } from "@/components/reise-restaurant";
 import { Opening } from "@/components/reise-opening";
 
@@ -25,7 +27,8 @@ export type StreetTarget = { stageId?: string; restaurantId?: string };
 export const StreetLink = createContext<((target: StreetTarget, from?: Element) => void) | null>(null);
 
 const SKY = "linear-gradient(to bottom, #15172e 0%, #2a1f38 26%, #3d2629 44%, #24180f 60%, var(--r-bg) 74%)";
-const LOT_WIDTH = { restaurant: 200, free: 156, locked: 132, lamp: 34 } as const;
+const LOT_WIDTH = { restaurant: 200, guenther: 210, free: 156, locked: 132, lamp: 34 } as const;
+const RIVAL_RED = "#e0525a";
 const message = (error: unknown) => error instanceof Error ? error.message : "Das hat nicht geklappt. Bitte versuche es erneut.";
 const centerOf = (element: Element): Point => { const rect = element.getBoundingClientRect(); return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }; };
 
@@ -65,6 +68,8 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
     const [detail, setDetail] = useState<{ id: string; origin: Point; hire: boolean } | null>(target.restaurantId ? { id: target.restaurantId, origin, hire: false } : null);
     const [opening, setOpening] = useState<{ stageId: string | null } | null>(target.stageId ? { stageId: target.stageId } : null);
     const [collecting, setCollecting] = useState(false);
+    const [deciding, setDeciding] = useState(false);
+    const [rivalSheet, setRivalSheet] = useState(false);
     const [scrolled, setScrolled] = useState(false);
     const bubbles = useRef(new Map<string, HTMLElement>());
     const now = useNow(5000);
@@ -131,6 +136,24 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
         setCollecting(false);
     }
 
+    /** Das Ereignis des Tages beantworten: Die Folge steht sofort da, Kosten gehen aus der Kasse der Straße. */
+    async function decide(choice: number) {
+        if (deciding) return;
+        tick();
+        setDeciding(true);
+        try {
+            const next = await reiseApi.event(choice);
+            if (next.spent) coins.spend(next.spent, next.euro);
+            pop();
+            apply(next);
+        } catch (caught) {
+            warn();
+            notify(message(caught));
+        } finally {
+            setDeciding(false);
+        }
+    }
+
     function openDetail(restaurant: Restaurant, from: Element) {
         tick();
         setDetail({ id: restaurant.id, origin: centerOf(from), hire: false });
@@ -166,7 +189,7 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
             </div>
 
             <Scene street={street} rank={rank} now={now} loadedAt={loadedAt} bubbles={bubbles}
-                onCollect={(restaurant, from) => { tick(); collect(restaurant, from); }} onOpen={openDetail} onLot={openLot} />
+                onCollect={(restaurant, from) => { tick(); collect(restaurant, from); }} onOpen={openDetail} onLot={openLot} onRival={() => { tick(); setRivalSheet(true); }} />
 
             <div className="mx-auto max-w-2xl px-5 pt-5 pb-[calc(3rem+env(safe-area-inset-bottom))]">
                 {error && !street
@@ -193,6 +216,12 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
                                     ]} />}
                                     {nextMilestone && street.total > 0 && <MilestoneBar total={street.total} goal={nextMilestone.euro} />}
                                 </motion.div>
+
+                                {street.guenther?.phase === "open" && <Notice className="mt-5" color={RIVAL_RED}
+                                    icon={<img src={rivalSrc(guentherFigure(rank), true)} alt="" className="h-10 w-10 object-contain" />}
+                                    title={`${street.guenther.name} hat gegenüber eröffnet`} text={`Er klaut dir ${Math.round(street.guenther.steal * 100)} % der Gäste – bis du ihn im Duell schlägst.`}
+                                    onClick={() => setRivalSheet(true)} />}
+                                {street.event && <EventCard event={street.event} euroBalance={street.euro} busy={deciding} onDecide={decide} />}
 
                                 <AnimatePresence initial={false}>
                                     {waiting >= 1 && <motion.button key="collect" data-collect-all="" type="button" onClick={collectAll} disabled={collecting}
@@ -223,6 +252,11 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
         <AnimatePresence>
             {detail && <RestaurantView key={`detail-${detail.id}`} id={detail.id} origin={detail.origin} hireFirst={detail.hire}
                 onClose={() => { setDetail(null); load(); }} onChanged={merge} onCook={onCook} notify={notify} />}
+            {rivalSheet && street?.guenther && <GuentherSheet key="rival" shop={street.guenther} rank={rank} onClose={() => setRivalSheet(false)}
+                onDuel={() => {
+                    const target = street.restaurants.find((item) => item.id === street.guenther?.restaurant_id);
+                    if (target && street.guenther) { setRivalSheet(false); onCook(target.world_id, street.guenther.stage_id); }
+                }} />}
             {opening && street && <Opening key="opening" street={street} stageId={opening.stageId} onClose={() => { setOpening(null); load(); }} onStreet={apply}
                 onDone={(id) => { setOpening(null); setDetail({ id, origin: { x: window.innerWidth / 2, y: window.innerHeight / 3 }, hire: true }); }} />}
         </AnimatePresence>
@@ -233,9 +267,9 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
 
 /** Die Abendstraße: Himmel mit Sternen und Mond, eine Silhouette der Stadt (zieht langsamer mit), die Lokale mit
  *  Laternen dazwischen, freie und gesperrte Plätze, ganz unten der Bürgersteig. */
-function Scene({ street, rank, now, loadedAt, bubbles, onCollect, onOpen, onLot }: {
+function Scene({ street, rank, now, loadedAt, bubbles, onCollect, onOpen, onLot, onRival }: {
     street: Street | null; rank: number; now: number; loadedAt: number; bubbles: React.RefObject<Map<string, HTMLElement>>;
-    onCollect: (restaurant: Restaurant, from: Element) => void; onOpen: (restaurant: Restaurant, from: Element) => void; onLot: () => void;
+    onCollect: (restaurant: Restaurant, from: Element) => void; onOpen: (restaurant: Restaurant, from: Element) => void; onLot: () => void; onRival: () => void;
 }) {
     const reduceMotion = useReducedMotion();
     const scroller = useRef<HTMLDivElement>(null);
@@ -244,9 +278,11 @@ function Scene({ street, rank, now, loadedAt, bubbles, onCollect, onOpen, onLot 
     const slots = street?.slots ?? streetSlots(rank);
     const restaurants = street?.restaurants ?? [];
     const lockedTitle = street?.next_slot?.title ?? null;
-    type Lot = { kind: "restaurant"; restaurant: Restaurant } | { kind: "free" } | { kind: "locked"; title: string | null; next: boolean };
+    type Lot = { kind: "restaurant"; restaurant: Restaurant } | { kind: "guenther"; shop: GuentherShop } | { kind: "free" } | { kind: "locked"; title: string | null; next: boolean };
+    const rival = street?.guenther?.phase === "open" ? street.guenther : null;
     const lots: Lot[] = [
         ...restaurants.map((restaurant): Lot => ({ kind: "restaurant", restaurant })),
+        ...(rival ? [{ kind: "guenther", shop: rival } as Lot] : []),
         ...Array.from({ length: Math.max(0, slots - restaurants.length) }, (): Lot => ({ kind: "free" })),
         ...Array.from({ length: Math.max(0, STREET_LOTS - Math.max(slots, restaurants.length)) }, (_, index): Lot => ({ kind: "locked", title: index === 0 ? lockedTitle ?? lotTitle(rank) : null, next: index === 0 })),
     ];
@@ -263,6 +299,7 @@ function Scene({ street, rank, now, loadedAt, bubbles, onCollect, onOpen, onLot 
                         {index > 0 && <Lamp index={index} />}
                         {lot.kind === "restaurant"
                             ? <RestaurantLot restaurant={lot.restaurant} cash={Math.floor(liveCash(lot.restaurant, loadedAt, now))} index={index} bubbles={bubbles} onCollect={onCollect} onOpen={onOpen} />
+                            : lot.kind === "guenther" ? <GuentherLot shop={lot.shop} rank={rank} onOpen={onRival} />
                             : lot.kind === "free" ? <FreeLot onClick={onLot} /> : <LockedLot title={lot.title} />}
                     </div>)}
                 </div>
@@ -497,6 +534,108 @@ export function ScoutCard({ offer }: { offer: ScoutOffer }) {
 }
 
 /** Das Gericht eines eigenen Lokals nachgekocht: Das Team übernimmt den neuen Standard, und der Chef ist 24 Stunden da. */
+/* ---------------------------------------------------------------- 9b: Ereignisse und Günther gegenüber */
+
+/** Das Ereignis des Tages: wer oder was, in welchem Lokal, zwei Antworten als Zeilen; danach die Folge. */
+function EventCard({ event, euroBalance, busy, onDecide }: { event: StreetEvent; euroBalance: number; busy: boolean; onDecide: (choice: number) => void }) {
+    const reduceMotion = useReducedMotion();
+    return <motion.section className="mt-7 border-t border-r-line/70 pt-6" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease }}>
+        <div className="flex items-start gap-4">
+            <motion.span className="shrink-0" initial={reduceMotion ? false : { scale: 0.4, rotate: -14 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 14, delay: 0.15 }}>
+                <EventFigure event={event} />
+            </motion.span>
+            <div className="min-w-0">
+                <p className="text-sm text-r-muted">Heute in {event.restaurant}</p>
+                <p className="font-display text-[1.35rem] leading-tight font-semibold text-r-ink">{event.title}</p>
+                <p className="mt-1.5 text-sm leading-6 text-r-muted">{event.text}</p>
+            </div>
+        </div>
+        <AnimatePresence mode="wait" initial={false}>
+            {event.status === "open"
+                ? <motion.div key="options" exit={{ opacity: 0, y: -6 }} className="mt-4 border-t border-r-line/60">
+                    {event.options.map((option, index) => {
+                        const short = option.cost > euroBalance;
+                        return <button key={option.label} type="button" disabled={busy || short} onClick={() => onDecide(index)}
+                            className="flex min-h-16 w-full items-center gap-3 border-b border-r-line/60 py-3 text-left transition active:opacity-60 disabled:opacity-50">
+                            <span className="min-w-0 flex-1">
+                                <span className="block text-[15px] font-semibold text-r-ink">{option.label}</span>
+                                <span className="block text-sm text-r-muted">{short ? `Dir fehlen noch ${euro(option.cost - euroBalance)}` : option.hint}</span>
+                            </span>
+                            {option.cost > 0 && <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-r-ink tabular-nums"><Coin size={16} />{option.cost}</span>}
+                            {busy ? <LoaderCircle size={17} className="shrink-0 animate-spin text-r-muted" aria-hidden="true" /> : <ChevronRight size={17} className="shrink-0 text-r-muted" aria-hidden="true" />}
+                        </button>;
+                    })}
+                </motion.div>
+                : <motion.p key="outcome" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-4 flex items-start gap-2.5 border-l-[3px] border-r-gold/70 pl-3 text-[15px] leading-6 text-r-ink">
+                    <Check size={17} className="mt-1 shrink-0 text-r-gold" aria-hidden="true" />
+                    <span><span className="font-semibold">{event.options[event.choice ?? 0]?.label}.</span> {event.outcome}</span>
+                </motion.p>}
+        </AnimatePresence>
+    </motion.section>;
+}
+
+function EventFigure({ event }: { event: StreetEvent }) {
+    if (event.figure === "staff" && event.person) return <StaffPortrait person={{ key: event.person, name: event.title, role: "koch" }} size={60} className="ring-2 ring-r-gold/50" />;
+    if (event.figure === "bus") return <span className="grid h-[60px] w-[60px] place-items-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#ffe08a,#c98a12_75%)] text-[#3a2404] shadow-[0_10px_24px_-8px_rgba(240,180,41,0.8)]"><Bus size={28} aria-hidden="true" /></span>;
+    return <VisitorIcon visitKey={event.figure as VisitKey} size={60} className="ring-2" />;
+}
+
+/** Günthers Laden in der Straße: seine Ladenfront in rotem Neonlicht, davor er selbst, die Arme verschränkt. */
+function GuentherLot({ shop, rank, onOpen }: { shop: GuentherShop; rank: number; onOpen: () => void }) {
+    const reduceMotion = useReducedMotion();
+    const front = { image: shop.image, image_pending: shop.image_phase === "pending", phase: "ready" as const, upgrade: null, emoji: "😤", rates: { guests: 1 } as Restaurant["rates"] };
+    return <motion.button type="button" onClick={onOpen} whileTap={{ scale: 0.95 }} className="relative flex shrink-0 flex-col items-center" style={{ width: LOT_WIDTH.guenther }} aria-label={`${shop.name} – Günther gegenüber`}>
+        <span aria-hidden="true" className="absolute inset-x-6 top-10 bottom-16 rounded-full blur-2xl" style={{ background: `radial-gradient(circle, ${RIVAL_RED}, transparent 70%)`, opacity: 0.45 }} />
+        <span className="relative"><Storefront restaurant={front} size={190} /></span>
+        <motion.img src={rivalSrc(guentherFigure(rank), true)} alt="" draggable={false} className="absolute right-0 bottom-[30px] h-[92px] w-[92px] object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.6)]"
+            animate={reduceMotion ? undefined : { y: [0, -3, 0], rotate: [0, -2, 0] }} transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }} />
+        <span className="block h-[34px] w-full px-2 text-center">
+            <span className="block truncate text-[13px] leading-4 font-semibold" style={{ color: "#ff8a8a" }}>{shop.name}</span>
+            <span className="block truncate text-[11px] leading-4 text-r-muted">klaut {Math.round(shop.steal * 100)} % deiner Gäste</span>
+        </span>
+    </motion.button>;
+}
+
+/** Günther gegenüber: sein Spruch, was er dir wegnimmt und wie du ihn los wirst – im echten Duell um dein Gericht. */
+function GuentherSheet({ shop, rank, onClose, onDuel }: { shop: GuentherShop; rank: number; onClose: () => void; onDuel: () => void }) {
+    return <StreetSheet title={shop.name} onClose={onClose}>
+        <div className="flex items-end gap-4">
+            <img src={rivalSrc(guentherFigure(rank), true)} alt="" className="h-28 w-28 shrink-0 object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,0.5)]" />
+            <div className="min-w-0 pb-2">
+                {shop.slogan && <p className="font-display text-lg leading-snug text-r-ink italic">„{shop.slogan}“</p>}
+                {shop.line && <p className="mt-2 text-sm leading-6 text-r-muted">Günther ruft über die Straße: <span className="text-r-ink">„{shop.line}“</span></p>}
+            </div>
+        </div>
+        <ul className="mt-5">
+            <li className="flex items-start gap-3 border-b border-r-line/60 py-3 text-sm leading-6 text-r-muted"><Store size={17} className="mt-1 shrink-0" style={{ color: RIVAL_RED }} aria-hidden="true" />
+                <span>Er verkauft <span className="font-semibold text-r-ink">{shop.dish}</span> – mit <span className="font-semibold text-r-ink">{shop.score} Punkten</span>.</span></li>
+            <li className="flex items-start gap-3 border-b border-r-line/60 py-3 text-sm leading-6 text-r-muted"><Users size={17} className="mt-1 shrink-0" style={{ color: RIVAL_RED }} aria-hidden="true" />
+                <span>Jedem deiner Lokale fehlen dadurch <span className="font-semibold text-r-ink">{Math.round(shop.steal * 100)} % der Gäste</span>. Verlierst du ein Duell, werden es mehr.</span></li>
+            <li className="flex items-start gap-3 py-3 text-sm leading-6 text-r-muted"><Swords size={17} className="mt-1 shrink-0 text-r-gold" aria-hidden="true" />
+                <span>Koch {shop.dish} an der Station mit <span className="font-semibold text-r-ink">mehr als {shop.score} Punkten</span> – dann macht er dicht, und es gibt Safran.</span></li>
+        </ul>
+        {shop.last && <p className="mt-1 text-xs text-r-muted">Letztes Duell: {shop.last.score} gegen {shop.last.his_score} – {shop.last.outcome === "win" ? "gewonnen" : "verloren"}.</p>}
+        <button type="button" onClick={() => { tick(); onDuel(); }}
+            className="mt-5 flex min-h-14 w-full items-center justify-center gap-2 rounded-full text-[15px] font-bold text-white shadow-[0_14px_34px_-12px_#e0525a]" style={{ background: `linear-gradient(135deg, #a8232f, ${RIVAL_RED})` }}>
+            <Swords size={18} aria-hidden="true" />Zum Duell an den Herd
+        </button>
+    </StreetSheet>;
+}
+
+/** In der Verkostung: das Duell um die Straße – gewonnen macht Günther dicht, verloren klaut er mehr. */
+function GuentherDuelResult({ duel }: { duel: NonNullable<ProbeResult["guenther"]> }) {
+    const won = duel.outcome === "win";
+    useEffect(() => { const timer = window.setTimeout(won ? celebrate : thud, 700); return () => window.clearTimeout(timer); }, [won]);
+    return <div className="mt-5 border-t border-r-line/60 pt-5">
+        <p className="flex items-center gap-2 text-sm font-medium text-r-muted"><Swords size={15} aria-hidden="true" />Duell gegen {duel.name}</p>
+        <p className={`font-display text-[1.6rem] leading-tight font-semibold ${won ? "text-r-gold" : "text-r-exam"}`}>{won ? "Gewonnen – er macht dicht!" : "Verloren."}</p>
+        <p className="mt-1 text-sm leading-6 text-r-muted">
+            Du <span className="font-semibold text-r-ink tabular-nums">{duel.score}</span>, er <span className="font-semibold text-r-ink tabular-nums">{duel.his_score}</span>.{" "}
+            {won ? `Seine Gäste kommen zu dir zurück, dazu +${duel.saffron} Safran.` : `Jetzt klaut er dir ${Math.round(duel.steal * 100)} % der Gäste. Versuch es nochmal!`}
+        </p>
+    </div>;
+}
+
 export function ProbeCard({ result }: { result: ProbeResult }) {
     const better = result.standard > result.before;
     return <motion.section data-follow initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease }} className="mt-9 border-t border-r-line/70 pt-7">
@@ -515,5 +654,6 @@ export function ProbeCard({ result }: { result: ProbeResult }) {
             <Flame size={16} className="mt-1 shrink-0 text-[#ff7a45]" aria-hidden="true" />
             <span><span className="font-semibold text-r-ink">Der Chef ist da:</span> {result.boost_hours} Stunden lang kommen mehr Gäste – und die drei Wochen, in denen das Team den Standard hält, beginnen von vorn.</span>
         </p>
+        {result.guenther && <GuentherDuelResult duel={result.guenther} />}
     </motion.section>;
 }

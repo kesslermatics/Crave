@@ -56,6 +56,8 @@ export const reiseApi = {
     objection: (attemptId: string, text: string, photo?: string | null) => api<AttemptDetail & { saffron: number }>(`/reise/attempts/${attemptId}/objection`, { method: "POST", body: { text, photo: photo ?? null } }),
     review: (attemptId: string) => api<{ review: VisitResult; saffron: number }>(`/reise/attempts/${attemptId}/review`, { method: "POST" }),
     /** Den Kritiker ins Restaurant einladen: Er schreibt über den besten Versuch ohne Kritik; die Kritik hängt im Lokal. */
+    /** Das Ereignis des Tages beantworten (0 oder 1); spent: was es aus der Kasse der Straße gekostet hat. */
+    event: (choice: number) => api<Street & { spent: number }>("/reise/restaurants/event", { method: "POST", body: { choice } }),
     critic: (id: string) => api<RestaurantDetail & { saffron: number }>(`/reise/restaurants/${id}/critic`, { method: "POST" }),
     repaint: (worldId: string, target: "icon" | "landmark", hint: string, regionId?: string) =>
         api<World>(`/reise/worlds/${worldId}/repaint`, { method: "POST", body: { target, hint, region_id: regionId ?? null } }),

@@ -2106,6 +2106,9 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
                                              .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
                 if own is not None and own.phase == "ready":
                     restaurant_data = street.probekochen(own, score, datetime.now(UTC))
+                    duel = await street.guenther_duel(session, profile, stage.id, score, datetime.now(UTC))
+                    if duel:
+                        restaurant_data["guenther"] = duel
                 elif own is None:
                     scout = await street.scout_offer(session, profile, stage, score)
             attempt.phase, attempt.error, attempt.score, attempt.xp = "judged", None, score, awarded

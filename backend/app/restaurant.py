@@ -182,6 +182,15 @@ def standard_at(restaurant: LearnRestaurant, moment: datetime) -> float:
     return max(restaurant.standard - drift, restaurant.best * FLOOR)
 
 
+def active_effects(restaurant: LearnRestaurant, moment: datetime) -> list[dict[str, Any]]:
+    """Passing effects of events and Günther: {key, kind (demand | quality | kueche | service), value, until, label}."""
+    return [effect for effect in restaurant.effects or [] if not effect.get("until") or moment < datetime.fromisoformat(effect["until"])]
+
+
+def effect_factor(restaurant: LearnRestaurant, moment: datetime, kind: str) -> float:
+    return math.prod(float(effect["value"]) for effect in active_effects(restaurant, moment) if effect["kind"] == kind)
+
+
 def quality_at(restaurant: LearnRestaurant, members: list[tuple[dict[str, Any], int]], moment: datetime) -> float:
     """What lands on the plate: the standard times the kitchen's skill (a level-1 kitchen cooks at 86 %)."""
     cooks = [(person, level) for person, level in members if person["role"] == "koch"]
@@ -189,7 +198,8 @@ def quality_at(restaurant: LearnRestaurant, members: list[tuple[dict[str, Any], 
         return 0.0
     skill = 0.86 + 0.035 * (sum(level for _, level in cooks) / len(cooks) - 1)
     traits = sum(TRAITS[person["trait"]].get("quality", 0) for person, _ in members)
-    return max(0.0, min(100.0, standard_at(restaurant, moment) * min(1.0, skill) + traits))
+    events = sum(float(effect["value"]) for effect in active_effects(restaurant, moment) if effect["kind"] == "quality")
+    return max(0.0, min(100.0, standard_at(restaurant, moment) * min(1.0, skill) + traits + events))
 
 
 # ---------------------------------------------------------------- what a guest experiences
@@ -250,8 +260,9 @@ def rates(restaurant: LearnRestaurant, moment: datetime, reputation: float | Non
 
     def capacity(role: str) -> float:
         info = ROLES[role]
-        return sum((info["base"] + info["per_level"] * (level_ - 1)) * TRAITS[person["trait"]].get("speed", 1)
-                   for person, level_ in members if person["role"] == role)
+        sick = effect_factor(restaurant, moment, {"koch": "kueche", "service": "service"}.get(role, role))
+        return sick * sum((info["base"] + info["per_level"] * (level_ - 1)) * TRAITS[person["trait"]].get("speed", 1)
+                          for person, level_ in members if person["role"] == role)
 
     boosted = restaurant.boost_until is not None and moment < restaurant.boost_until
     demand = level["base"] * (0.4 + 0.15 * reputation) * min(1.6, max(0.3, (quality / 80) ** 2)) * tier["demand"] * (BOOST if boosted else 1)
@@ -259,6 +270,7 @@ def rates(restaurant: LearnRestaurant, moment: datetime, reputation: float | Non
         demand *= 0.8
     if press_active(restaurant, moment):
         demand *= float(restaurant.press.get("factor", 1))
+    demand *= effect_factor(restaurant, moment, "demand")
     limits = {
         "nachfrage": demand, "plaetze": level["seats"] * TURNOVER, "kueche": capacity("koch"),
         "service": SERVE_ON_THE_SIDE + capacity("service"), "spuelen": WASH_ON_THE_SIDE + capacity("spueler"),
@@ -675,6 +687,7 @@ def restaurant_view(restaurant: LearnRestaurant, moment: datetime, detail: bool 
                        "slots": following["slots"]} if following and not upgrade else None,
         "earned": math.floor(restaurant.earned), "free_cook": restaurant.hires == 0,
         "press": {**restaurant.press, "active": press_active(restaurant, moment)} if restaurant.press else None,
+        "effects": [{"label": effect["label"], "kind": effect["kind"], "value": effect["value"], "until": effect.get("until")} for effect in active_effects(restaurant, moment)],
     }
     if detail:
         view["reviews"] = restaurant.reviews or []
@@ -737,6 +750,10 @@ async def street_view(session: AsyncSession, user: User, background: BackgroundT
     hired = {entry["key"] for restaurant in restaurants for entry in restaurant.staff or []}
     state = candidates(dict(profile.restaurant or {}), user.id, hired, [str(restaurant.id) for restaurant in restaurants], moment)
     profile.restaurant = state
+    if background is not None:
+        state = roll_event(state, user.id, restaurants, moment)
+        state = await maybe_guenther(state, user.id, restaurants, moment, background)
+    profile.restaurant = state
     slots = slots_for(profile)
     following = next_slot_rank(profile)
     view = {
@@ -746,6 +763,7 @@ async def street_view(session: AsyncSession, user: User, background: BackgroundT
         "eligible": await eligible_dishes(session, user.id, {restaurant.stage_id for restaurant in restaurants}),
         "milestones": [{"euro": euro, "saffron": saffron, "reached": euro in (state.get("milestones") or [])} for euro, saffron in MILESTONES],
         "total": int(state.get("total", 0)),
+        "event": event_view(state.get("event"), restaurants), "guenther": guenther_view(state.get("guenther")),
     }
     await session.commit()
     return view
@@ -757,6 +775,273 @@ RANK_TITLES = ["Küchenhilfe", "Lehrling", "Lehrling", "Lehrling", "Jungkoch", "
 
 def reise_rank_title(rank: int | None) -> str | None:
     return RANK_TITLES[rank] if rank is not None and rank < len(RANK_TITLES) else None
+
+
+# ---------------------------------------------------------------- 9b: events with a small decision
+
+# Once a day maybe something happens in one restaurant; two choices, each with a consequence. Costs scale with the level
+# (UNIT × level price); effects run for some hours. Texts take {name}, {dish}, {person}, {cost}.
+EVENT_CHANCE = 0.7
+EVENTS: dict[str, dict[str, Any]] = {
+    "bus": {"figure": "bus", "title": "Ein Reisebus hält vor {name}", "text": "Vierzig hungrige Touristen wollen {dish}. Dein Team schaut dich fragend an.",
+            "options": [{"label": "Alle reinlassen", "hint": "Viel mehr Gäste – und lange Schlangen"}, {"label": "Nur so viele, wie reinpassen", "hint": "Ein paar mehr Gäste, keine Schlange"}]},
+    "lieferung": {"figure": "bauer", "title": "Der Lieferant hat Probleme", "text": "Für {dish} fehlt heute die gute Ware. Er bietet teure Ersatzware an – oder ihr kocht mit dem, was da ist.",
+                  "options": [{"label": "Ersatzware kaufen", "hint": "Kostet {cost} €", "cost": 1}, {"label": "Mit dem kochen, was da ist", "hint": "Einen Tag lang schlechtere Teller"}]},
+    "kontrolle": {"figure": "lebensmittelkontrolle", "title": "Das Gesundheitsamt kündigt sich an", "text": "Morgen früh kommt die Lebensmittelkontrolle in {name}.",
+                  "options": [{"label": "Heute Nacht alles schrubben", "hint": "Kostet {cost} €", "cost": 1}, {"label": "Wird schon passen", "hint": "Riskant"}]},
+    "influencerin": {"figure": "influencerin", "title": "Eine Influencerin will ein Video drehen", "text": "Sie bietet ein Video über {name} – gegen ein Gratis-Essen für sie und ihr Kamerateam.",
+                     "options": [{"label": "Gratis-Essen geben", "hint": "Kostet {cost} €", "cost": 0.5}, {"label": "Lieber nicht", "hint": "Alles bleibt, wie es ist"}]},
+    "oma": {"figure": "oma", "title": "Eine Oma hat einen Tipp", "text": "„Bei mir kommt da noch eine Prise von meinem Geheimnis rein“, sagt sie und zwinkert {person} zu. Ausprobieren?",
+            "options": [{"label": "Ausprobieren lassen", "hint": "Vielleicht besser, vielleicht nicht"}, {"label": "Beim Rezept bleiben", "hint": "Sicher ist sicher"}]},
+    "krank": {"figure": "staff", "title": "{person} ist krank", "text": "{person} hat sich heute krankgemeldet. Holst du eine Aushilfe, oder schafft der Rest das?",
+              "options": [{"label": "Aushilfe holen", "hint": "Kostet {cost} €", "cost": 0.75}, {"label": "Der Rest schafft das", "hint": "Heute geht weniger raus"}]},
+    "geburtstag": {"figure": "stammgast", "title": "Ein Stammgast feiert Geburtstag", "text": "Er möchte heute Abend mit zwölf Freunden kommen – alle auf einmal, alle wollen {dish}.",
+                   "options": [{"label": "Tische zusammenschieben", "hint": "Ein voller Abend"}, {"label": "Leider ausgebucht", "hint": "Er ist ein bisschen enttäuscht"}]},
+}
+EVENT_UNIT = 5
+
+
+def event_cost(restaurant: LearnRestaurant, share: float) -> int:
+    return round(LEVELS[restaurant.level - 1]["price"] * EVENT_UNIT * share)
+
+
+def event_person(restaurant: LearnRestaurant, key: str, rng: random.Random) -> dict[str, Any] | None:
+    roles = ("koch", "service") if key == "krank" else ("koch",)
+    people = [STAFF_BY_KEY[entry["key"]] for entry in restaurant.staff or [] if STAFF_BY_KEY.get(entry["key"], {}).get("role") in roles]
+    return rng.choice(people) if people else None
+
+
+def roll_event(state: dict[str, Any], user_id: str, restaurants: list[LearnRestaurant], moment: datetime) -> dict[str, Any]:
+    """Once a day, maybe: an event in one restaurant with a cook (an unanswered one from yesterday has simply passed)."""
+    day = today_key(moment)
+    if (state.get("event") or {}).get("day") == day:
+        return state
+    rng = random.Random(f"{user_id}-event-{day}")
+    open_ones = [restaurant for restaurant in restaurants if restaurant.phase == "ready" and any(STAFF_BY_KEY.get(e["key"], {}).get("role") == "koch" for e in restaurant.staff or [])]
+    if not open_ones or rng.random() > EVENT_CHANCE:
+        return {**state, "event": {"day": day, "key": None}}
+    restaurant = rng.choice(open_ones)
+    key = rng.choice(sorted(EVENTS))
+    person = event_person(restaurant, key, rng)
+    return {**state, "event": {"day": day, "key": key, "restaurant_id": str(restaurant.id), "person": person["key"] if person else None, "status": "open"}}
+
+
+def event_view(event: dict[str, Any] | None, restaurants: list[LearnRestaurant]) -> dict[str, Any] | None:
+    if not event or not event.get("key"):
+        return None
+    restaurant = next((item for item in restaurants if str(item.id) == event.get("restaurant_id")), None)
+    if restaurant is None:
+        return None
+    spec = EVENTS[event["key"]]
+    person = STAFF_BY_KEY.get(event.get("person") or "")
+    words = {"name": restaurant.name, "dish": restaurant.dish, "person": person["name"].split()[0] if person else "deinem Koch"}
+    options = [{"label": option["label"], "hint": option["hint"].format(cost=event_cost(restaurant, option.get("cost", 0))), "cost": event_cost(restaurant, option["cost"]) if option.get("cost") else 0}
+               for option in spec["options"]]
+    return {"key": event["key"], "figure": spec["figure"], "person": event.get("person"), "restaurant_id": str(restaurant.id), "restaurant": restaurant.name,
+            "title": spec["title"].format(**words), "text": spec["text"].format(**words), "options": options, "status": event.get("status", "open"),
+            "choice": event.get("choice"), "outcome": event.get("outcome")}
+
+
+def add_effect(restaurant: LearnRestaurant, moment: datetime, key: str, kind: str, value: float, hours: float, label: str) -> None:
+    kept = [effect for effect in active_effects(restaurant, moment) if effect.get("key") != key]
+    restaurant.effects = [*kept, {"key": key, "kind": kind, "value": value, "until": (moment + timedelta(hours=hours)).isoformat(), "label": label}]
+
+
+def apply_event(event: dict[str, Any], choice: int, restaurant: LearnRestaurant, rng: random.Random, moment: datetime) -> str:
+    """The consequence of a choice, as a sentence for the app."""
+    key = event["key"]
+    person = STAFF_BY_KEY.get(event.get("person") or "")
+    first = person["name"].split()[0] if person else "Dein Koch"
+    settle(restaurant, moment)
+    if key == "bus":
+        if choice == 0:
+            add_effect(restaurant, moment, key, "demand", 1.8, 6, "Reisebus vor der Tür")
+            return "Der Laden brummt. Sechs Stunden lang kommen viel mehr Gäste – wer keinen Platz bekommt, wartet."
+        add_effect(restaurant, moment, key, "demand", 1.25, 6, "Ein paar Touristen")
+        return "Es bleibt entspannt: sechs Stunden lang ein paar Gäste mehr, keine Schlange."
+    if key == "lieferung":
+        if choice == 0:
+            return "Teuer, aber die Teller bleiben, wie sie sein sollen."
+        add_effect(restaurant, moment, key, "quality", -6, 24, "Ersatzware vom Lieferanten")
+        return "Die Gäste merken es: einen Tag lang 6 Punkte weniger auf dem Teller."
+    if key == "kontrolle":
+        if choice == 0:
+            restaurant.reputation = min(5.0, restaurant.reputation + 0.15)
+            return "Die Kontrolle findet nichts – grüne Plakette. Der Ruf steigt ein wenig."
+        if rng.random() < 0.55:
+            return "Glück gehabt: Die Kontrolle findet nichts."
+        restaurant.reputation = max(1.0, restaurant.reputation - 0.4)
+        add_effect(restaurant, moment, key, "demand", 0.8, 24, "Mängel bei der Kontrolle")
+        return "Mängel im Kühlraum. Das spricht sich herum: ein Tag mit weniger Gästen, und der Ruf leidet."
+    if key == "influencerin":
+        if choice == 1:
+            return "Sie zieht weiter zum nächsten Laden. Alles bleibt, wie es ist."
+        if quality_at(restaurant, team(restaurant, moment), moment) >= 80:
+            add_effect(restaurant, moment, key, "demand", 1.35, 48, "Das Video der Influencerin")
+            return "Das Video geht durch die Decke: zwei Tage lang deutlich mehr Gäste."
+        add_effect(restaurant, moment, key, "demand", 1.1, 24, "Das Video der Influencerin")
+        return "Das Video ist … freundlich. Einen Tag lang ein paar Gäste mehr."
+    if key == "oma":
+        if choice == 1:
+            return f"{first} nickt. Das Rezept ist das Rezept."
+        if rng.random() < 0.6:
+            add_effect(restaurant, moment, key, "quality", 4, 72, "Omas Geheimnis")
+            return "Oma hatte recht! Drei Tage lang schmeckt es noch besser."
+        add_effect(restaurant, moment, key, "quality", -3, 24, "Omas Geheimnis")
+        return "Naja. Einen Tag lang schmeckt es … anders."
+    if key == "krank":
+        if choice == 0:
+            return "Die Aushilfe springt ein – heute läuft alles wie immer."
+        kind = "kueche" if person and person["role"] == "koch" else "service"
+        add_effect(restaurant, moment, key, kind, 0.5, 24, f"{first} ist krank")
+        return f"Das Team rotiert. Ohne {first} geht heute nur die Hälfte raus."
+    if choice == 0:  # geburtstag
+        add_effect(restaurant, moment, key, "demand", 1.4, 4, "Geburtstagsrunde")
+        restaurant.reputation = min(5.0, restaurant.reputation + 0.1)
+        return "Ein lauter, schöner Abend – und er erzählt es überall herum."
+    restaurant.reputation = max(1.0, restaurant.reputation - 0.05)
+    return "Er versteht es. Ein bisschen enttäuscht ist er schon."
+
+
+# ---------------------------------------------------------------- 9b: Günther opens across the street
+
+GUENTHER_STEAL = 0.15        # his restaurant takes this share of the guests from every restaurant of yours …
+GUENTHER_STEAL_MAX = 0.3     # … more after every duel he wins
+GUENTHER_FIRST_DAYS = 2      # he comes the first time when your first restaurant is this old
+GUENTHER_AGAIN_DAYS = 21     # after you beat him, he tries again at the earliest after this, 25 % a day
+GUENTHER_WIN_SAFFRON = 40
+
+
+class GuentherOut(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    slogan: str = Field(min_length=1, max_length=120)
+    line: str = Field(min_length=1, max_length=300)
+    motif: str = Field(min_length=1, max_length=600)
+
+
+def guenther_prompt(target: LearnRestaurant) -> str:
+    return f"""Du bist Günther, der Rivale der Person in der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave – ein eitler, aber liebenswerter Konkurrent im Stil eines Pokémon-Rivalen. Die Person hat ein Restaurant, das nur ein Gericht verkauft. Du eröffnest direkt gegenüber dein eigenes Lokal mit genau demselben Gericht, um ihr die Gäste wegzunehmen.
+
+Ihr Restaurant: {reise.data({"name": target.name, "art": target.style, "gericht": target.dish, "slogan": target.slogan})}
+
+Antworte mit:
+- name: der Name deines Lokals, mit „Günthers“ am Anfang, höchstens 4 Wörter, angeberisch (z. B. „Günthers Carbonara-Palast“).
+- slogan: ein Werbespruch, höchstens 70 Zeichen, der frech auf das Lokal gegenüber anspielt, ohne es beim Namen zu nennen.
+- line: was du der Person über die Straße zurufst, 1–2 Sätze, höchstens 200 Zeichen, siegessicher und mit einer Herausforderung zum Duell um das Gericht.
+- motif: auf Englisch, wie deine Ladenfront aussieht: protzig, etwas zu viel Gold und Neon-Farben, ein Detail passend zum Gericht, Schild ohne lesbare Schrift.
+Alles außer motif auf Deutsch, keine Markdown-Formatierung.
+{reise.json_format_instruction(GuentherOut)}"""
+
+
+def guenther_effects(effects: list[dict[str, Any]], guenther: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Günther's restaurant takes guests from yours while it is open (an effect without end)."""
+    kept = [effect for effect in effects if effect.get("key") != "guenther"]
+    if guenther and guenther.get("phase") == "open":
+        return [*kept, {"key": "guenther", "kind": "demand", "value": round(1 - float(guenther.get("steal", GUENTHER_STEAL)), 3), "until": None, "label": "Günther gegenüber"}]
+    return kept
+
+
+async def maybe_guenther(state: dict[str, Any], user_id: str, restaurants: list[LearnRestaurant], moment: datetime, background: BackgroundTasks) -> dict[str, Any]:
+    """Günther opens across the street: the first time when your first restaurant is a few days old, later again some
+    weeks after you beat him. He sells your best-running dish and takes guests until you beat him in a real duel."""
+    guenther = dict(state.get("guenther") or {})
+    if guenther.get("phase") == "open":
+        return state
+    ready = [restaurant for restaurant in restaurants if restaurant.phase == "ready" and restaurant.staff]
+    if not ready:
+        return state
+    oldest = min(restaurant.created_at for restaurant in ready)
+    if not guenther:
+        if moment - oldest < timedelta(days=GUENTHER_FIRST_DAYS):
+            return state
+    else:
+        closed = datetime.fromisoformat(guenther["closed_at"]) if guenther.get("closed_at") else oldest
+        if moment - closed < timedelta(days=GUENTHER_AGAIN_DAYS) or random.Random(f"{user_id}-guenther-{today_key(moment)}").random() > 0.25:
+            return state
+    target = max(ready, key=lambda restaurant: restaurant.earned)
+    guenther = {
+        "phase": "open", "since": moment.isoformat(), "stage_id": str(target.stage_id), "restaurant_id": str(target.id), "dish": target.dish, "against": target.name,
+        "score": min(94, max(80, target.best + 2)), "steal": GUENTHER_STEAL, "duels": int(guenther.get("duels", 0)), "wins": int(guenther.get("wins", 0)),
+        "name": "Günthers Laden", "slogan": "", "line": "", "image_phase": "pending", "visits": int(guenther.get("visits", 0)) + 1,
+    }
+    for restaurant in restaurants:
+        restaurant.effects = guenther_effects(restaurant.effects or [], guenther)
+    background.add_task(write_guenther, user_id, target.id)
+    return {**state, "guenther": guenther}
+
+
+async def write_guenther(user_id: str, target_id: UUID) -> None:
+    """His concept (name, slogan, the line across the street) and his storefront; without an AI he opens plainly."""
+    factory = get_session_factory()
+    async with factory() as session:
+        target = await session.get(LearnRestaurant, target_id)
+        if target is None:
+            return
+        prompt = guenther_prompt(target)
+        dish = target.dish
+    try:
+        out: GuentherOut = await reise.ask_json(prompt, GuentherOut, max_tokens=1_500)
+        values = {"name": " ".join(out.name.split())[:80], "slogan": out.slogan.strip(), "line": out.line.strip(), "motif": out.motif.strip()}
+    except Exception:
+        logger.exception("Günther's concept failed")
+        values = {"name": f"Günthers {dish[:40]}", "slogan": "Hier gibt's das Original.", "line": "Mal sehen, wer das besser kann. Komm rüber, wenn du dich traust!", "motif": "gaudy gold and neon details"}
+    try:
+        look = SimpleLook(level=3, dish=dish, motif=values["motif"])
+        image = await reise.generate_image_data(storefront_prompt(look), STOREFRONT_SIDE)
+    except Exception:
+        logger.exception("Günther's storefront failed")
+        image = None
+    async with factory() as session:
+        profile = await reise.locked_profile(session, user_id)
+        state = dict(profile.restaurant or {})
+        guenther = dict(state.get("guenther") or {})
+        if guenther.get("phase") != "open":
+            return
+        guenther.update(values, image=image, image_phase="ready" if image else "failed")
+        profile.restaurant = {**state, "guenther": guenther}
+        await session.commit()
+
+
+class SimpleLook:
+    """Just what storefront_prompt needs, for Günther's shop."""
+
+    def __init__(self, level: int, dish: str, motif: str):
+        self.level, self.dish, self.motif = level, dish, motif
+
+
+def guenther_view(guenther: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not guenther:
+        return None
+    keys = ("phase", "name", "slogan", "line", "dish", "against", "restaurant_id", "stage_id", "score", "steal", "duels", "wins", "since", "closed_at", "image", "image_phase", "last")
+    return {key: guenther.get(key) for key in keys}
+
+
+async def guenther_duel(session: AsyncSession, profile: LearnProfile, stage_id: UUID, score: int, moment: datetime) -> dict[str, Any] | None:
+    """The person cooked the dish Günther sells across the street: beat his score and his restaurant closes (Safran,
+    reputation); lose and he takes even more guests. Called from the jury with the profile locked."""
+    state = dict(profile.restaurant or {})
+    guenther = dict(state.get("guenther") or {})
+    if guenther.get("phase") != "open" or guenther.get("stage_id") != str(stage_id):
+        return None
+    restaurants = await user_restaurants(session, profile.user_id, lock=True)
+    won = score > int(guenther["score"])
+    guenther["duels"] = int(guenther.get("duels", 0)) + 1
+    if won:
+        guenther.update(phase="closed", closed_at=moment.isoformat(), wins=int(guenther.get("wins", 0)) + 1)
+        profile.saffron += GUENTHER_WIN_SAFFRON
+        for restaurant in restaurants:
+            if str(restaurant.id) == guenther.get("restaurant_id"):
+                restaurant.reputation = min(5.0, restaurant.reputation + 0.3)
+    else:
+        guenther["steal"] = min(GUENTHER_STEAL_MAX, round(float(guenther.get("steal", GUENTHER_STEAL)) + 0.05, 3))
+    for restaurant in restaurants:
+        settle(restaurant, moment)
+        restaurant.effects = guenther_effects(restaurant.effects or [], guenther)
+    result = {"outcome": "win" if won else "loss", "score": score, "his_score": int(guenther["score"]), "name": guenther.get("name"), "line": guenther.get("line"),
+              "steal": guenther.get("steal"), "saffron": GUENTHER_WIN_SAFFRON if won else 0}
+    guenther["last"] = result
+    profile.restaurant = {**state, "guenther": guenther}
+    return result
 
 
 # ---------------------------------------------------------------- routes
@@ -839,6 +1124,7 @@ async def open_restaurant(request: OpenRequest, background: BackgroundTasks, ses
     restaurant = LearnRestaurant(
         user_id=user.id, stage_id=stage.id, world_id=world.id, slot=free, dish=((stage.recipe or {}).get("title") or stage.title)[:200],
         emoji=stage.emoji, best=int(best), standard=int(best), standard_at=moment, computed_at=moment, phase="pending",
+        effects=guenther_effects([], state.get("guenther")),
     )
     session.add(restaurant)
     await session.commit()
@@ -920,6 +1206,32 @@ async def set_price(restaurant_id: UUID, request: PriceRequest, background: Back
     settle(restaurant, now_utc())
     restaurant.price = request.tier
     return await detail_view(session, restaurant, user, background)
+
+
+class EventChoice(BaseModel):
+    choice: int = Field(ge=0, le=1)
+
+
+@router.post("/event")
+async def decide_event(request: EventChoice, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Today's event: the person picks one of two answers, the consequence follows at once (costs from the street's money)."""
+    profile = await reise.locked_profile(session, user.id)
+    state = dict(profile.restaurant or {})
+    event = dict(state.get("event") or {})
+    if not event.get("key") or event.get("status") != "open" or event.get("day") != today_key():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Heute ist nichts mehr zu entscheiden.")
+    restaurant = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.id == UUID(event["restaurant_id"]), LearnRestaurant.user_id == user.id)
+                                        .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+    if restaurant is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Das Restaurant gibt es nicht mehr.")
+    option = EVENTS[event["key"]]["options"][request.choice]
+    cost = event_cost(restaurant, option["cost"]) if option.get("cost") else 0
+    if int(state.get("euro", 0)) < cost:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Dafür fehlen dir noch {cost - int(state.get('euro', 0))} €.")
+    outcome = apply_event(event, request.choice, restaurant, random.Random(), now_utc())
+    profile.restaurant = {**state, "euro": int(state.get("euro", 0)) - cost, "event": {**event, "status": "done", "choice": request.choice, "outcome": outcome}}
+    await session.commit()
+    return {**await street_view(session, user), "spent": cost}
 
 
 @router.post("/{restaurant_id}/critic")

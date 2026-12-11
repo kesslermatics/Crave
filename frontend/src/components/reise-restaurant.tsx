@@ -158,7 +158,7 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
                     {detail.phase === "ready" && <>
                         <Register detail={detail} cash={Math.floor(liveCash(detail, loadedAt, now))} now={now} loadedAt={loadedAt} busy={busy === "collect"} registerRef={register}
                             receipt={receipt} onReceipt={() => { tick(); setReceipt((value) => !value); }} onCollect={collect} />
-                        <Flow detail={detail} />
+                        <Flow detail={detail} now={now} />
                         <Team detail={detail} fresh={fresh} onHire={() => { tick(); setSheet("hire"); }} onPerson={(person) => { tick(); setSheet({ person }); }} />
                         <PriceControl detail={detail} busy={busy === "price"} onPick={setPrice} />
                         <Quality detail={detail} now={now} onCook={() => { tick(); onCook(detail.world_id, detail.stage_id); }} />
@@ -281,7 +281,14 @@ function Receipt({ detail }: { detail: RestaurantDetail }) {
 /* ---------------------------------------------------------------- Was gerade bremst */
 
 /** Fünf Säulen von der Tür bis zur Spüle: Der kürzeste Balken bestimmt, wie viele Gäste kommen. */
-function Flow({ detail }: { detail: RestaurantDetail }) {
+function effectText(effect: RestaurantDetail["effects"][number]) {
+    const percent = Math.round(Math.abs(effect.value - 1) * 100);
+    if (effect.kind === "quality") return `${effect.value > 0 ? "+" : "−"}${Math.abs(effect.value)} Punkte auf dem Teller`;
+    const what = effect.kind === "demand" ? "Gäste" : effect.kind === "kueche" ? "Küche" : "Service";
+    return `${effect.value > 1 ? "+" : "−"}${percent} % ${what}`;
+}
+
+function Flow({ detail, now }: { detail: RestaurantDetail; now: number }) {
     const { limits, bottleneck } = detail.rates;
     const top = Math.max(...LIMIT_ORDER.map((key) => limits[key]), 1);
     return <section className="mt-10">
@@ -301,6 +308,16 @@ function Flow({ detail }: { detail: RestaurantDetail }) {
             })}
         </div>
         <p className="mt-3 text-sm leading-6 text-r-muted">{detail.hint}</p>
+        {detail.effects.length > 0 && <ul className="mt-3 border-t border-r-line/60 pt-2">
+            {detail.effects.map((effect) => {
+                const up = effect.kind === "quality" ? effect.value > 0 : effect.value > 1;
+                return <li key={effect.label} className="flex items-center gap-2.5 py-1.5 text-sm">
+                    {up ? <TrendingUp size={16} className="shrink-0 text-r-gold" aria-hidden="true" /> : <TrendingDown size={16} className="shrink-0 text-r-exam" aria-hidden="true" />}
+                    <span className="min-w-0 flex-1 truncate font-semibold text-r-ink">{effect.label}</span>
+                    <span className="shrink-0 text-r-muted tabular-nums">{effectText(effect)}{effect.until ? ` · noch ${untilText(effect.until, now)}` : ""}</span>
+                </li>;
+            })}
+        </ul>}
     </section>;
 }
 
