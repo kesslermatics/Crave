@@ -12,6 +12,7 @@ import { Rewards } from "@/components/reise-collection";
 import { InspectionCard, ShoutBurst, VisitCard, VisitEntrance } from "@/components/reise-visit";
 import { RivalBattle, RivalCard } from "@/components/reise-rival";
 import { ProbeCard, ScoutCard } from "@/components/reise-street";
+import { SchoolCard } from "@/components/reise-school";
 import { TastingExtras } from "@/components/reise-objection";
 import { SaffronBar, SaffronIcon, useSaffron } from "@/components/reise-saffron";
 
@@ -26,13 +27,13 @@ const MOODS: Record<Mood, { animate?: Record<string, number[]>; transition?: Rec
 };
 
 /** Header der Verkostung: die Jury als Figur (Ausbilder, Küchenchef, Prüfungsausschuss oder Inspektor) und ihr Zustand. */
-function JuryRow({ name, exam, decided, failed = false, mood }: { name: string; exam: boolean; decided: boolean; failed?: boolean; mood?: Mood }) {
+function JuryRow({ name, master = null, exam, decided, failed = false, mood }: { name: string; master?: string | null; exam: boolean; decided: boolean; failed?: boolean; mood?: Mood }) {
     const reduceMotion = useReducedMotion();
     const motionFor = MOODS[mood ?? (decided || failed ? "idle" : "tasting")];
     return <div className="mt-3 flex items-end gap-3">
         <span className="relative block h-24 w-24 shrink-0">
             <span aria-hidden="true" className={`absolute inset-x-1.5 bottom-0 h-[4.6rem] rounded-full shadow-lg ${exam ? "bg-[radial-gradient(circle_at_50%_35%,color-mix(in_oklab,var(--r-exam)_70%,white),var(--r-exam))]" : "bg-[radial-gradient(circle_at_50%_35%,color-mix(in_oklab,var(--r-accent)_70%,white),var(--r-accent))]"}`} />
-            <motion.img key={mood ?? "base"} src={juryFigure(name, exam)} alt="" draggable={false} className="absolute inset-x-0 bottom-0 h-24 w-24 object-contain object-bottom drop-shadow-[0_6px_8px_rgba(0,0,0,0.45)]"
+            <motion.img key={mood ?? "base"} src={juryFigure(name, exam, master)} alt="" draggable={false} className="absolute inset-x-0 bottom-0 h-24 w-24 object-contain object-bottom drop-shadow-[0_6px_8px_rgba(0,0,0,0.45)]"
                 style={{ transformOrigin: "50% 90%" }} animate={reduceMotion ? undefined : motionFor.animate} transition={motionFor.transition} />
         </span>
         <div className="pb-2">
@@ -88,10 +89,10 @@ function Photo({ src, scanning = false }: { src: string; scanning?: boolean }) {
  * Lädt einen Versuch und zeigt die Verkostung, sobald die Jury fertig ist. Bis dahin probiert sie sichtbar;
  * fällt sie aus, gibt es „Erneut bewerten“. Wird auch zum Wiederansehen alter Versuche genutzt (replay).
  */
-export function TastingLoader({ attemptId, photo, tone, jury, exam = false, cleared, chef, replay = false, objectable = false, onJudged, onDone }: {
+export function TastingLoader({ attemptId, photo, tone, jury, master = null, exam = false, cleared, chef, replay = false, objectable = false, onJudged, onDone }: {
     attemptId: string; photo?: string | null; tone: string;
-    /** Wer bewertet, solange das Ergebnis noch nicht da ist (danach steht es im Ergebnis). exam: Prüfung. */
-    jury: string; exam?: boolean;
+    /** Wer bewertet, solange das Ergebnis noch nicht da ist (danach steht es im Ergebnis). exam: Prüfung. master: der Meister, der ein Meisterstück bewertet. */
+    jury: string; master?: string | null; exam?: boolean;
     cleared: number[]; chef: Chef; replay?: boolean;
     /** Phase 7: Gegen dieses Urteil geht ein Einspruch (Station, letzter Versuch). */
     objectable?: boolean;
@@ -157,7 +158,7 @@ export function TastingLoader({ attemptId, photo, tone, jury, exam = false, clea
             <button type="button" onClick={onDone} className="-mr-3 flex h-11 items-center rounded-full px-3 text-sm font-semibold text-r-muted transition active:scale-95">{failed ? "Schließen" : "Später ansehen"}</button>
         </div>
         <div className="mx-auto w-full max-w-xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-            <JuryRow name={jury} exam={exam} decided={false} failed={failed} />
+            <JuryRow name={jury} master={master} exam={exam} decided={false} failed={failed} />
             {shownPhoto && <Photo src={shownPhoto} scanning={!failed} />}
             {failed
                 ? <div className="mt-6 rounded-[1.5rem] border border-r-exam/40 bg-r-exam/10 p-5" role="alert">
@@ -328,7 +329,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
         </div>
         <motion.div className="mx-auto w-full max-w-xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]"
             animate={exam && verdictShown && !reduceMotion ? { x: [0, -12, 10, -7, 4, 0] } : { x: 0 }} transition={{ duration: 0.45, delay: 0.38 }}>
-            <JuryRow name={result.jury} exam={exam} decided={shown(n)}
+            <JuryRow name={result.jury} master={result.school?.masterpiece ? result.school.master : null} exam={exam} decided={shown(n)}
                 mood={!shown(n) ? "tasting" : !verdictShown ? "idle" : exam ? (passed ? "happy" : "sad") : juryStars === 3 ? "happy" : juryStars === 0 ? "sad" : "okay"} />
             {photo && <Photo src={photo} />}
 
@@ -427,6 +428,8 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
             </motion.section>}
 
             {shown(idx.xp) && result.restaurant && <ProbeCard result={result.restaurant} />}
+
+            {shown(idx.xp) && result.school && <SchoolCard result={result.school} replay={replay} />}
 
             {shown(idx.xp) && !replay && <Rewards gear={result.gear ?? []} perfectRegion={result.perfect_region ?? null} />}
 

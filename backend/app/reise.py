@@ -22,7 +22,7 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from openai import OpenAIError
 from pydantic import BaseModel, Field, ValidationError, field_validator
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import Text, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import (
@@ -38,6 +38,7 @@ from app.ai import (
 from app.auth import get_current_user
 from app.db import get_session, get_session_factory
 from app.events import generate_image_data, recipe_image_prompt
+from app.meister import MASTERS as SCHOOL_MASTERS
 from app.models import LearnAttempt, LearnProfile, LearnRegion, LearnRestaurant, LearnStage, LearnWorld, Recipe, User
 from app.recipe_schemas import RecipeCreate
 from app.recipes import create_recipe
@@ -1232,6 +1233,7 @@ def recipe_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, pro
         exam += f"Die Person hat das ursprünglich geplante Gericht {data(stage.swapped)} gegen dieses getauscht: Koche nichts, das ihm ähnelt. "
     exam += visit_note(active_visit(stage), fridge)
     exam += special_note(stage.special)
+    exam += course_note(stage)
     dish, _, focus = stage.focus.partition(": ") if stage.kind == "exam" else (stage.title, "", stage.focus)
     if stage.kind == "exam" and (stage.retake or not focus):
         dish, focus = "frei wählbar", focus or stage.focus
@@ -1250,11 +1252,21 @@ Format: Das Rezept ist ein vollständiges Gericht im Format „{world.meal}“ �
 Diese Gerichte gab es schon – nichts davon und nichts sehr Ähnliches: {data(forbidden)}
 {retry}
 Portionen: 1, außer das Gericht lässt sich nur in größerer Menge sinnvoll zubereiten (Kuchen, Brot, Schmorgericht). Nährwerte immer pro Portion.
-Verwende recipe_type "{world.recipe_type}" und appliance "none".
+Verwende recipe_type "{stage_recipe_type(world, stage)}" und appliance "none".
 {RECIPE_DETAILS_GUIDANCE}
 {STEP_AMOUNT_GUIDANCE}
 Das recipe-Objekt entspricht diesem JSON-Schema: {json.dumps(GeneratedRecipe.model_json_schema(), ensure_ascii=False, separators=(",", ":"))}
 Setze image_data auf null und is_ai_generated auf true. Zutaten brauchen präzise Namen, exakte Mengen und passende Einheiten. Die Schritte sind die normale Rezeptanleitung, klar und ausführbar – Erklärungen und Lerninhalte schreibt danach der Ausbilder, nicht du. Plausible Nährwerte und Zeiten. Alle Texte auf Deutsch, keine Markdown-Formatierung, kein Text außerhalb des JSON."""
+
+
+def course_voice(stage: LearnStage) -> str:
+    """In the Kochschule the master writes the lesson: description and cards in his voice."""
+    found = course_master(stage)
+    if found is None:
+        return ""
+    course, master = found
+    return (f"\nDiese Station gehört zum Meisterkurs {data(course['title'])} in der Kochschule. Der Meister ist {master['name']}: {master['voice']} "
+            "Schreib description und alle Lernkarten in seiner Stimme, als stünde er neben der Person und spräche sie direkt an – fachlich so genau wie immer.")
 
 
 def lesson_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, recipe: dict[str, Any], known: list[str]) -> str:
@@ -1266,7 +1278,7 @@ def lesson_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, rec
     return f"""Du bist der Ausbilder der „Reise“ in der deutschen Koch-App Crave, einem Lernspiel fürs Kochen. Die Person kocht gleich das Rezept unten und soll dabei wirklich etwas lernen. Du schreibst die Lernschicht über das Rezept – das Rezept selbst bleibt unverändert.
 
 Lernziel dieser Station: {data(stage.focus)}; Fähigkeiten: {data([SKILLS[s] for s in stage.skills if s in SKILLS])}
-Welt „{world.name}“ (Format: {world.meal}), Region {region.number} „{region.name}“. Niveau: {level_text(region.number)}{lesson_idea(world, region)}
+Welt „{world.name}“ (Format: {world.meal}), Region {region.number} „{region.name}“. Niveau: {level_text(region.number)}{lesson_idea(world, region)}{course_voice(stage)}
 Zutaten, die die Person aus früheren Stationen schon kennt: {data(known)}
 Rezept (Daten): {data(recipe_data)}
 
@@ -1285,7 +1297,7 @@ Antworte mit:
   Die meisten und gründlichsten Karten gehören zum Lernziel. 8–16 Karten insgesamt, höchstens 3 pro Schritt, jede höchstens 3 Sätze. title nur bei "zusatz", sonst null. Je früher die Region, desto mehr Grundlagen erklärst du; später setzt du sie voraus und gehst in die Tiefe. Nichts darf dem Rezept widersprechen (keine anderen Mengen, Zeiten oder Temperaturen).
 - glossary: 2–4 Fachbegriffe aus dem Rezept oder den Karten, je mit einer Erklärung in einem Satz.
 - float: 1–2 Emojis von Schlüsselzutaten des Gerichts (z. B. 🫚 für Ingwer), nicht das Gericht selbst.
-- cuisine: die Küche des Gerichts in einem Wort: italienisch, japanisch, französisch, thailändisch oder andere.
+- cuisine: die Küche des Gerichts in einem Wort: {", ".join(KEEPER_CUISINES)} oder andere.
 - emoji: das fertige Gericht als ein Emoji.
 Alle Texte auf Deutsch, keine Markdown-Formatierung.
 {json_format_instruction(LessonOut)}"""
@@ -1333,7 +1345,7 @@ def world_icon_prompt(world: LearnWorld) -> str:
 
 
 def jury_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, attempt: LearnAttempt, previous: dict[str, Any] | None, head_chef: bool = False,
-                inspector: bool = False) -> str:
+                inspector: bool = False, master: tuple[dict[str, Any], dict[str, Any]] | None = None) -> str:
     recipe = stage.recipe or {}
     lesson = stage.lesson or {}
     check = attempt.self_check or {}
@@ -1354,7 +1366,11 @@ def jury_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, attem
              if previous else "")
     exam = "Das ist das Prüfungsgericht der Region. Es verbindet die Techniken der Region; bewerte es wie eine Station. " if stage.kind == "exam" else ""
     nachhilfe = "Das ist eine Nachhilfe-Station nach einer nicht bestandenen Prüfung: Achte besonders darauf, ob die Schwäche aus dem Lernziel jetzt sitzt. " if stage.role == "nachhilfe" else ""
-    persona = ("der Inspektor eines berühmten Restaurantführers, unangekündigt zu Gast in der „Reise“, dem Kochlernspiel der deutschen App Crave. Die Person ist "
+    persona = (f"{master[1]['voice']} In der „Reise“, dem Kochlernspiel der deutschen App Crave, gibst du in der Kochschule den Meisterkurs {data(master[0]['title'])}, "
+               "und die Person kocht gerade ihr Meisterstück. Du bewertest es selbst, mit deinem Maßstab: streng wie ein Meister bei der Abnahme, aber fair – "
+               "ab einem Schnitt von 7 ist das Meisterstück bestanden. Alle Kommentare, strong und next schreibst du in deiner eigenen Stimme."
+               if master else
+               "der Inspektor eines berühmten Restaurantführers, unangekündigt zu Gast in der „Reise“, dem Kochlernspiel der deutschen App Crave. Die Person ist "
                "Küchenmeister und will Sterne. Du bewertest mit Sterne-Maßstab: Präzision, Geschmackstiefe, Garpunkte auf den Punkt, Anrichten wie im Restaurant. "
                "Du bist kühl, knapp und unbestechlich; 8 und mehr gibt es nur für Sterneniveau."
                if inspector else
@@ -1675,7 +1691,7 @@ async def cook_recipe(world: LearnWorld, region: LearnRegion, stage: LearnStage,
                 content: MessageContent = [{"type": "text", "text": text}, {"type": "image_url", "image_url": {"url": fridge}}] if fridge else text
                 payload = await complete_json(content, max_tokens=8_000)
                 raw = dict(payload.get("recipe", payload))
-                raw.update(recipe_type=world.recipe_type, appliance="none", image_data=None, is_ai_generated=True)
+                raw.update(recipe_type=stage_recipe_type(world, stage), appliance="none", image_data=None, is_ai_generated=True)
                 return GeneratedRecipe.model_validate(raw).to_recipe_create().model_dump(mode="json")
             except (ValidationError, ValueError, json.JSONDecodeError, OpenAIError, AttributeError, TypeError) as error:
                 last_error = error
@@ -1933,8 +1949,11 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
                 visit = active_visit(stage)
                 inspector = bool(visit and visit["key"] == "inspektor")
                 spec = CRITERIA
-                content = jury_content(jury_prompt(world, region, stage, attempt, previous, head_chef=4 in (profile.cleared_ranks or []), inspector=inspector), attempt, [])
-                jury = "Der Inspektor" if inspector else jury_name(profile)
+                # The Meisterstück of a Kochschule course: the master judges it himself.
+                master = course_master(stage) if stage.role == MASTERPIECE_ROLE else None
+                content = jury_content(jury_prompt(world, region, stage, attempt, previous, head_chef=4 in (profile.cleared_ranks or []), inspector=inspector,
+                                                   master=master), attempt, [])
+                jury = master[1]["name"] if master else "Der Inspektor" if inspector else jury_name(profile)
             if is_exam:
                 visit, inspector = None, False
             rival = None if is_exam else active_rival(stage)
@@ -2112,6 +2131,10 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
                 elif own is None:
                     scout = await street.scout_offer(session, profile, stage, score)
                 await street.menu_cooked(session, user_id, stage.id, score, datetime.now(UTC))
+            school_data: dict[str, Any] | None = None
+            if is_school(world):
+                from app import kochschule  # the Kochschule builds on this module
+                school_data = kochschule.after_judged(profile, stage, attempt, score)
             attempt.phase, attempt.error, attempt.score, attempt.xp = "judged", None, score, awarded
             await session.flush()
             # A region becomes perfect with the last missing third star or the gold seal.
@@ -2122,7 +2145,7 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
             new_gear = await sync_gear(session, profile)
             earned = saffron_items(score, max(scored) if scored else None, stage.role if is_exam else None, first_pass,
                                    passed and score >= GOLD_SEAL and (exam_before or 0) < GOLD_SEAL, perfect_region is not None, visit_data, milestone, rival_win)
-            if is_lab(world):  # the Testküche gives XP, but no Safran for stars
+            if hidden_world(world):  # Testküche and Kochschule give XP, but no Safran for stars
                 earned = [item for item in earned if item["key"] != "sterne"]
             saffron_before = profile.saffron
             attempt.saffron = sum(item["amount"] for item in earned)
@@ -2132,7 +2155,7 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
                 "score": score, "jury_score": jury_score, "stars": stars_for(score), "xp": awarded, "xp_before": xp_before,
                 "best_before": max(scored) if scored else None, "step_photos": step_photos, "skills": skill_rows, "exam": exam_result,
                 "gear": new_gear, "perfect_region": perfect_region, "visit": visit_data, "rival": rival_data,
-                "restaurant": restaurant_data, "scout": scout,
+                "restaurant": restaurant_data, "scout": scout, "school": school_data,
                 "saffron": {"items": earned, "total": attempt.saffron, "before": saffron_before},
             }
             await session.commit()
@@ -2190,6 +2213,11 @@ async def fail_stale_reise() -> None:
                 world.planning, world.plan_error = False, "Durch einen Neustart unterbrochen. Bitte erneut versuchen."
             world.curriculum = curriculum
         await session.execute(update(LearnWorld).where(LearnWorld.icon_pending.is_(True)).values(icon_pending=False))
+        # Kochschule courses that were being prepared can be prepared again.
+        for profile in (await session.scalars(select(LearnProfile).where(func.cast(LearnProfile.school, Text).contains('"planning"')))).all():
+            courses = {key: ({**value, "phase": "failed", "error": "Durch einen Neustart unterbrochen. Bitte erneut versuchen."} if value.get("phase") == "planning" else value)
+                       for key, value in dict((profile.school or {}).get("courses") or {}).items()}
+            profile.school = {**(profile.school or {}), "courses": courses}
         await session.execute(update(LearnAttempt).where(LearnAttempt.phase == "judging").values(phase="failed", error="Durch einen Neustart unterbrochen. Bitte erneut bewerten lassen."))
         # An interrupted landmark is painted again the next time the world is opened.
         await session.execute(update(LearnRegion).where(LearnRegion.landmark_phase == "pending").values(landmark_phase="none"))
@@ -2348,8 +2376,8 @@ def pick_special(world: LearnWorld, stage: LearnStage) -> dict[str, Any] | None:
 
 
 def special_note(special: dict[str, Any] | None) -> str:
-    """What a theme or holiday changes in the recipe."""
-    if not special:
+    """What a theme or holiday changes in the recipe (a Kochschule course says it in course_note)."""
+    if not special or special.get("kind") == "kurs":
         return ""
     # Tested with the real models: a soft note only got a festive name and a pinch of spice on the planned dish, so the
     # note asks to replace the dish and to carry the learning goal over to the new one.
@@ -2405,6 +2433,53 @@ LAB_MARK = "testkueche"
 
 def is_lab(world: LearnWorld | None) -> bool:
     return world is not None and world.icon_motif == LAB_MARK
+
+
+# The Kochschule (Meisterkurse, app/kochschule.py): a hidden world like the Testküche, one path per course; the last
+# station of a course is the Meisterstück, judged by the master.
+SCHOOL_MARK = "kochschule"
+MASTERPIECE_ROLE = "meisterwerk"
+SCHOOL_BY_KEY = {master["key"]: master for master in SCHOOL_MASTERS}
+SCHOOL_COURSES = {course["key"]: course for master in SCHOOL_MASTERS for course in master["courses"]}
+
+
+def is_school(world: LearnWorld | None) -> bool:
+    return world is not None and world.icon_motif == SCHOOL_MARK
+
+
+def hidden_world(world: LearnWorld | None) -> bool:
+    """Worlds outside the world list (Testküche, Kochschule): no visits, no rival, no holidays, no Safran for stars."""
+    return is_lab(world) or is_school(world)
+
+
+def course_master(stage: LearnStage) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """The course and master of a Kochschule station, or None."""
+    special = stage.special or {}
+    course = SCHOOL_COURSES.get(str(special.get("key"))) if special.get("kind") == "kurs" else None
+    master = SCHOOL_BY_KEY.get(str(special.get("master"))) if course else None
+    return (course, master) if course and master else None
+
+
+def course_note(stage: LearnStage) -> str:
+    """What a Kochschule station is: lesson n of the course, or its Meisterstück."""
+    found = course_master(stage)
+    if found is None:
+        return ""
+    course, master = found
+    special = stage.special or {}
+    part, parts = int(special.get("part", 1)), int(special.get("parts", 3))
+    what = ("das Meisterstück des Kurses: Es verbindet alles, was der Kurs gelehrt hat, und der Meister bewertet es selbst."
+            if stage.role == MASTERPIECE_ROLE else f"Lektion {part} von {parts - 1}: Sie übt eine Technik, die das Meisterstück braucht.")
+    form = {"dessert": " Der Kurs dreht sich um Desserts: Diese Station ist ein Dessert, keine Mahlzeit.",
+            "getraenk": " Der Kurs dreht sich um Getränke: Diese Station ist ein Getränk, keine Mahlzeit (Alkohol nur, wenn nichts im Küchenprofil dagegen spricht; im Zweifel alkoholfrei)."}.get(course.get("format") or "", "")
+    dish = (f" Das Meisterstück ist genau dieses Gericht: {data(course['title'])}, so authentisch wie möglich; schwer erhältliche Zutaten nur ersetzen, wenn es nicht anders geht."
+            if stage.role == MASTERPIECE_ROLE and course.get("dish") else "")
+    return f"Meisterkurs {data(course['title'])} bei {master['name']} in der Kochschule ({course['pitch']}). Diese Station ist {what}{form}{dish}\n"
+
+
+def stage_recipe_type(world: LearnWorld, stage: LearnStage) -> str:
+    found = course_master(stage)
+    return "drink" if found and found[0].get("format") == "getraenk" else world.recipe_type
 INSPECTOR_AT_STATIONS = False
 PAST_MIN_DAYS = 7
 # Names and pictures are in VISITORS in frontend/src/lib/reise.ts (same keys). weight 0: not drawn by weight.
@@ -2441,7 +2516,12 @@ VISITORS: dict[str, dict[str, Any]] = {
     "bauer": {"announced": True, "weight": 5},
     "schueler": {"announced": True, "weight": 5},
 }
-KEEPERS = {"italienisch": "nonna", "japanisch": "sushi", "französisch": "saucier", "franzoesisch": "saucier", "thailändisch": "thai", "thai": "thai"}
+# The country masters of the Kochschule (app/meister.py) keep their cuisine as well: they only come through "kueche".
+for _master in SCHOOL_MASTERS:
+    if _master["floor"] == "welt":
+        VISITORS.setdefault(_master["key"], {"announced": False, "weight": 0})
+KEEPERS = {cuisine: master["key"] for master in SCHOOL_MASTERS if master["floor"] == "welt" for cuisine in master.get("cuisines", [])}
+KEEPER_CUISINES = [master["cuisines"][0] for master in SCHOOL_MASTERS if master["floor"] == "welt" and master.get("cuisines")]
 HYGIENE_CHECKS = [
     "Dein Arbeitsplatz direkt nach dem Kochen",
     "Deine Schneidebretter – Rohes und Gegartes getrennt?",
@@ -2527,6 +2607,10 @@ PERSONAS = {
     "schueler": "ein neugieriger Kochschüler. Du hattest eine Frage gestellt und bewertest die Erklärung der Person: fachlich richtig und verständlich? "
                 "Sag freundlich, was gefehlt hat. rating: wie gut die Erklärung war, 0–10.",
 }
+for _master in SCHOOL_MASTERS:
+    if _master["floor"] == "welt" and _master["key"] not in PERSONAS:
+        PERSONAS[_master["key"]] = (f"{_master['voice']} Du prüfst die Echtheit der {_master['cuisines'][0]}en Küche: Ist das noch so gekocht, wie es sein soll? "
+                                    "Typische Sünden bringen dich auf die Palme, Gelungenes rührt dich. rating: wie echt, 0–10.")
 VISIT_FALLBACK = {"shout": "BESUCH!", "line": "Ich habe dir beim Kochen über die Schulter geschaut – mehr verrate ich heute nicht."}
 
 
@@ -3124,6 +3208,9 @@ def objection_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, 
     verdict = attempt.verdict or {}
     recipe = stage.recipe or {}
     judge = "der Küchenchef" if head_chef else "der Ausbilder"
+    found = course_master(stage) if stage.role == MASTERPIECE_ROLE else None
+    if found:
+        judge = f"{found[1]['name']}, Meister des Kurses {data(found[0]['title'])} in der Kochschule ({found[1]['voice']}),"
     earlier = [{"key": row.get("key"), "name": row.get("name"), "score": row.get("score"), "comment": row.get("comment")} for row in verdict.get("criteria", [])]
     photo = ("Das letzte Foto hat die Person zum Einspruch nachgereicht – es zählt genauso. " if new_photo else "")
     return f"""Du bist {judge} in der „Reise“, dem Kochlernspiel der deutschen App Crave. Du hast ein Gericht bewertet, und die Person legt Einspruch gegen dein Urteil ein. Sie hat dafür bezahlt, also nimmst du ihn ernst – aber du bist unbestechlich.
@@ -3207,7 +3294,11 @@ def chat_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, profi
     visit = active_visit(stage)
     task = f"Ein Besuch verlangt bei diesem Gericht etwas Besonderes: {data(visit_intro(visit['key'], visit.get('task') or {}))} " if visit and visit.get("announced") else ""
     lines = [f"{'Person' if row.get('role') == 'user' else 'Du'}: {row.get('text', '')}" for row in history[-CHAT_CONTEXT:]]
-    return f"""Du bist {judge} in der „Reise“, dem Kochlernspiel der deutschen App Crave, und stehst der Person beim Kochen zur Seite. Sie stellt dir Fragen zu diesem Gericht – zu Zutaten und Ersatz, Mengen, Technik, Zeiten, Geräten oder wenn etwas schiefgeht.
+    found = course_master(stage)
+    intro = (f"Du bist {found[1]['voice']} Du gibst in der „Reise“, dem Kochlernspiel der deutschen App Crave, in der Kochschule den Meisterkurs {data(found[0]['title'])} "
+             "und stehst der Person beim Kochen zur Seite; du antwortest in deiner eigenen Stimme." if found else
+             f"Du bist {judge} in der „Reise“, dem Kochlernspiel der deutschen App Crave, und stehst der Person beim Kochen zur Seite.")
+    return f"""{intro} Sie stellt dir Fragen zu diesem Gericht – zu Zutaten und Ersatz, Mengen, Technik, Zeiten, Geräten oder wenn etwas schiefgeht.
 
 Welt „{world.name}“ (Format: {world.meal}), Region {region.number} „{region.name}“. Niveau: {level_text(region.number)}
 {kitchen_rules(profile)}
@@ -3385,7 +3476,7 @@ def stage_view(stage: LearnStage, attempts: list[LearnAttempt], photos: bool = F
         "id": str(stage.id), "kind": stage.kind, "number": stage.number, "title": stage.title, "teaser": stage.teaser, "emoji": stage.emoji,
         "state": stage.state, "phase": stage.phase, "skills": stage.skills, "float": stage.floating, "image": stage.thumbnail_data,
         "role": role, "retake": stage.retake, "attempts": [attempt_view(attempt, photos) for attempt in attempts], "visit": visit_view(stage),
-        "special": {key: stage.special.get(key) for key in ("kind", "key", "label", "occasion", "emoji")} if stage.special else None,
+        "special": {key: stage.special.get(key) for key in ("kind", "key", "label", "occasion", "emoji", "master", "name", "part", "parts", "quote") if key in stage.special} if stage.special else None,
         "swapped": stage.swapped is not None,
         # The rival only shows on the map once he was there (before that nobody may know).
         "rival": {"best": stage.rival["best"]} if stage.rival and stage.rival.get("best") else None,
@@ -3454,7 +3545,8 @@ async def world_view(session: AsyncSession, world: LearnWorld) -> dict[str, Any]
     curriculum = world.curriculum or {}
     branch = active_branch(curriculum)
     every = list((await session.scalars(select(LearnRegion).where(LearnRegion.world_id == world.id).order_by(LearnRegion.number))).all())
-    regions = [region for region in every if on_path(region, branch, curriculum.get("fork"))]
+    # A hidden world shows all of its paths (the Kochschule has one per course).
+    regions = every if hidden_world(world) else [region for region in every if on_path(region, branch, curriculum.get("fork"))]
     stages = await path_stages(session, regions)
     attempts = list((await session.scalars(
         select(LearnAttempt).where(LearnAttempt.stage_id.in_([stage.id for stage in stages])).order_by(LearnAttempt.created_at)
@@ -3599,7 +3691,7 @@ async def create_world(request: WorldCreate, background: BackgroundTasks, sessio
 async def list_worlds(session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> list[dict[str, Any]]:
     worlds = (await session.scalars(select(LearnWorld).where(LearnWorld.user_id == user.id).order_by(LearnWorld.created_at))).all()
     result = []
-    for world in [item for item in worlds if not is_lab(item)]:
+    for world in [item for item in worlds if not hidden_world(item)]:
         branch = active_branch(world.curriculum)
         stage = await current_in_path(session, world.id, branch)
         current = (await session.get(LearnRegion, stage.region_id) if stage else None) or next(iter(reversed(await path_regions(session, world, branch))), None)
@@ -3815,12 +3907,12 @@ async def start_generation(stage_id: UUID, background: BackgroundTasks, request:
         if stage.phase not in ("planned", "failed"):
             await session.commit()
             return {"phase": stage.phase}
-        if not stage.visit and stage.kind == "station" and not is_lab(world):
+        if not stage.visit and stage.kind == "station" and not hidden_world(world):
             profile = (await session.execute(select(LearnProfile).where(LearnProfile.user_id == user.id).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none() or await load_profile(session, user.id)
             stage.visit = roll_visit(profile, world, stage, await past_attempt(session, user.id, list(stage.skills)))
             # Phase 8: the rival, never together with a visit. Nobody sees it before the tasting.
             stage.rival = roll_rival(profile, stage, stage.visit, await recent_form(session, user.id))
-        if stage.special is None and not is_lab(world):
+        if stage.special is None and not hidden_world(world):
             world = (await session.execute(select(LearnWorld).where(LearnWorld.id == world.id).with_for_update().execution_options(populate_existing=True))).scalar_one()
             stage.special = pick_special(world, stage)
         visit = stage.visit or {}
@@ -4202,7 +4294,7 @@ async def object_verdict(attempt_id: UUID, request: ObjectionRequest, session: A
     await session.flush()
     items: list[dict[str, Any]] = []
     _, now, gain = stars_saffron(best_before, max(score, other_best or 0))
-    if gain and not is_lab(world):
+    if gain and not hidden_world(world):
         items.append({"key": "sterne", "label": f"Von {stars_for(best_before)} auf {now} Sterne", "amount": gain})
     if not was_perfect and (region.exam_score or 0) >= GOLD_SEAL and region.id in await perfect_regions(session, [region.id]):
         items.append({"key": "perfekt", "label": "Perfekte Region", "amount": SAFFRON_PERFECT})
@@ -4215,6 +4307,12 @@ async def object_verdict(attempt_id: UUID, request: ObjectionRequest, session: A
         "stars_after": stars_for(score), "xp": gained_xp, "saffron": {"items": items, "total": earned}, "photo": photo is not None,
         "price": PRICES["einspruch"], "date": datetime.now(UTC).isoformat(),
     }
+    # A Meisterstück the objection lifts over the master's bar gets its Meisterbrief now.
+    if is_school(world) and stage.role == MASTERPIECE_ROLE and score > before:
+        from app import kochschule  # the Kochschule builds on this module
+        school = kochschule.after_judged(profile, stage, attempt, score)
+        if school and school.get("passed"):
+            attempt.objection = {**attempt.objection, "school": school}
     await sync_gear(session, profile)
     await session.commit()
     return {**await attempt_payload(session, attempt), "saffron": profile.saffron}

@@ -118,7 +118,7 @@ export type Station = {
     /** Prüfung: region, geselle oder meister (bei noch nicht vorbereiteten Prüfungen die erwartete).
      *  Station: null, „nachhilfe“ (nach einer nicht bestandenen Prüfung), „wunsch“ (selbst gewähltes Gericht) oder
      *  „training“ (im Laden gekaufte Trainingsstation für eine Fähigkeit). */
-    role: ExamType | "nachhilfe" | "wunsch" | "training" | null;
+    role: ExamType | "nachhilfe" | "wunsch" | "training" | "meisterwerk" | null;
     /** Nachprüfung nach einer nicht bestandenen Prüfung. */
     retake: boolean;
     /** Ein angekündigter Besuch, der noch auf die Abgabe wartet (Überraschungsgäste stehen hier nie). */
@@ -162,9 +162,14 @@ export type WorldSummary = {
 };
 export type WorldTheme = { label: string; emoji: string; note: string };
 /** Wofür eine Station gekocht wurde: das Welt-Thema oder ein Feiertag (je Welt ein Gericht pro Feiertag). */
-export type StationSpecial = { kind: "theme" | "holiday"; key: string | null; label: string; emoji: string; occasion?: string | null };
+export type StationSpecial = {
+    kind: "theme" | "holiday" | "kurs"; key: string | null; label: string; emoji: string; occasion?: string | null;
+    /** Nur Kochschule (kind „kurs“): der Meister, die wievielte Station des Kurses (die letzte ist das Meisterstück) und sein Satz davor. */
+    master?: string; name?: string; part?: number; parts?: number; quote?: string;
+};
 /** Wofür die Station gekocht wurde, als kurzer Text: „Gericht zum Nikolaus“ oder „Thema: Advent“. occasion bringt die richtige Präposition mit. */
-export const specialLabel = (special: StationSpecial) => special.kind === "holiday" ? `Gericht ${special.occasion ?? `zu ${special.label}`}` : `Thema: ${special.label}`;
+export const specialLabel = (special: StationSpecial) => special.kind === "kurs" ? `Meisterkurs${special.name ? ` · ${special.name}` : ""}`
+    : special.kind === "holiday" ? `Gericht ${special.occasion ?? `zu ${special.label}`}` : `Thema: ${special.label}`;
 /** Ein Feiertag, dessen Fenster gerade offen ist und für den diese Welt noch kein Gericht hatte: Das nächste neue Gericht wird festlich. */
 export type OpenHoliday = { key: string; label: string; emoji: string; until: string; occasion: string };
 export type World = WorldSummary & {
@@ -340,6 +345,8 @@ export type TastingResult = {
     /** Phase 9: Das Gericht eines eigenen Restaurants nachgekocht (Probekochen) – oder ein Scout bietet an, damit eins zu eröffnen. */
     restaurant?: ProbeResult | null;
     scout?: ScoutOffer | null;
+    /** Kochschule: Fortschritt im Kurs; beim Meisterstück Meisterbrief, Goldkarte und vielleicht das Ausrüstungsteil des Meisters. */
+    school?: SchoolResult | null;
 };
 
 /* ---------------------------------------------------------------- Der Rivale (Phase 8) */
@@ -405,7 +412,8 @@ export const examPassed = (station: Station) => station.attempts.some((attempt) 
 
 /** Beschriftung einer Station auf Karte und in der Station. */
 export const stationLabel = (station: Station) =>
-    station.kind === "exam" ? station.retake ? "Nachprüfung" : EXAM_TITLES[examType(station.role)]
+    station.role === "meisterwerk" ? "Meisterstück" : station.special?.kind === "kurs" ? `Lektion ${station.special.part ?? 1}`
+    : station.kind === "exam" ? station.retake ? "Nachprüfung" : EXAM_TITLES[examType(station.role)]
         : station.role === "nachhilfe" ? "Nachhilfe" : station.role === "wunsch" ? "Wunsch-Station" : station.role === "training" ? "Training" : `Station ${station.number}`;
 
 /** Perfekte Region: jede Station mit drei Sternen und das Siegel in Gold. */
@@ -424,7 +432,9 @@ export function worldStars(world: World) {
 export type VisitKey =
     | "inspektor" | "ramsay" | "kritiker" | "influencerin" | "oma" | "ernaehrung" | "nonna" | "sushi" | "saucier" | "thai" | "neffe"
     | "fitness" | "wissenschaftler" | "sommelier" | "katze" | "dinner" | "lebensmittelkontrolle" | "tellerwaescher" | "stammgast"
-    | "ansturm" | "frueher" | "mystery" | "stromausfall" | "kuehlschrank" | "bauer" | "schueler";
+    | "ansturm" | "frueher" | "mystery" | "stromausfall" | "kuehlschrank" | "bauer" | "schueler"
+    /* Die Länder-Meister der Kochschule (backend/app/meister.py): Hüter ihrer Küche, wie Nonna. */
+    | "argentinien" | "mexiko" | "peru" | "brasilien" | "usa" | "spanien" | "griechenland" | "oesterreich" | "georgien" | "tuerkei" | "libanon" | "iran" | "marokko" | "aethiopien" | "indien" | "china" | "korea" | "vietnam";
 /** name, wer es ist (title), der Ausruf beim angekündigten Auftritt, die Farbe des Auftritts und was die Note misst. */
 export type Visitor = { name: string; title: string; shout: string; color: string; rating: string; announced: boolean };
 export const VISITORS: Record<VisitKey, Visitor> = {
@@ -454,6 +464,24 @@ export const VISITORS: Record<VisitKey, Visitor> = {
     kuehlschrank: { name: "Kühlschrank-Check", title: "Gekocht wird, was da ist", shout: "KÜHLSCHRANK AUF!", color: "#22d3ee", rating: "Resteküche", announced: true },
     bauer: { name: "Der Bauer", title: "Bringt die Saisonkiste", shout: "FRISCH VOM FELD!", color: "#84cc16", rating: "Saisonzutat", announced: true },
     schueler: { name: "Der Kochschüler", title: "Hat eine Frage", shout: "DARF ICH FRAGEN?", color: "#8b5cf6", rating: "Erklärung", announced: true },
+    argentinien: { name: "Der Asador", title: "Hüter der argentinischen Küche", shout: "¡VAMOS, CHE!", color: "#38bdf8", rating: "Echtheit", announced: false },
+    mexiko: { name: "Die Taquera", title: "Hüterin der mexikanischen Küche", shout: "¡ÓRALE!", color: "#22c55e", rating: "Echtheit", announced: false },
+    peru: { name: "Der Cevichero", title: "Hüter der peruanischen Küche", shout: "¡QUÉ RICO!", color: "#ef4444", rating: "Echtheit", announced: false },
+    brasilien: { name: "Die Baiana", title: "Hüterin der brasilianischen Küche", shout: "OXENTE!", color: "#facc15", rating: "Echtheit", announced: false },
+    usa: { name: "Der Creole-Koch", title: "Hüter der amerikanischen Küche", shout: "OH YEAH, CHER!", color: "#60a5fa", rating: "Echtheit", announced: false },
+    spanien: { name: "Die Valenciana", title: "Hüterin der spanischen Küche", shout: "¡OLÉ!", color: "#f59e0b", rating: "Echtheit", announced: false },
+    griechenland: { name: "Yiayia", title: "Hüterin der griechischen Küche", shout: "OPA!", color: "#2563eb", rating: "Echtheit", announced: false },
+    oesterreich: { name: "Der Wiener Wirt", title: "Hüter der österreichischen Küche", shout: "SERVUS!", color: "#e11d48", rating: "Echtheit", announced: false },
+    georgien: { name: "Der Tamada", title: "Hüter der georgischen Küche", shout: "GAUMARJOS!", color: "#b91c1c", rating: "Echtheit", announced: false },
+    tuerkei: { name: "Der Usta", title: "Hüter der türkischen Küche", shout: "MAŞALLAH!", color: "#dc2626", rating: "Echtheit", announced: false },
+    libanon: { name: "Teta", title: "Hüterin der libanesischen Küche", shout: "YALLA!", color: "#10b981", rating: "Echtheit", announced: false },
+    iran: { name: "Khanum", title: "Hüterin der persischen Küche", shout: "BEFARMAID!", color: "#ca8a04", rating: "Echtheit", announced: false },
+    marokko: { name: "Lalla", title: "Hüterin der marokkanischen Küche", shout: "MARHABA!", color: "#c2410c", rating: "Echtheit", announced: false },
+    aethiopien: { name: "Emaye", title: "Hüterin der äthiopischen Küche", shout: "GURSHA!", color: "#65a30d", rating: "Echtheit", announced: false },
+    indien: { name: "Der Dhaba-Koch", title: "Hüter der indischen Küche", shout: "BALLE BALLE!", color: "#ea580c", rating: "Echtheit", announced: false },
+    china: { name: "Der Wok-Meister", title: "Hüter der chinesischen Küche", shout: "WOK HEI!", color: "#e11d48", rating: "Echtheit", announced: false },
+    korea: { name: "Imo", title: "Hüterin der koreanischen Küche", shout: "AIGOO!", color: "#db2777", rating: "Echtheit", announced: false },
+    vietnam: { name: "Der Pho-Meister", title: "Hüter der vietnamesischen Küche", shout: "ĂN ĐI!", color: "#dc2626", rating: "Echtheit", announced: false },
 };
 export const VISIT_KEYS = Object.keys(VISITORS) as VisitKey[];
 /** Gäste, die nicht mehr kommen (Kühlschrank-Check seit 11.12.2026). Im Gästebuch zählen sie nur, wenn sie schon da waren. */
@@ -463,8 +491,9 @@ export const visitorSrc = (key: string, cut = false) => `/reise/visitors/${cut ?
 
 /** Die Figuren der Jury (freigestellt): Ausbilder, Küchenchef, Prüfungsausschuss und der Inspektor. */
 export const INSPECTOR_JURY = "Der Inspektor";
-export const juryFigure = (jury: string, exam = false) =>
-    exam || jury === EXAM_JURY ? "/reise/jury/cut/ausschuss.webp"
+export const juryFigure = (jury: string, exam = false, master?: string | null) =>
+    master ? masterFigure(master)
+    : exam || jury === EXAM_JURY ? "/reise/jury/cut/ausschuss.webp"
         : jury === INSPECTOR_JURY ? visitorSrc("inspektor", true)
             : jury === "Dein Küchenchef" ? "/reise/jury/cut/kuechenchef.webp" : "/reise/jury/cut/ausbilder.webp";
 
@@ -582,18 +611,25 @@ export type Restaurant = {
 };
 export type CourseKey = "vorspeise" | "hauptgang" | "snack" | "dessert" | "getraenk";
 export const COURSE_ORDER: CourseKey[] = ["vorspeise", "hauptgang", "snack", "dessert", "getraenk"];
-export type MenuDish = { stage_id: string; title: string; emoji: string; course: CourseKey; best: number; signature?: boolean; veggie?: boolean; standard: number };
+export type MenuDish = { stage_id: string; title: string; emoji: string; course: CourseKey; best: number; signature?: boolean; veggie?: boolean; standard: number;
+    gold?: GoldCard | null; blessed?: boolean };
 export type MenuReview = {
     headline?: string; chemistry?: number | null; date?: string; pending?: boolean; failed?: boolean;
     categories?: { key: string; name: string; score: number; text: string }[]; judges?: { who: string; name: string; text: string }[];
 };
 /** courses: Namen der Gänge; locked: Gänge, für die noch Einrichtung fehlt (Kühltheke, Bar). */
-export type Menu = { dishes: MenuDish[]; size: number; courses: Record<CourseKey, string>; locked: Partial<Record<CourseKey, string>>; review: MenuReview | null };
+export type Menu = { dishes: MenuDish[]; size: number; courses: Record<CourseKey, string>; locked: Partial<Record<CourseKey, string>>; review: MenuReview | null;
+    /** Der Segen der Goldkarten auf dieser Karte, z. B. „Italienische Gerichte +3“. */
+    blessings?: { name: string; text: string }[] };
 /** Ein gekochtes Gericht als Karte der Sammlung. */
 export type DishCard = {
     stage_id: string; title: string; emoji: string; image: string | null; description: string; world: string; best: number; cooked_at: string; stars: number;
     course: CourseKey; veggie: boolean; cuisine: string; on_menu: boolean; signature: boolean;
+    /** Das Meisterstück eines Kurses der Kochschule (ab 70 Punkten): eine seltene Goldkarte. */
+    gold?: GoldCard | null;
 };
+/** Eine Goldkarte: wer sie gelehrt hat; ihr Segen hebt auf derselben Karte die Gerichte seiner Küche (cuisines) oder ihres Gangs. */
+export type GoldCard = { master: string; name: string; picture: string; color: string; course: string; cuisines: string[] };
 export type ShopItem = { key: string; name: string; group: "raum" | "technik" | "team" | "deko"; text: string; owned: number; max: number; price: number | null };
 export type AdOption = { key: string; name: string; hours: number; percent: number; cost: number; allowed: boolean; running: boolean; until: string | null };
 export type StaffNotice = { date: string; kind: "warnung" | "kuendigung"; key: string; text: string };
@@ -656,3 +692,42 @@ export type ProbeResult = { id: string; name: string; emoji: string; before: num
 export type ScoutOffer = { stage_id: string; price: number; free: number };
 /** Startkapital des ersten Restaurants (START_CAPITAL im Backend). */
 export const START_CAPITAL = 300;
+
+/* ---------------------------------------------------------------- Die Kochschule (Meisterkurse) */
+
+/** Bilder der Meister: Länder-Meister und alte Besucher liegen in visitors/, die Handwerker in meister/ (picture ist der Pfad ohne Endung). */
+export const masterSrc = (picture: string, cut = false) => {
+    const [folder, key] = picture.split("/");
+    return `/reise/${folder}/${cut ? "cut/" : ""}${key}.webp`;
+};
+export const masterGearSrc = (key: string) => `/reise/meister/gear/${key}.webp`;
+/** Ein Meister nach seinem Schlüssel: Besucher (auch die Länder-Meister) stehen in visitors/, die Handwerker in meister/. */
+export const masterFigure = (key: string, cut = true) => masterSrc(key in VISITORS ? `visitors/${key}` : `meister/${key}`, cut);
+export const SCHOOL_HOUSE = "/reise/meister/kochschule.webp";
+export type SchoolStation = {
+    id: string; title: string; emoji: string; teaser: string; part: number; masterpiece: boolean; state: StationState; phase: StationPhase;
+    best: number | null; stars: number; image: string | null;
+};
+/** open: noch nicht gebucht; planning: der Meister bereitet ihn vor; failed: das ging schief (erneut versuchen); active; done: Meisterstück bestanden. */
+export type SchoolCourse = {
+    key: string; title: string; pitch: string; price: number; dish: boolean; format: "dessert" | "getraenk" | null; skills: string[];
+    status: "open" | "planning" | "failed" | "active" | "done"; error: string | null; score: number | null; stations?: SchoolStation[];
+};
+export type SchoolMaster = {
+    key: string; name: string; title: string; picture: string; color: string; shout: string; country: string | null;
+    gear: { name: string; picture: string; owned: boolean }; done: number; courses: SchoolCourse[];
+};
+export type SchoolFloor = { key: "alltag" | "handwerk" | "welt" | "profi"; name: string; text: string; masters: SchoolMaster[] };
+export type SchoolLetter = {
+    course: string; title: string; master: string; name: string; picture: string; color: string; date: string; score: number | null; photo: string | null; stage_id: string | null;
+};
+export type School = {
+    open: boolean; euro: number; world_id: string | null; floors: SchoolFloor[]; letters: SchoolLetter[]; pass_score: number; planning: boolean;
+    gear_count: number; masters: number;
+};
+export type SchoolResult = {
+    course: string; title: string; master: string; name: string; picture: string; color: string; part: number; parts: number;
+    masterpiece?: boolean; passed?: boolean; pass_score?: number; best_before?: number | null;
+    letter?: boolean; improved?: boolean; gold?: boolean; skills?: string[]; skill_bonus?: number;
+    gear?: { name: string; picture: string } | null; left?: string[];
+};

@@ -3,10 +3,10 @@
 import { ReactNode, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 /* eslint-disable @next/next/no-img-element -- Günthers Ladenfront ist eine generierte Data-URL, seine Figur ein kleines festes Bild */
-import { Bus, Check, ChefHat, ChevronRight, Flame, Hammer, LoaderCircle, Lock, Plus, RotateCcw, Store, Swords, Users } from "lucide-react";
+import { Bus, Check, ChefHat, ChevronRight, Flame, GraduationCap, Hammer, LoaderCircle, Lock, Plus, RotateCcw, Store, Swords, Users } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
-import { EligibleDish, GuentherShop, ProbeResult, Restaurant, RestaurantDetail, STAR_RANK_TEXT, ScoutOffer, START_CAPITAL, STREET_LOTS, StarRank, Street, StreetEvent, VisitKey, guentherFigure, nextLotRank, rivalSrc, streetSlots } from "@/lib/reise";
+import { EligibleDish, GuentherShop, ProbeResult, Restaurant, RestaurantDetail, STAR_RANK_TEXT, School, ScoutOffer, START_CAPITAL, STREET_LOTS, StarRank, Street, StreetEvent, VisitKey, guentherFigure, nextLotRank, rivalSrc, streetSlots } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
 import { BackButton, DiveLayer, MetaLine, Notice, Plate, Point, SectionTitle, ease } from "@/components/reise-ui";
 import { Price, SaffronBar, SaffronIcon, useSaffron } from "@/components/reise-saffron";
@@ -14,6 +14,7 @@ import { Coin, EuroHud, EuroProvider, StaffPortrait, Storefront, StreetSheet, eu
 import { VisitorIcon } from "@/components/reise-visit";
 import { InspectionLetter, MichelinStars, RestaurantView } from "@/components/reise-restaurant";
 import { Opening } from "@/components/reise-opening";
+import { SCHOOL_LOT_WIDTH, SchoolLot, SchoolView } from "@/components/reise-school";
 
 /**
  * „Deine Straße“ (Phase 9): Restaurants aus Drei-Sterne-Gerichten. Eine Abendstraße zum Wischen – Ladenfronten,
@@ -27,7 +28,7 @@ export type StreetTarget = { stageId?: string; restaurantId?: string };
 export const StreetLink = createContext<((target: StreetTarget, from?: Element) => void) | null>(null);
 
 const SKY = "linear-gradient(to bottom, #15172e 0%, #2a1f38 26%, #3d2629 44%, #24180f 60%, var(--r-bg) 74%)";
-const LOT_WIDTH = { restaurant: 200, guenther: 210, free: 156, locked: 132, lamp: 34 } as const;
+const LOT_WIDTH = { school: SCHOOL_LOT_WIDTH, restaurant: 200, guenther: 210, free: 156, locked: 132, lamp: 34 } as const;
 const RIVAL_RED = "#e0525a";
 const message = (error: unknown) => error instanceof Error ? error.message : "Das hat nicht geklappt. Bitte versuche es erneut.";
 const centerOf = (element: Element): Point => { const rect = element.getBoundingClientRect(); return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }; };
@@ -71,6 +72,9 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
     const [deciding, setDeciding] = useState(false);
     const [rivalSheet, setRivalSheet] = useState<string | null>(null);
     const [scrolled, setScrolled] = useState(false);
+    // Die Kochschule: ihr Stand fürs Haus in der Straße (ein Fenster leuchtet, wenn ein Kurs läuft) und ihre Ebene.
+    const [school, setSchool] = useState<School | null>(null);
+    const [schoolFrom, setSchoolFrom] = useState<Point | null>(null);
     const bubbles = useRef(new Map<string, HTMLElement>());
     const now = useNow(5000);
 
@@ -96,6 +100,7 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
 
     const load = useCallback(() => {
         reiseApi.street().then(apply).catch((caught) => setError(message(caught)));
+        reiseApi.school().then(setSchool).catch(() => {});
     }, [apply]);
 
     useEffect(() => { load(); }, [load]);
@@ -200,8 +205,9 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
                 <SaffronBar />
             </div>
 
-            <Scene street={street} rank={rank} now={now} loadedAt={loadedAt} bubbles={bubbles}
-                onCollect={(restaurant, from) => { tick(); collect(restaurant, from); }} onOpen={openDetail} onLot={openLot} onRival={(id) => { tick(); setRivalSheet(id); }} />
+            <Scene street={street} rank={rank} now={now} loadedAt={loadedAt} bubbles={bubbles} school={school}
+                onCollect={(restaurant, from) => { tick(); collect(restaurant, from); }} onOpen={openDetail} onLot={openLot} onRival={(id) => { tick(); setRivalSheet(id); }}
+                onSchool={(from) => setSchoolFrom(centerOf(from))} />
 
             <div className="mx-auto max-w-2xl px-5 pt-5 pb-[calc(3rem+env(safe-area-inset-bottom))]">
                 {error && !street
@@ -278,6 +284,7 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
                         if (target) { setRivalSheet(null); onCook(target.world_id, shop.stage_id); }
                     }} />;
             })()}
+            {schoolFrom && <SchoolView key="school" origin={schoolFrom} onClose={() => { setSchoolFrom(null); load(); }} onCook={onCook} notify={notify} />}
             {opening && street && <Opening key="opening" street={street} stageId={opening.stageId} onClose={() => { setOpening(null); load(); }} onStreet={apply}
                 onDone={(id) => { setOpening(null); setDetail({ id, origin: { x: window.innerWidth / 2, y: window.innerHeight / 3 }, hire: true }); }} />}
         </AnimatePresence>
@@ -288,9 +295,10 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
 
 /** Die Abendstraße: Himmel mit Sternen und Mond, eine Silhouette der Stadt (zieht langsamer mit), die Lokale mit
  *  Laternen dazwischen, freie und gesperrte Plätze, ganz unten der Bürgersteig. */
-function Scene({ street, rank, now, loadedAt, bubbles, onCollect, onOpen, onLot, onRival }: {
-    street: Street | null; rank: number; now: number; loadedAt: number; bubbles: React.RefObject<Map<string, HTMLElement>>;
+function Scene({ street, rank, now, loadedAt, bubbles, school, onCollect, onOpen, onLot, onRival, onSchool }: {
+    street: Street | null; rank: number; now: number; loadedAt: number; bubbles: React.RefObject<Map<string, HTMLElement>>; school: School | null;
     onCollect: (restaurant: Restaurant, from: Element) => void; onOpen: (restaurant: Restaurant, from: Element) => void; onLot: () => void; onRival: (id: string) => void;
+    onSchool: (from: Element) => void;
 }) {
     const reduceMotion = useReducedMotion();
     const scroller = useRef<HTMLDivElement>(null);
@@ -299,10 +307,12 @@ function Scene({ street, rank, now, loadedAt, bubbles, onCollect, onOpen, onLot,
     const slots = street?.slots ?? streetSlots(rank);
     const restaurants = street?.restaurants ?? [];
     const lockedTitle = street?.next_slot?.title ?? null;
-    type Lot = { kind: "restaurant"; restaurant: Restaurant } | { kind: "guenther"; shop: GuentherShop } | { kind: "free" } | { kind: "locked"; title: string | null; next: boolean };
+    type Lot = { kind: "school" } | { kind: "restaurant"; restaurant: Restaurant } | { kind: "guenther"; shop: GuentherShop } | { kind: "free" } | { kind: "locked"; title: string | null; next: boolean };
     // Günthers Läden stehen direkt neben dem Lokal, dem sie die Gäste wegnehmen.
     const shops = street?.guenther ?? [];
+    // Die Kochschule steht fest am Anfang der Straße, sobald die Straße offen ist.
     const lots: Lot[] = [
+        ...(slots > 0 ? [{ kind: "school" } as Lot] : []),
         ...restaurants.flatMap((restaurant): Lot[] => {
             const shop = shops.find((item) => item.restaurant_id === restaurant.id);
             return shop ? [{ kind: "restaurant", restaurant }, { kind: "guenther", shop }] : [{ kind: "restaurant", restaurant }];
@@ -312,7 +322,7 @@ function Scene({ street, rank, now, loadedAt, bubbles, onCollect, onOpen, onLot,
     ];
     const width = 48 + lots.reduce((sum, lot) => sum + LOT_WIDTH[lot.kind], 0) + (lots.length - 1) * LOT_WIDTH.lamp;
 
-    return <div className="relative h-[330px] overflow-hidden">
+    return <><div className="relative h-[330px] overflow-hidden">
         <Stars />
         <div ref={scroller} className="absolute inset-0 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <div className="relative h-full" style={{ width: Math.max(width, 390), minWidth: "100%" }}>
@@ -321,7 +331,8 @@ function Scene({ street, rank, now, loadedAt, bubbles, onCollect, onOpen, onLot,
                 <div className="absolute bottom-1 left-6 flex items-end">
                     {lots.map((lot, index) => <div key={lot.kind === "restaurant" ? lot.restaurant.id : `${lot.kind}-${index}`} className="flex items-end">
                         {index > 0 && <Lamp index={index} />}
-                        {lot.kind === "restaurant"
+                        {lot.kind === "school" ? <SchoolLot school={school} onOpen={onSchool} />
+                            : lot.kind === "restaurant"
                             ? <RestaurantLot restaurant={lot.restaurant} cash={Math.floor(liveCash(lot.restaurant, loadedAt, now))} index={index} bubbles={bubbles} onCollect={onCollect} onOpen={onOpen} />
                             : lot.kind === "guenther" ? <GuentherLot shop={lot.shop} rank={rank} onOpen={() => onRival(lot.shop.id)} />
                             : lot.kind === "free" ? <FreeLot onClick={onLot} /> : <LockedLot title={lot.title} />}
@@ -329,7 +340,54 @@ function Scene({ street, rank, now, loadedAt, bubbles, onCollect, onOpen, onLot,
                 </div>
             </div>
         </div>
-    </div>;
+    </div>
+    {slots > 0 && <StreetPlan lots={lots.map((lot) => lot.kind === "restaurant" ? { kind: lot.kind, emoji: lot.restaurant.emoji, label: lot.restaurant.name || "Neues Restaurant" }
+        : lot.kind === "guenther" ? { kind: lot.kind, emoji: "", label: lot.shop.name } : { kind: lot.kind, emoji: "", label: lot.kind === "school" ? "Kochschule" : lot.kind === "free" ? "Freier Platz" : "Gesperrter Platz" })}
+        total={Math.max(width, 390)} scroller={scroller} scrollX={scrollX} />}
+    </>;
+}
+
+type PlanLot = { kind: "school" | "restaurant" | "guenther" | "free" | "locked"; emoji: string; label: string };
+
+/** Der Straßenplan unter der Szene: jedes Haus als kleines Zeichen in einer Leiste, der sichtbare Teil eingerahmt.
+ *  Antippen fährt die Straße dorthin. */
+function StreetPlan({ lots, total, scroller, scrollX }: {
+    lots: PlanLot[]; total: number; scroller: React.RefObject<HTMLDivElement | null>; scrollX: ReturnType<typeof useScroll>["scrollX"];
+}) {
+    const [view, setView] = useState(390);
+    useEffect(() => {
+        const element = scroller.current;
+        if (!element) return;
+        const observer = new ResizeObserver(() => setView(element.clientWidth));
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [scroller]);
+    // Wo jedes Haus in der Szene steht (wie dort gelegt: 24 px Rand, Laternen dazwischen).
+    const spots = lots.reduce<{ left: number; width: number }[]>((list, lot, index) => {
+        const left = index === 0 ? 24 : list[index - 1].left + list[index - 1].width + LOT_WIDTH.lamp;
+        return [...list, { left, width: LOT_WIDTH[lot.kind] }];
+    }, []);
+    const frameLeft = useTransform(scrollX, (value) => `${(value / total) * 100}%`);
+    if (view >= total - 4) return null;
+    function go(index: number) {
+        tick();
+        const spot = spots[index];
+        scroller.current?.scrollTo({ left: Math.max(0, spot.left + spot.width / 2 - view / 2), behavior: "smooth" });
+    }
+    return <nav aria-label="Straßenplan" className="mx-auto mt-1 max-w-md px-5">
+        <div className="relative h-11 rounded-full border border-r-line/80 bg-r-bg/70 backdrop-blur">
+            <motion.span aria-hidden="true" className="absolute inset-y-1 rounded-full border border-r-gold/60 bg-r-gold/10 shadow-[0_0_14px_rgba(240,180,41,0.25)]"
+                style={{ left: frameLeft, width: `${(view / total) * 100}%` }} />
+            {lots.map((lot, index) => <button key={`${lot.kind}-${index}`} type="button" onClick={() => go(index)} aria-label={`Zu: ${lot.label}`}
+                className="absolute inset-y-0 grid place-items-center" style={{ left: `${(spots[index].left / total) * 100}%`, width: `${(spots[index].width / total) * 100}%` }}>
+                {lot.kind === "school" ? <GraduationCap size={16} className="text-r-gold" aria-hidden="true" />
+                    : lot.kind === "restaurant" ? <span className="text-[15px] leading-none" aria-hidden="true">{lot.emoji}</span>
+                    : lot.kind === "guenther" ? <Swords size={14} style={{ color: RIVAL_RED }} aria-hidden="true" />
+                    : lot.kind === "free" ? <Plus size={14} className="text-r-gold/80" aria-hidden="true" />
+                    : <Lock size={12} className="text-r-muted/60" aria-hidden="true" />}
+            </button>)}
+        </div>
+    </nav>;
 }
 
 function lotTitle(rank: number) {

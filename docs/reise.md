@@ -179,7 +179,7 @@ Ab und zu kommt jemand in deine Küche. Es gibt zwei Arten. Die meisten kommen *
 | Food-Influencerin | nur Optik und Foto | „Likes“-Zähler |
 | Oma | Herzhaftigkeit, Portion, „schmeckt wie früher“ | immer gnädig, dazu ein Geheimtipp |
 | Ernährungsberaterin | Gemüse, Balance, Nährwerte | nicht in Café-, Drink- und Cocktail-Welten |
-| Hüter einer Küche: Nonna, Sushi-Meister, Saucier, Thai-Köchin | Echtheit (Sahne in der Carbonara …) | nur zu Gerichten seiner Küche (die Lektion nennt die Küche); passt keine, kommt ein anderer Gast |
+| Hüter einer Küche: Nonna, Sushi-Meister, Saucier, Thai-Köchin und seit der Kochschule die 18 neuen Länder-Meister (Asador, Taquera, Cevichero, Baiana, Creole-Koch, Valenciana, Yiayia, Wiener Wirt, Tamada, Usta, Teta, Khanum, Lalla, Emaye, Dhaba-Koch, Wok-Meister, Imo, Pho-Meister) | Echtheit (Sahne in der Carbonara …) | nur zu Gerichten seiner Küche (die Lektion nennt die Küche); passt keine, kommt ein anderer Gast |
 | Der Neffe (5) | nur „lecker“ oder „igitt, was ist das Grüne“ | |
 | Fitness-Coach | Makros und Protein | nur in Welten mit ganzen Mahlzeiten |
 | Food-Wissenschaftler | erklärt, was in *deinem* Gericht chemisch passiert ist | +15 Bonus-XP |
@@ -207,7 +207,7 @@ Regeln:
 - **Häufigkeit:** Beim ersten Öffnen einer Station wird gewürfelt: 8 % Chance auf einen Besuch, danach mindestens 5 Stationen Pause. Im Schnitt kommt so etwa jede 18. Station Besuch. Wer kommt, ist zufällig: Ramsay mit 5 %, alle anderen nach Gewicht (häufig Oma, Influencerin und die Hüter der Küche, selten die Katze). Prüfungen und Nachhilfe-Stationen bekommen nie Besuch.
 - **Inspektor (bis Phase 9c; seitdem isst er in deinen Restaurants, `INSPECTOR_AT_STATIONS`):** Ab der bestandenen Meisterprüfung kam er unangekündigt zu einer der nächsten fünf Stationen (gleich verteilt, spätestens zur fünften, im Schnitt jede dritte), unabhängig vom normalen Würfeln. Er ersetzt die Jury dieser Station und bewertet strenger. Ab 85 Punkten ist die Inspektion bestanden: Die erste gibt den Rang ★ frei, die zweite ★★, die dritte ★★★ (die XP-Schwellen gelten weiter). Nach drei bestandenen Inspektionen kommt er nicht mehr.
 - **Urteil:** Nach der Jury ein zweiter KI-Aufruf in der Stimme des Besuchs (Ausruf, erster Satz, Urteil, Note 0–10, je nach Gast Schlagzeile, Getränk oder vier Gäste). Fällt er aus, sagt der Besuch nur einen kurzen Ersatzsatz und es gibt keinen Bonus. Im Test mit den echten Modellen kamen Roast, Kritik mit Schlagzeile, die uneinige Dinner-Runde und die Bewertung der Schüler-Erklärung sauber im Format; die Mystery-Zutat landete im Rezept.
-- **Gästebuch** im Profil: alle 26 Gäste als Raster, wer schon da war mit Icon und Anzahl (antippen zeigt jedes Urteil), wer noch nie da war als schwarze Silhouette mit „???“. Ab der Meisterprüfung steht dort auch der Stand der Sterne-Inspektionen.
+- **Gästebuch** im Profil: alle Gäste (seit der Kochschule 44) als Raster, wer schon da war mit Icon und Anzahl (antippen zeigt jedes Urteil), wer noch nie da war als schwarze Silhouette mit „???“. Ab der Meisterprüfung steht dort auch der Stand der Sterne-Inspektionen.
 - **Zeitungsarchiv:** Kritiken, Inspektionen, Ramsay-Roasts und Hygiene-Plaketten als Zeitungsausschnitte, neueste zuerst.
 - **Karte:** Eine Station mit angekündigtem Besuch trägt sein Icon.
 - **Technik:** gewürfelt in `POST /reise/stages/{id}/generate` (`learn_stages.visit`, Zähler in `learn_profiles.visits`), Kontrollfotos in `learn_attempts.visit_images`, das Urteil in `verdict.visit`, Gästebuch über `GET /reise/guestbook`. Die Namen, Farben und Ausrufe stehen in `VISITORS` in `frontend/src/lib/reise.ts`, Gewichte, Aufgaben und Bonus in `backend/app/reise.py` (gleiche Schlüssel).
@@ -278,6 +278,43 @@ Ein Spiel im Spiel (Phase 9): **„Deine Straße“** – eine kleine Straße am
 - **Der Inspektor im Restaurant (9c):** Die Sterne-Ränge verdient man jetzt über die Restaurants; an die Stationen kommt der Inspektor nicht mehr. Läuft ein Lokal gut genug (Ruf ab 4,0, ein Koch, Ausbau mindestens Bistro für den 1. Stern, Restaurant für den 2., Gourmet für den 3.), kommt er unangekündigt innerhalb von zwei bis sechs Tagen, später alle ein, zwei Wochen wieder. Er isst einen simulierten Besuch wie jeder Gast und urteilt streng: Teller ab 85 / 90 / 94 Punkten, höchstens 20 Minuten Wartezeit, ein aufmerksamer Service (nicht gestresst, nicht schludrig). Bestanden heißt ein Stern mehr (höchstens drei, sie bleiben) und ein besserer Ruf; sonst steht im Brief, woran es lag. Den Brief zeigt die App einmal groß, die Sterne stehen am Lokal.
 - **Sterne-Ränge (9c):** ★ Ein Stern: ein Restaurant mit einem Stern. ★★ Zwei Sterne: ein Restaurant mit zwei Sternen und drei gut laufende Lokale. ★★★ Drei Sterne: ein Restaurant mit drei Sternen und fünf gut laufende Lokale. Gut laufend heißt: Ruf ab 4,0 und Gewinn. Die Ränge kommen der Reihe nach, bleiben für immer, und die XP braucht man trotzdem; die Straße zeigt, wie weit man ist.
 
+## Die Kochschule (Meisterkurse)
+
+Gebaut am 12.12.2026. Ein Haus fest am Anfang der Straße, sobald sie offen ist: Meister geben kurze, intensive Kurse, die man mit dem Geld der Straße kauft. Sie sind Zusatz und ersetzen nie den Hauptweg oder die Zweige.
+
+- **Die Meister (50, `backend/app/meister.py`):** auf vier Etagen.
+  - **Profiküche (3. Etage):** Ramsay, der Inspektor, der Kritiker, die Influencerin, der Food-Wissenschaftler, der Sommelier, die Dinner-Runde, der Restaurantleiter (Mittagsansturm).
+  - **Küchen der Welt (2. Etage):** 22 Länder-Meister, jeder mit der Flagge seines Landes auf dem Shirt und drei Meisterrezepten seiner Heimat. Dazu gehören Nonna, der Sushi-Meister, der Saucier und die Thai-Köchin (neu gemalt mit Flagge) sowie 18 neue: Argentinien, Mexiko, Peru, Brasilien, USA (New Orleans), Spanien, Griechenland, Österreich, Georgien, Türkei, Libanon, Iran, Marokko, Äthiopien, Indien, China, Korea, Vietnam.
+  - **Handwerk (1. Etage):** Patissière, Bäckerin, Metzger, Fischhändlerin vom Hamburger Fischmarkt, Grillmeister, Messerschmied aus Solingen, Gewürzhändler, Sennerin, Barista, Barkeeper.
+  - **Alltag (Erdgeschoss):** Oma, Ernährungsberaterin, Fitness-Coach, der Neffe, Tellerwäscher, Stammgast, Bauer, der Nachbar beim Stromausfall, die Lebensmittelkontrolle, die Mystery-Kiste.
+  - Jeder Meister hat zwei oder drei Kurse, zusammen 138. Jeder hat eine eigene Stimme (`voice`) und ein Ausrüstungsteil. Die Länder-Meister kommen auch zu Stationen: Sie sind Hüter ihrer Küche wie Nonna (siehe „Besuche“).
+- **Ein Kurs:** zwei Lektionen und das Meisterstück.
+  - Beim Kauf plant der Meister den Kurs passend zur Person (Rang, Fähigkeiten, Küchenprofil): Jede Lektion ist ein ganzes Gericht, das eine Technik des Meisterstücks übt.
+  - Bei den Länder-Meistern ist das Meisterstück genau das Rezept (Mole poblano, Pho …), bei den anderen wählt er es.
+  - Dessert- und Getränkekurse (Patissière, Barista, Barkeeper, Sommelier) bleiben bei Desserts und Getränken; Getränke ohne Alkohol, wenn das Küchenprofil dagegen spricht.
+  - Das Niveau folgt dem Rang (Region 3–8 der Kochschul-Welt, die Profiküche mindestens 7).
+- **Kochen:** Die Stationen liegen in einer versteckten Welt pro Person (`icon_motif` „kochschule“), ein Weg (`branch` „kurs:<key>“) pro Kurs. Sie gehen wie die Testküche über der Karte auf.
+  - Keine Besuche, kein Günther, keine Feiertage, kein Station-Tauschen.
+  - Der Meister schreibt Beschreibung und Lernkarten in seiner Stimme und antwortet im Chat.
+  - Die Lektionen bewertet die normale Jury; XP wie immer, Safran für Sterne nicht.
+  - Das Meisterstück (`role` „meisterwerk“) bewertet der Meister selbst, streng wie bei einer Abnahme; er steht als Figur in der Verkostung. Auch ein Einspruch geht an ihn; hebt der den Score über die Schwelle, gibt es den Meisterbrief nachträglich.
+- **Bestanden ab 70 Punkten:**
+  - der **Meisterbrief** (in der Kochschule, mit Foto, Punkten und „gez. Meister“)
+  - **+150 Fähigkeits-XP** auf die Fähigkeiten des Kurses
+  - die **Goldkarte**
+  - Wer alle Kurse eines Meisters schafft, bekommt sein **Ausrüstungsteil** (Nonnas Nudelholz, die Tortilla-Presse …; ein Regal mit 50 Plätzen).
+  - Das Meisterstück darf man beliebig oft nachkochen; der Bestwert zählt.
+- **Goldkarten auf der Speisekarte:** Das Meisterstück ist in der Sammlung eine Goldkarte mit dem Porträt des Meisters. Auf einer Speisekarte:
+  - wird es 1,5-mal so oft bestellt
+  - bringt es 4 % mehr Gäste (höchstens drei Goldkarten zählen)
+  - die Menü-Jury und die Gäste sehen es als Meisterrezept
+  - Der **Segen** hebt auf derselben Karte alle Gerichte seiner Küche um 3 Punkte (bei Länder-Meistern, z. B. „Italienische Gerichte +3“), bei allen anderen alle Gerichte desselben Gangs. Mehrere Goldkarten mit demselben Segen zählen einmal.
+- **Preise:** in Euro, je Kurs verschieden (150 € im Alltag bis 3.000 € für das Degustationsmenü), keine Rang-Sperre. Mehrere Kurse dürfen gleichzeitig laufen. Schlägt die Planung fehl, plant der Meister ihn kostenlos neu.
+- **In der Straße:** Das Haus steht immer zuerst; ein Fenster leuchtet, wenn ein Kurs läuft. Unter der Szene liegt ein **Straßenplan**: alle Häuser als kleine Zeichen in einer Leiste, der sichtbare Teil ist eingerahmt, und Antippen fährt die Straße dorthin.
+- **In der Kochschule:** Das Haus hat vier Etagen. Am rechten Rand fährt ein Aufzug mit, der zeigt, wo man ist; Antippen springt hin. Jede Etage ist ein Flur mit den Meistern in Rundbogen-Türen; ein Licht über der Tür heißt, ein Kurs läuft, Punkte darunter zeigen bestandene Kurse. Hinter jeder Tür steht der Meister mit Ausruf, seinem Ausrüstungsteil und seinen Kursen (halten zum Buchen, dann der Kursweg aus drei Tellern). Darunter liegen die Meisterbriefe und das Regal der Ausrüstung.
+- **Technik:** `backend/app/kochschule.py` (`/reise/kochschule`, Kauf, Planung, `after_judged` aus der Jury), der Zustand in `learn_profiles.school`, die Goldkarten in `restaurant.py` (`gold_of`, `blessings`), Frontend `components/reise-school.tsx`.
+- **Bilder:** `backend/scripts/reise_meister.py` malt die neuen Meister, die 50 Ausrüstungsteile und das Haus. Länder-Meister liegen in `reise/visitors`, Handwerker in `reise/meister`, Ausrüstung in `reise/meister/gear`; die Figuren werden mit `reise_cutouts.py` freigestellt. Gemessen am 12.12.2026: **0,034 $ pro Bild** (`google/gemini-3.1-flash-lite-image` über den eigenen Google-Schlüssel); die 87 Bilder dieser Runde kosteten 2,99 $.
+
 ## Safran und Laden
 
 Safran ist die Währung der Reise (Phase 7). Die Preise sind bewusst hoch, damit sich nichts stapelt und Safran nie wertlos wird; später kommt das Restaurant (Phase 9) als großer Verbraucher dazu. Werte: `SAFFRON_*`, `PRICES` und `SKINS` in `backend/app/reise.py`, gleich in `frontend/src/lib/reise.ts`.
@@ -329,6 +366,7 @@ Bewusst nicht im Laden: Prüfungen überspringen oder Sterne kaufen.
 7. **Safran & Laden** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Safran als Währung mit Flug in die Leiste, Laden mit Kartenstilen, Gästen, Trainings- und Extra-Wunsch-Stationen, Neu malen, dazu unterwegs 50:50-Joker, Einspruch, Zeitungskritik und Station tauschen; kostenloser Chat pro Station. Details unter „Safran und Laden“.
 8. **Der Rivale** (gebaut am 11.12.2026, mit Fake-KI im Browser durchgespielt, Prompts und ein Teller-Bild einmal mit den echten Modellen): Günther taucht bei etwa jeder fünften Station unangekündigt auf und kocht dasselbe Gericht; Duell in der Verkostung mit Sprüchen, beiden Tellern und Bilanz, er wächst mit dir. Details unter „Der Rivale“. Duelle mit Freunden sind bewusst weggelassen.
 9. **Dein Restaurant:** ein Spiel im Spiel – „Deine Straße“ mit Restaurants aus deinen Drei-Sterne-Gerichten, eigener Euro-Kasse, Personal, Ausbau und Probekochen; danach Ereignisse, Günthers Laden gegenüber und die Sterne-Ränge über die Restaurants. Details unter „Dein Restaurant“.
+10. **Die Kochschule** (gebaut am 12.12.2026, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Meisterkurse in einem Haus am Anfang der Straße, Meisterbriefe, Goldkarten mit Segen auf der Speisekarte, die Ausrüstung der Meister, der Straßenplan. Details unter „Die Kochschule (Meisterkurse)“. Noch offen: das Imperium (Bezirke, Foodtruck, große Projekte).
 
 Zwischendurch, unabhängig von den Phasen (beide gebaut am 11.12.2026):
 

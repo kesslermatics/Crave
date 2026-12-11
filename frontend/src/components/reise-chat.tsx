@@ -31,8 +31,8 @@ export function ChatButton({ count, onClick }: { count: number; onClick: () => v
  * Der Chat der Station: Fragen zu diesem Gericht an den Ausbilder (später den Küchenchef), gern mit Foto. Kostenlos;
  * in einer Prüfung erst nach der Abgabe. Der Verlauf bleibt an der Station gespeichert.
  */
-export function ChatSheet({ stageId, jury, dish, messages, onMessages, onClose }: {
-    stageId: string; jury: string; dish: string; messages: ChatMessage[];
+export function ChatSheet({ stageId, jury, master = null, dish, messages, onMessages, onClose }: {
+    stageId: string; jury: string; master?: string | null; dish: string; messages: ChatMessage[];
     onMessages: (messages: ChatMessage[]) => void; onClose: () => void;
 }) {
     const reduceMotion = useReducedMotion();
@@ -86,7 +86,7 @@ export function ChatSheet({ stageId, jury, dish, messages, onMessages, onClose }
             initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", stiffness: 380, damping: 36 }}>
             <div className="flex items-center gap-3 border-b border-r-line px-4 pt-3 pb-3">
                 <span className="relative grid h-12 w-12 shrink-0 place-items-end overflow-hidden rounded-full bg-[radial-gradient(circle_at_50%_35%,color-mix(in_oklab,var(--r-accent)_70%,white),var(--r-accent))]">
-                    <img src={juryFigure(jury)} alt="" className="h-11 w-11 object-contain object-bottom" />
+                    <img src={juryFigure(jury, false, master)} alt="" className="h-11 w-11 object-contain object-bottom" />
                 </span>
                 <span className="min-w-0 flex-1">
                     <span className="block font-display text-lg leading-tight font-semibold text-r-ink">{jury}</span>

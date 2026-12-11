@@ -306,6 +306,9 @@ class LearnProfile(Base):
     # Phase 9, the restaurants: {"euro": the street's own money, "started": start capital paid, "total": euro ever collected,
     # "milestones": [reached], "candidates": {"day", "by": {restaurant id: [keys]}}} (docs/reise.md → Dein Restaurant).
     restaurant: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    # The Kochschule (Meisterkurse): {"courses": {course key: {"bought", "phase": planning | ready | failed, "error",
+    # "region_id", "done", "score", "attempt_id", "stage_id"}}, "gear": {master key: date}} (app/kochschule.py).
+    school: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

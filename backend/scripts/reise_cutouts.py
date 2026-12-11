@@ -5,6 +5,7 @@ chef on a rank-up. Reads the square pictures and writes a transparent WEBP of th
     frontend/public/reise/jury/<key>.webp      →  frontend/public/reise/jury/cut/<key>.webp
     frontend/public/reise/rival/<look>.webp    →  frontend/public/reise/rival/cut/<look>.webp
     frontend/public/reise/staff/<key>.webp     →  frontend/public/reise/staff/cut/<key>.webp
+    frontend/public/reise/meister/<key>.webp   →  frontend/public/reise/meister/cut/<key>.webp (the craftsmen of the Kochschule)
     frontend/public/reise/avatars/m/rank-3.webp →  frontend/public/reise/avatars/m/cut/rank-3.webp
 
 Runs locally with no API calls (the background-removal model is downloaded once, about 180 MB):
@@ -23,7 +24,9 @@ from PIL import Image
 from rembg import new_session, remove
 
 ROOT = Path(__file__).resolve().parents[2] / "frontend" / "public" / "reise"
-FOLDERS = ["visitors", "jury", "rival", "staff", "interior", "avatars/m", "avatars/f"]
+FOLDERS = ["visitors", "jury", "rival", "staff", "interior", "meister", "avatars/m", "avatars/f"]
+# Pictures that are never shown cut out (the Kochschule building stands in the street with its own fade).
+SKIP = {"meister/kochschule"}
 MODEL = "isnet-general-use"
 # Pictures where the default model cuts away parts of the figure (light, round shapes in a group): u2net keeps them.
 MODEL_FOR = {"visitors/dinner": "u2net", "rival/2": "u2net"}
@@ -32,7 +35,7 @@ MODEL_FOR = {"visitors/dinner": "u2net", "rival/2": "u2net"}
 def sources(only: list[str]) -> list[Path]:
     if only:
         return [ROOT / f"{name}.webp" for name in only]
-    return [path for folder in FOLDERS for path in sorted((ROOT / folder).glob("*.webp"))]
+    return [path for folder in FOLDERS for path in sorted((ROOT / folder).glob("*.webp")) if f"{folder}/{path.stem}" not in SKIP]
 
 
 def main() -> None:

@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 
 import { success, tick, warn } from "@/lib/haptics";
-import { Attempt, ChatMessage, Chef, EXAM_JURY, Lesson as LessonData, LessonCard, LessonCardKind, PRICES, Region, SKILLS, Station, StageDetail, StationVisit, TastingResult, World, juryName, lastTip, specialLabel, stationLabel, stationStars } from "@/lib/reise";
+import { Attempt, ChatMessage, Chef, EXAM_JURY, Lesson as LessonData, LessonCard, LessonCardKind, PRICES, Region, SKILLS, Station, StageDetail, StationVisit, TastingResult, World, juryName, lastTip, masterFigure, specialLabel, stationLabel, stationStars } from "@/lib/reise";
 import { SubmissionInput, reiseApi } from "@/lib/reise-api";
 import { ExamView } from "@/components/reise-exam";
 import { Submit } from "@/components/reise-submit";
@@ -142,6 +142,8 @@ export function StationView({ station, region, origin, radius, context, onClose,
     const ready = detail?.phase === "ready" && (detail.lesson || detail.exam) ? detail : null;
     const waiting = detail?.phase === "planned" && detail.visit?.task.waiting ? detail.visit : null;
     const exam = station.kind === "exam";
+    // Das Meisterstück eines Kochschul-Kurses bewertet der Meister selbst.
+    const masterJudge = station.role === "meisterwerk" && station.special?.kind === "kurs" ? station.special : null;
     return <motion.div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={station.title}>
         <DiveLayer origin={origin} radius={radius} background={`linear-gradient(to bottom, ${exam ? tint("var(--r-exam)", 34) : tint(region.tone, 40)}, var(--r-bg) 55%)`} />
         <motion.div className="absolute inset-0 overflow-y-auto overscroll-contain" onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 12)} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.28, duration: 0.3 } }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
@@ -165,7 +167,8 @@ export function StationView({ station, region, origin, radius, context, onClose,
         {/* Alte Verkostungen nochmal ansehen – oder einer laufenden Jury zusehen. */}
         <AnimatePresence>
             {watching && <TastingLoader key={watching.attempt.id} attemptId={watching.attempt.id} photo={watching.attempt.photo} tone={exam ? "var(--r-exam)" : region.tone}
-                jury={exam ? EXAM_JURY : juryName(context.cleared)} exam={exam} cleared={context.cleared} chef={context.chef}
+                jury={exam ? EXAM_JURY : masterJudge ? masterJudge.name ?? juryName(context.cleared) : juryName(context.cleared)} master={masterJudge?.master ?? null}
+                exam={exam} cleared={context.cleared} chef={context.chef}
                 objectable={!exam && detail?.attempts[detail.attempts.length - 1]?.id === watching.attempt.id}
                 replay={watching.replay} onJudged={watching.replay ? undefined : context.onJudged}
                 onDone={() => { setWatching(null); reiseApi.stage(station.id).then(setDetail).catch(() => {}); }} />}
@@ -226,7 +229,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
 }) {
     const [chatOpen, setChatOpen] = useState(false);
     // Station tauschen (Phase 7): eine normale Station, noch nicht gekocht, einmal pro Region.
-    const swappable = stage.kind === "station" && stage.role === null && stage.state === "current" && stage.attempts.length === 0 && !region.swapped && region.name !== "Testküche";
+    const swappable = stage.kind === "station" && stage.role === null && stage.state === "current" && stage.attempts.length === 0 && !region.swapped && region.name !== "Testküche" && stage.special?.kind !== "kurs";
     const station = stage;
     const [cardsOn, setCardsOn] = useState(true);
     const [busy, setBusy] = useState(false);
@@ -260,7 +263,8 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
     return <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto w-full max-w-2xl">
         <div className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 transition-[background-color,border-color,backdrop-filter] duration-300 ${scrolled ? "border-r-line bg-r-bg/85 backdrop-blur-xl" : "border-transparent"}`}>
             <BackButton onClose={onClose} />
-            <span className="truncate text-sm font-semibold text-r-muted">Region {region.number} · {stationLabel(station)}</span>
+            <span className="truncate text-sm font-semibold text-r-muted">{station.special?.kind === "kurs" ? `${station.special.label} · ${stationLabel(station)}`
+                : region.name === "Testküche" ? "Testküche" : `Region ${region.number} · ${stationLabel(station)}`}</span>
             <button type="button" onClick={() => { tick(); setCardsOn((on) => !on); }} aria-pressed={cardsOn}
                 className={`flex h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold backdrop-blur transition active:scale-95 ${cardsOn ? "border-transparent bg-r-accent text-r-on-accent" : "border-r-line bg-r-raised/80 text-r-muted"}`}>
                 <Lightbulb size={15} aria-hidden="true" />Lernkarten
@@ -284,6 +288,10 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
                 <h1 className="mt-1 font-display text-[2.3rem] leading-[1.05] font-semibold tracking-[-0.01em] text-r-ink">{lesson.title}</h1>
                 <p className="mt-3 text-[15px] leading-7 text-r-muted">{lesson.description}</p>
                 {station.special && <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-r-gold"><span aria-hidden="true">{station.special.emoji}</span>{specialLabel(station.special)}</p>}
+                {station.special?.kind === "kurs" && station.special.quote && station.special.master && <div className="mt-4 flex items-start gap-3">
+                    <img src={masterFigure(station.special.master, false)} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover" />
+                    <p className="min-w-0 font-display text-[1.15rem] leading-snug text-r-ink">„{station.special.quote}“<span className="mt-0.5 block font-sans text-sm text-r-muted">{station.special.name} vor deinem Meisterstück</span></p>
+                </div>}
                 <MetaLine className="mt-3 text-r-ink/85" items={[
                     <><Clock size={14} className="text-r-accent" aria-hidden="true" />{lesson.minutes} Min.</>,
                     <><Flame size={14} className="text-r-accent" aria-hidden="true" />{lesson.kcal} kcal</>,
@@ -384,7 +392,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
         </div>
 
         <AnimatePresence>
-            {chatOpen && <ChatSheet key="chat" stageId={stage.id} jury={juryName(context.cleared)} dish={lesson.title} messages={stage.chat ?? []} onMessages={onChat} onClose={() => setChatOpen(false)} />}
+            {chatOpen && <ChatSheet key="chat" stageId={stage.id} jury={station.special?.kind === "kurs" && station.special.name ? station.special.name : juryName(context.cleared)} master={station.special?.kind === "kurs" ? station.special.master ?? null : null} dish={lesson.title} messages={stage.chat ?? []} onMessages={onChat} onClose={() => setChatOpen(false)} />}
         </AnimatePresence>
 
         <AnimatePresence>

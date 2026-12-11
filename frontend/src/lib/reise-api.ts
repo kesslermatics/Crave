@@ -1,5 +1,5 @@
 import { eventApi as api } from "@/lib/events";
-import { AttemptDetail, ChatMessage, DishCard, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, RestaurantDetail, SkillKey, SkinKey, StageDetail, Street, VisitKey, VisitResult, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
+import { AttemptDetail, ChatMessage, DishCard, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, RestaurantDetail, School, SkillKey, SkinKey, StageDetail, Street, VisitKey, VisitResult, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
 
 export type WorldAnswer = { id: string; question: string; answer: string | string[]; profile: "equipment" | null; options: string[] };
 export type ProfileInput = Pick<KitchenProfile, "allergies" | "dislikes" | "equipment" | "missing_equipment" | "chef">;
@@ -90,4 +90,9 @@ export const reiseApi = {
     fire: (id: string, key: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/fire`, { method: "POST", body: { key } }),
     setPrice: (id: string, tier: number) => api<RestaurantDetail>(`/reise/restaurants/${id}/price`, { method: "PUT", body: { tier } }),
     upgrade: (id: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/upgrade`, { method: "POST" }),
+
+    /* Die Kochschule (backend/app/kochschule.py): Meisterkurse, bezahlt mit dem Geld der Straße. */
+    school: () => api<School>("/reise/kochschule"),
+    buyCourse: (key: string) => api<School & { spent: number }>(`/reise/kochschule/courses/${key}`, { method: "POST" }),
+    replanCourse: (key: string) => api<School>(`/reise/kochschule/courses/${key}/plan`, { method: "POST" }),
 };

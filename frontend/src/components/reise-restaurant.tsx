@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Armchair, Briefcase, Check, CookingPot, Flame, Hammer, Leaf, LoaderCircle, Lock, Newspaper, Plus, ReceiptText, Star, Store, TrendingDown, TrendingUp, Users } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
-import { BOTTLENECKS, Bottleneck, COURSE_ORDER, DishCard, PRICES, PRICE_TIERS, Press, RestaurantDetail, Review, STAFF_ROLES, SUPPLIERS, ShopItem, StaffMember, StaffRole, interiorSrc } from "@/lib/reise";
+import { BOTTLENECKS, Bottleneck, COURSE_ORDER, DishCard, PRICES, PRICE_TIERS, Press, RestaurantDetail, Review, STAFF_ROLES, SUPPLIERS, ShopItem, StaffMember, StaffRole, interiorSrc, masterSrc } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
 import { BackButton, Burst, CyclingLine, DiveLayer, HoldButton, MetaLine, Notice, Plate, Point, SectionTitle, ease } from "@/components/reise-ui";
 import { Price, SaffronBar, useSaffron } from "@/components/reise-saffron";
@@ -939,16 +939,22 @@ function MenuTab({ detail, onEdit }: { detail: RestaurantDetail; onEdit: () => v
                         {menu.dishes.filter((dish) => dish.course === course).map((dish) => <li key={dish.stage_id} className="flex items-baseline gap-2">
                             <span className="min-w-0 flex-1 font-display text-[17px] leading-snug">{dish.title}
                                 {dish.signature && <span className="ml-1.5 align-middle text-[10px] font-bold tracking-wide text-[#b8860b]">★ SIGNATURE</span>}
+                                {dish.gold && <span className="ml-1.5 align-middle text-[10px] font-bold tracking-wide text-[#a87508]" title={`Meisterstück · ${dish.gold.name}`}>✦ MEISTERREZEPT</span>}
                                 {dish.veggie && <Leaf size={12} className="ml-1 inline align-baseline text-[#4a7a3a]" aria-label="vegetarisch" />}
                             </span>
                             <span className="shrink-0 border-b border-dotted border-[#2a1f14]/30 flex-[0_1_2rem]" aria-hidden="true" />
-                            <span className="shrink-0 text-sm font-bold tabular-nums" style={{ color: SCORE_TONE(dish.standard) }} aria-label={`Qualität ${dish.standard}`}>{dish.standard}</span>
+                            <span className="shrink-0 text-sm font-bold tabular-nums" style={{ color: SCORE_TONE(dish.standard) }} aria-label={`Qualität ${dish.standard}${dish.blessed ? ", gesegnet" : ""}`}>
+                                {dish.blessed && <span className="mr-0.5 text-[#c9920f]" aria-hidden="true">✦</span>}{dish.standard}</span>
                         </li>)}
                     </ul>
                 </div>)}
                 <p className="mt-5 text-center text-[11px] opacity-55">Die Zahlen: wie gut dein Team das Gericht gerade kocht.</p>
             </div>
         </motion.div>
+        {(menu.blessings ?? []).length > 0 && <div className="mt-5 space-y-2">
+            {(menu.blessings ?? []).map((blessing) => <Notice key={blessing.text} color="#e9b949" icon={<span className="text-lg leading-none" aria-hidden="true">✦</span>}
+                title={`Segen von ${blessing.name}`} text={`${blessing.text} auf dieser Karte – dank der Goldkarte.`} />)}
+        </div>}
         <p className="mt-4 text-center text-sm text-r-muted">{menu.dishes.length} von {menu.size} Plätzen auf der Karte</p>
         <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={onEdit}
             className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-r-gold/60 text-[15px] font-bold text-r-gold">Karte zusammenstellen</motion.button>
@@ -1044,10 +1050,13 @@ function MenuEditor({ detail, busy, onSave, onDevelop, onClose }: {
                             const blocked = !on && (Boolean(lockedBy) || room <= 0);
                             return <li key={card.stage_id} className="border-b border-r-line/60 last:border-b-0">
                                 <button type="button" disabled={card.signature || blocked} onClick={() => toggle(card)} className="flex w-full items-center gap-3 py-2.5 text-left transition active:opacity-60 disabled:opacity-50">
-                                    <span className="block h-12 w-12 shrink-0 overflow-hidden rounded-full"><Plate emoji={card.emoji} image={card.image} size={48} /></span>
+                                    <span className="relative block h-12 w-12 shrink-0 rounded-full" style={card.gold ? { boxShadow: "0 0 0 2px #e9b949, 0 0 14px rgba(233,185,73,0.55)" } : undefined}>
+                                        <span className="block h-full w-full overflow-hidden rounded-full"><Plate emoji={card.emoji} image={card.image} size={48} /></span>
+                                        {card.gold && <img src={masterSrc(card.gold.picture)} alt="" className="absolute -right-1.5 -bottom-1.5 h-6 w-6 rounded-full object-cover ring-2 ring-[#e9b949]" />}
+                                    </span>
                                     <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-[15px] font-semibold text-r-ink">{card.title}{card.veggie && <Leaf size={13} className="ml-1 inline text-[#7ccf8a]" aria-label="vegetarisch" />}</span>
-                                        <span className="block truncate text-sm text-r-muted">{card.signature ? "Signature – bleibt immer drauf" : `${card.world} · ${card.best} Punkte`}</span>
+                                        <span className={`block truncate text-[15px] font-semibold ${card.gold ? "text-[#f3cf6b]" : "text-r-ink"}`}>{card.title}{card.veggie && <Leaf size={13} className="ml-1 inline text-[#7ccf8a]" aria-label="vegetarisch" />}</span>
+                                        <span className="block truncate text-sm text-r-muted">{card.signature ? "Signature – bleibt immer drauf" : card.gold ? `Goldkarte · ${card.gold.name} · ${card.best} Punkte` : `${card.world} · ${card.best} Punkte`}</span>
                                     </span>
                                     <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${on ? "border-r-gold bg-r-gold text-[#2a1a05]" : "border-r-line"}`} aria-hidden="true">{on && <Check size={14} strokeWidth={3} />}</span>
                                 </button>

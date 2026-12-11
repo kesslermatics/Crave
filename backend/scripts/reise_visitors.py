@@ -20,7 +20,7 @@ from pathlib import Path
 from openai import AsyncOpenAI
 
 import reise_gear
-from reise_avatars import MODEL, STYLE, TEMPLATES, as_data_url, generate, save
+from reise_avatars import MODEL, STYLE, TEMPLATES, as_data_url, cost_summary, generate, save
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "frontend" / "public" / "reise" / "visitors"
@@ -40,10 +40,14 @@ PEOPLE = {
     "oma": "a sweet grandmother with grey hair in a bun, small round glasses, a flowered apron and a wooden spoon, a warm loving smile",
     "ernaehrung": "a friendly nutritionist woman in a light green blouse with a clipboard and a shiny green apple",
     "nonna": "a very old, fiery Italian grandmother (about 85) with wrinkles, white-grey hair under a dark headscarf and a black dress, "
-             "holding a wooden rolling pin, a small plate of fresh pasta beside her, strictly raised eyebrows",
-    "sushi": "a calm, stern elderly sushi master in a white chef's coat and a white headband, holding a long thin sushi knife",
-    "saucier": "a proud French saucier with a thin curled moustache, a tall toque and a red neckerchief, holding a small copper saucepan and a ladle",
-    "thai": "a cheerful Thai street-food cook woman in a colourful apron, tossing a wok with small flames rising from it",
+             "holding a wooden rolling pin, a small plate of fresh pasta beside her, strictly raised eyebrows. A small rectangular fabric patch with "
+             "the flag of Italy (green, white and red vertical stripes) is sewn on her dress at the chest, clearly visible",
+    "sushi": "a calm, stern elderly sushi master in a white chef's coat and a white headband, holding a long thin sushi knife. A small rectangular "
+             "fabric patch with the flag of Japan (white with a red circle) is sewn on the chest of the coat, clearly visible",
+    "saucier": "a proud French saucier with a thin curled moustache, a tall toque and a red neckerchief, holding a small copper saucepan and a ladle. "
+               "A small rectangular fabric patch with the flag of France (blue, white and red vertical stripes) is sewn on the chest of the jacket, clearly visible",
+    "thai": "a cheerful Thai street-food cook woman in a colourful apron, tossing a wok with small flames rising from it. A small rectangular fabric "
+            "patch with the flag of Thailand (red, white, wide blue, white and red horizontal stripes) is sewn on the apron at the chest, clearly visible",
     "neffe": "a little child of about five, clearly a small kid and not an adult: a big round head with chubby cheeks, messy hair and no hat, "
              "a bib with a food stain, a fork clenched in his small fist and a sceptical, frowning face",
     "fitness": "a muscular fitness coach with a sweatband and a tank top, a protein shaker in one hand and a small dumbbell in the other",
@@ -125,6 +129,7 @@ async def main() -> None:
 
     results = await asyncio.gather(*(one(key) for key in keys), return_exceptions=True)
     failed = [f"{key}: {result}" for key, result in zip(keys, results) if isinstance(result, Exception)]
+    print(cost_summary())
     if failed:
         sys.exit("failed: " + "; ".join(failed))
     print(f"done → {args.out}")

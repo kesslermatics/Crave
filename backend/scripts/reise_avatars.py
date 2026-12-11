@@ -76,6 +76,16 @@ def prompt(rank: int, chef: str, reference: str | None) -> str:
     )
 
 
+# What every picture call cost in US dollars (OpenRouter's usage accounting), failed attempts included.
+COSTS: list[float] = []
+
+
+def cost_summary() -> str:
+    if not COSTS:
+        return "cost: unknown (no usage reported)"
+    return f"cost: ${sum(COSTS):.4f} for {len(COSTS)} calls, ${sum(COSTS) / len(COSTS):.4f} per call"
+
+
 async def generate(client: AsyncOpenAI, model: str, text: str, reference: str | None) -> bytes:
     content: list[dict] = [{"type": "text", "text": text}]
     if reference:
@@ -83,11 +93,17 @@ async def generate(client: AsyncOpenAI, model: str, text: str, reference: str | 
     for attempt in range(3):
         try:
             response = await client.chat.completions.create(
-                model=model, messages=[{"role": "user", "content": content}], extra_body={"modalities": ["image", "text"]},
+                model=model, messages=[{"role": "user", "content": content}], extra_body={"modalities": ["image", "text"], "usage": {"include": True}},
             )
         except OpenAIError as error:
             print(f"  attempt {attempt + 1} failed: {error}", file=sys.stderr)
             continue
+        # With an own provider key (BYOK) OpenRouter bills only its fee as "cost"; Google's part is the upstream cost.
+        extra = (getattr(getattr(response, "usage", None), "model_extra", None) or {})
+        upstream = (extra.get("cost_details") or {}).get("upstream_inference_cost") if isinstance(extra.get("cost_details"), dict) else None
+        parts = [value for value in (extra.get("cost"), upstream) if isinstance(value, (int, float))]
+        if parts:
+            COSTS.append(float(sum(parts)))
         message = response.choices[0].message if response.choices else None
         images = (message.model_extra or {}).get("images") if message is not None else None
         url = (images[0].get("image_url") or {}).get("url") if isinstance(images, list) and images and isinstance(images[0], dict) else None

@@ -423,7 +423,8 @@ def storefront_prompt(restaurant: LearnRestaurant) -> str:
 
 
 def review_prompt(restaurant: LearnRestaurant, visits: list[dict[str, Any]], notes: dict[str, dict[str, Any]]) -> str:
-    card = {COURSES[course]: [dish["title"] for dish in menu_dishes(restaurant) if dish["course"] == course] for course in COURSES}
+    card = {COURSES[course]: [dish["title"] + (f" (Meisterrezept von {dish['gold']['name']})" if dish.get("gold") else "") for dish in menu_dishes(restaurant) if dish["course"] == course]
+            for course in COURSES}
     return f"""Du schreibst Gästebewertungen für ein kleines Restaurant in der „Reise“, einem Lernspiel fürs Kochen in der deutschen App Crave. Das Restaurant wird echt simuliert: Jede Bewertung gehört zu genau einem Besuch unten, und du schreibst, was dieser Gast erlebt hat – kurz, lebendig und glaubwürdig wie echte Bewertungen im Netz, mal begeistert, mal meckernd, mal lustig. Nie beleidigend, und nichts erfinden, was dem Besuch widerspricht.
 
 Das Restaurant: {reise.data({"name": restaurant.name, "art": restaurant.style, "ausbau": LEVELS[restaurant.level - 1]["name"], "plaetze": seats_of(restaurant), "preis": PRICE_TIERS[restaurant.price]["name"]})}
@@ -1338,21 +1339,63 @@ MENU_REVIEW_DAYS = 7
 MENU_CATEGORIES = {"stimmigkeit": "Thema & Stimmigkeit", "vielfalt": "Vielfalt & Balance", "kreativitaet": "Kreativität", "saison": "Saison",
                    "preis": "Preis & Zielgruppe", "optionen": "Vegetarisch & Optionen"}
 MENU_JUDGES = {"kritikerin": "Der Kritiker", "berater": "Der Gastro-Berater", "stammgast": "Der Stammgast"}
+# Gold cards: the Meisterstück of a Kochschule course (from MASTER_PASS on). On a menu it is ordered more often, draws
+# a few more guests, and the master's blessing lifts the dishes of its cuisine (a country master) or of its course (the
+# others) on that menu. Several gold cards with the same blessing don't stack.
+MASTER_PASS = 70
+GOLD_ORDER = 1.5
+GOLD_DEMAND = 0.04
+GOLD_DEMAND_MAX = 3
+GOLD_BLESSING = 3
+
+
+def gold_of(stage: LearnStage, best: int) -> dict[str, Any] | None:
+    """The gold card of a passed Meisterstück: who taught it and what the master's blessing lifts."""
+    found = reise.course_master(stage) if stage.role == reise.MASTERPIECE_ROLE and best >= MASTER_PASS else None
+    if found is None:
+        return None
+    course, master = found
+    return {"master": master["key"], "name": master["name"], "picture": master["picture"], "color": master["color"], "course": course["title"],
+            "cuisines": list(master.get("cuisines") or []) if master["floor"] == "welt" else []}
+
+
+def blessings(restaurant: LearnRestaurant) -> list[dict[str, Any]]:
+    """What the gold cards on this menu bless: a cuisine (country masters) or a course (the others), once each."""
+    found: dict[str, dict[str, Any]] = {}
+    for dish in menu_dishes(restaurant):
+        gold = dish.get("gold")
+        if not gold:
+            continue
+        if gold.get("cuisines"):
+            found.setdefault("kueche:" + gold["cuisines"][0], {"name": gold["name"], "cuisines": gold["cuisines"], "course": None,
+                                                              "text": f"{gold['cuisines'][0].capitalize()}e Gerichte +{GOLD_BLESSING}"})
+        else:
+            found.setdefault("gang:" + dish["course"], {"name": gold["name"], "cuisines": [], "course": dish["course"],
+                                                       "text": f"{COURSES.get(dish['course'], dish['course'])} +{GOLD_BLESSING}"})
+    return list(found.values())
+
+
+def blessed(dish: dict[str, Any], found: list[dict[str, Any]]) -> bool:
+    cuisine = str(dish.get("cuisine") or "").lower()
+    return any((blessing["course"] and dish.get("course") == blessing["course"])
+               or (cuisine and any(word in cuisine for word in blessing["cuisines"])) for blessing in found)
 
 
 def dish_standard(restaurant: LearnRestaurant, dish: dict[str, Any], moment: datetime) -> float:
     """What the team keeps of a dish: the signature follows its Probekochen; any other dish its best score, after three
     weeks without cooking it one point less every three days, never below 85 %."""
+    bonus = GOLD_BLESSING if blessed(dish, blessings(restaurant)) else 0
     if dish.get("signature"):
-        return standard_at(restaurant, moment)
+        return min(100.0, standard_at(restaurant, moment) + bonus)
     days = max(0.0, (moment - datetime.fromisoformat(dish["cooked_at"])).total_seconds() / 86_400) if dish.get("cooked_at") else 0.0
     drift = math.floor(max(0.0, days - GRACE_DAYS) / DECAY_DAYS)
-    return max(float(dish.get("best", 0)) - drift, float(dish.get("best", 0)) * FLOOR)
+    return min(100.0, max(float(dish.get("best", 0)) - drift, float(dish.get("best", 0)) * FLOOR) + bonus)
 
 
 def menu_dishes(restaurant: LearnRestaurant) -> list[dict[str, Any]]:
-    signature = {"stage_id": str(restaurant.stage_id), "title": restaurant.dish, "emoji": restaurant.emoji, "course": (restaurant.menu_review or {}).get("signature_course", "hauptgang"),
-                 "best": restaurant.best, "signature": True}
+    review = restaurant.menu_review or {}
+    signature = {"stage_id": str(restaurant.stage_id), "title": restaurant.dish, "emoji": restaurant.emoji, "course": review.get("signature_course", "hauptgang"),
+                 "best": restaurant.best, "signature": True, "cuisine": review.get("signature_cuisine", ""), "gold": review.get("signature_gold")}
     return [signature, *[dish for dish in restaurant.menu or [] if dish.get("stage_id") != str(restaurant.stage_id)]]
 
 
@@ -1369,7 +1412,8 @@ def chemistry(restaurant: LearnRestaurant) -> float | None:
 
 def menu_demand(restaurant: LearnRestaurant) -> float:
     chem = chemistry(restaurant)
-    return (1 + 0.06 * (len(menu_dishes(restaurant)) - 1)) * (0.85 + 0.03 * chem if chem is not None else 1)
+    golds = min(GOLD_DEMAND_MAX, sum(1 for dish in menu_dishes(restaurant) if dish.get("gold")))
+    return (1 + 0.06 * (len(menu_dishes(restaurant)) - 1)) * (0.85 + 0.03 * chem if chem is not None else 1) * (1 + GOLD_DEMAND * golds)
 
 
 def menu_pace(restaurant: LearnRestaurant) -> float:
@@ -1385,11 +1429,12 @@ def guest_order(restaurant: LearnRestaurant, rng: random.Random) -> list[dict[st
     """What one guest orders: a main dish (the signature twice as likely), maybe a starter, a dessert, a drink."""
     dishes = menu_dishes(restaurant)
     mains = [dish for dish in dishes if dish["course"] in ("hauptgang", "snack")] or dishes
-    order = [rng.choices(mains, weights=[2 if dish.get("signature") else 1 for dish in mains])[0]]
+    weight = lambda dish: (2 if dish.get("signature") else 1) * (GOLD_ORDER if dish.get("gold") else 1)  # noqa: E731
+    order = [rng.choices(mains, weights=[weight(dish) for dish in mains])[0]]
     for course, chance in (("vorspeise", 0.4), ("dessert", 0.5), ("getraenk", 0.6)):
         options = [dish for dish in dishes if dish["course"] == course and dish not in order]
         if options and rng.random() < chance:
-            order.append(rng.choice(options))
+            order.append(rng.choices(options, weights=[weight(dish) for dish in options])[0])
     return order
 
 
@@ -1436,18 +1481,22 @@ async def dish_cards(session: AsyncSession, user_id: str) -> list[dict[str, Any]
         .group_by(LearnStage.id, LearnWorld.name).order_by(func.max(LearnAttempt.score).desc())
     )).all()
     return [{"stage_id": str(stage.id), "title": (stage.recipe or {}).get("title", stage.title), "emoji": stage.emoji, "image": stage.thumbnail_data,
-             "description": (stage.recipe or {}).get("description", ""), "world": world, "best": int(best), "cooked_at": cooked.isoformat(), "stars": reise.stars_for(int(best))}
+             "description": (stage.recipe or {}).get("description", ""), "world": world, "best": int(best), "cooked_at": cooked.isoformat(), "stars": reise.stars_for(int(best)),
+             "gold": gold_of(stage, int(best))}
             for stage, world, best, cooked in rows]
 
 
 def menu_view(restaurant: LearnRestaurant, moment: datetime) -> dict[str, Any]:
     dishes = menu_dishes(restaurant)
+    found = blessings(restaurant)
     review = restaurant.menu_review or {}
     return {
-        "dishes": [{**{key: dish.get(key) for key in ("stage_id", "title", "emoji", "course", "best", "signature", "veggie")}, "standard": round(dish_standard(restaurant, dish, moment))} for dish in dishes],
+        "dishes": [{**{key: dish.get(key) for key in ("stage_id", "title", "emoji", "course", "best", "signature", "veggie", "gold")}, "standard": round(dish_standard(restaurant, dish, moment)),
+                    "blessed": blessed(dish, found)} for dish in dishes],
+        "blessings": [{"name": blessing["name"], "text": blessing["text"]} for blessing in found],
         "size": MENU_SIZE[restaurant.level - 1], "courses": COURSES,
         "locked": {course: EQUIPMENT[need]["name"] for course, need in COURSE_NEEDS.items() if not owned(restaurant, need)},
-        "review": {key: value for key, value in review.items() if key != "signature_course"} or None,
+        "review": {key: value for key, value in review.items() if not key.startswith("signature_")} or None,
     }
 
 
@@ -1477,7 +1526,7 @@ def menu_jury_prompt(restaurant: LearnRestaurant, dishes: list[dict[str, Any]]) 
 - stammgast: ein Stammgast, der einfach gern gut isst (was er bestellen würde, was ihm fehlt)
 
 Das Restaurant: {reise.data({"name": restaurant.name, "art": restaurant.style, "slogan": restaurant.slogan, "ausbau": LEVELS[restaurant.level - 1]["name"], "preis": PRICE_TIERS[restaurant.price]["name"], "einrichtung": room})}
-Die Karte (score: wie gut die Person das Gericht gekocht hat, 0–100; das Signature-Gericht ist der Kern des Lokals): {reise.data(dishes)}
+Die Karte (score: wie gut die Person das Gericht gekocht hat, 0–100; das Signature-Gericht ist der Kern des Lokals; ein Meisterrezept stammt aus einem Meisterkurs und ist ein Glanzstück der Karte): {reise.data(dishes)}
 
 Antworte mit:
 - headline: eine kurze Überschrift zur Karte, höchstens 80 Zeichen.
@@ -1497,7 +1546,8 @@ async def write_menu_review(restaurant_id: UUID) -> None:
             return
         stages = {str(stage.id): stage for stage in (await session.scalars(select(LearnStage).where(LearnStage.id.in_([UUID(d["stage_id"]) for d in menu_dishes(restaurant)])))).all()}
         dishes = [{"gericht": dish["title"], "gang": COURSES.get(dish["course"], dish["course"]), "score": dish.get("best"), "vegetarisch": dish.get("veggie"),
-                   "signature": bool(dish.get("signature")), "beschreibung": ((stages.get(dish["stage_id"]).recipe or {}).get("description", "") if stages.get(dish["stage_id"]) else "")}
+                   "signature": bool(dish.get("signature")), "beschreibung": ((stages.get(dish["stage_id"]).recipe or {}).get("description", "") if stages.get(dish["stage_id"]) else ""),
+                   **({"meisterrezept": f"Meisterstück aus dem Kurs „{dish['gold']['course']}“ bei {dish['gold']['name']} (Goldkarte)"} if dish.get("gold") else {})}
                   for dish in menu_dishes(restaurant)]
         prompt = menu_jury_prompt(restaurant, dishes)
     try:
@@ -1823,8 +1873,9 @@ async def get_cards(restaurant_id: UUID, session: AsyncSession = Depends(get_ses
     restaurant = await own_restaurant(session, restaurant_id, user)
     on_menu = {dish["stage_id"] for dish in menu_dishes(restaurant)}
     signature = next((card for card in cards if card["stage_id"] == str(restaurant.stage_id)), None)
-    if signature and (restaurant.menu_review or {}).get("signature_course") != signature["course"]:
-        restaurant.menu_review = {**(restaurant.menu_review or {}), "signature_course": signature["course"]}
+    signature_facts = {"signature_course": signature["course"], "signature_cuisine": signature.get("cuisine", ""), "signature_gold": signature.get("gold")} if signature else {}
+    if signature and any((restaurant.menu_review or {}).get(key) != value for key, value in signature_facts.items()):
+        restaurant.menu_review = {**(restaurant.menu_review or {}), **signature_facts}
     view = {"cards": [{**card, "on_menu": card["stage_id"] in on_menu, "signature": card["stage_id"] == str(restaurant.stage_id)} for card in cards],
             "size": MENU_SIZE[restaurant.level - 1], "locked": menu_view(restaurant, now_utc())["locked"]}
     await session.commit()
@@ -1847,7 +1898,7 @@ async def set_menu(restaurant_id: UUID, request: MenuRequest, background: Backgr
         if need and not owned(restaurant, need):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Für {COURSES[cards[stage_id]['course']]} brauchst du erst: {EQUIPMENT[need]['name']}.")
     settle(restaurant, now_utc())
-    restaurant.menu = [{key: cards[stage_id][key] for key in ("stage_id", "title", "emoji", "course", "best", "cooked_at", "veggie")} for stage_id in wanted]
+    restaurant.menu = [{key: cards[stage_id].get(key) for key in ("stage_id", "title", "emoji", "course", "best", "cooked_at", "veggie", "cuisine", "gold")} for stage_id in wanted]
     restaurant.menu_review = {**(restaurant.menu_review or {}), "pending": True}
     restaurant.reviews_day = None  # the guests see the new menu
     background.add_task(write_menu_review, restaurant.id)
