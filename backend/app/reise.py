@@ -389,6 +389,20 @@ class CurriculumOut(BaseModel):
     stages: list[CurriculumStage] = Field(min_length=3, max_length=10)
 
 
+class SpecializationOption(BaseModel):
+    title: str = Field(min_length=1, max_length=60)
+    emoji: str = Field(default="🎯", max_length=16)
+    text: str = Field(min_length=1, max_length=400)
+
+
+class SpecializationOffer(BaseModel):
+    options: list[SpecializationOption] = Field(min_length=2, max_length=4)
+
+
+class SpecializeRequest(BaseModel):
+    option: int = Field(ge=0, le=3)
+
+
 class LessonGoal(BaseModel):
     skill: str
     text: str = Field(min_length=1, max_length=300)
@@ -848,7 +862,12 @@ def weak_skills(profile: LearnProfile) -> list[str]:
 
 
 CURRICULUM_STAGES = 8
-CURRICULUM_MORE = 6
+# A specialization after the curriculum (or after the last one): three stages, then the next choice.
+SPECIALIZATION_STAGES = 3
+# Only if no choice happened (an outage): the curriculum simply goes on.
+CURRICULUM_MORE = 3
+SAFFRON_MASTERY = 150
+SAFFRON_SPECIALIZATION = 100
 
 
 def curriculum_step(curriculum: dict[str, Any] | None, number: int) -> dict[str, Any] | None:
@@ -856,11 +875,42 @@ def curriculum_step(curriculum: dict[str, Any] | None, number: int) -> dict[str,
     return next((step for step in (curriculum or {}).get("stages", []) if step.get("region") == number), None)
 
 
-def merge_curriculum(curriculum: dict[str, Any], out: "CurriculumOut", start: int) -> dict[str, Any]:
+def merge_curriculum(curriculum: dict[str, Any], out: "CurriculumOut", start: int, part: str = "basis") -> dict[str, Any]:
+    """Adds the new stages from region `start` on; `part` is the track they belong to: the curriculum or a specialization."""
     stages = [step for step in curriculum.get("stages", []) if step.get("region", 0) < start]
     stages += [{"region": start + index, "title": " ".join(step.title.split())[:80], "focus": step.focus.strip(),
-                "techniques": clean_list(step.techniques, 5), "angle": step.angle.strip()} for index, step in enumerate(out.stages)]
-    return {"idea": curriculum.get("idea") or out.idea.strip(), "stages": stages}
+                "techniques": clean_list(step.techniques, 5), "angle": step.angle.strip(), "part": part} for index, step in enumerate(out.stages)]
+    return {**curriculum, "idea": curriculum.get("idea") or out.idea.strip(), "stages": stages}
+
+
+def starting_specialization(curriculum: dict[str, Any], start: int) -> dict[str, Any] | None:
+    """The specialization the person chose that begins with region `start` (its stages are written then)."""
+    return next((spec for spec in curriculum.get("specializations", []) if spec.get("start") == start), None)
+
+
+def finished_track(world: LearnWorld, number: int) -> dict[str, Any] | None:
+    """Passing the exam of region `number` finishes a track when it is the last region of the curriculum or of a specialization."""
+    curriculum = world.curriculum or {}
+    step = curriculum_step(curriculum, number)
+    if step is None or any(item.get("region") == number for item in curriculum.get("completed", [])):
+        return None
+    part = step.get("part", "basis")
+    if any(other.get("region", 0) > number and other.get("part", "basis") == part for other in curriculum.get("stages", [])):
+        return None
+    if part == "basis":
+        return {"kind": "lehrplan", "part": part, "region": number, "title": f"Lehrplan „{world.name}“ abgeschlossen"}
+    return {"kind": "spezialisierung", "part": part, "region": number, "title": f"Spezialisierung „{part}“ abgeschlossen"}
+
+
+def course_view(world: LearnWorld) -> dict[str, Any]:
+    """What the app may know of the curriculum: no upcoming stages (they stay in the fog), only the finished tracks, the
+    specialization in progress and, after a finish, the choice of what comes next."""
+    curriculum = world.curriculum or {}
+    completed = [{key: item.get(key) for key in ("title", "kind", "region", "date")} for item in curriculum.get("completed", [])]
+    done = {item.get("part") for item in curriculum.get("completed", [])}
+    active = next((spec for spec in reversed(curriculum.get("specializations", [])) if spec.get("title") not in done), None)
+    choice = (curriculum.get("choice") or {}).get("options") if not world.planning else None
+    return {"completed": completed, "specialization": {"title": active["title"], "emoji": active.get("emoji", "🎯")} if active else None, "choice": choice or None}
 
 
 def lesson_idea(world: LearnWorld, region: LearnRegion) -> str:
@@ -877,12 +927,26 @@ def lesson_idea(world: LearnWorld, region: LearnRegion) -> str:
 def curriculum_prompt(world: LearnWorld, profile: LearnProfile, previous: list[dict[str, Any]], curriculum: dict[str, Any], start: int) -> str:
     """The world's own curriculum: a learning idea and stages from the basics of its format to mastery, all serving the
     person's goal. Each stage becomes one region."""
-    count = CURRICULUM_STAGES if start == 1 else CURRICULUM_MORE
+    spec = starting_specialization(curriculum, start)
+    basics = ("  - Die Grundlagen richten sich nach dem Format der Welt: bei Mahlzeiten z. B. Hitze lesen, Messer führen, würzen; beim Backen Abwiegen, "
+              "Teigarten, der Ofen; bei Bowls Getreide und Flocken richtig quellen und garen, Texturen; bei Kaffee Mahlgrad und Extraktion; bei Drinks "
+              "die Balance von süß, sauer und bitter.\n")
     known = curriculum.get("stages", [])
+    # A world without a curriculum (new, or from before) gets a whole one; a running one is only extended.
+    count = SPECIALIZATION_STAGES if spec else CURRICULUM_MORE if known else CURRICULUM_STAGES
     so_far = (f"\nBisherige Regionen dieser Welt (Daten): {data(previous)}" if previous else "") + \
              (f"\nBisheriger Lehrplan (Daten): {data({'leitidee': curriculum.get('idea'), 'etappen': known})}" if known else "")
-    task = (f"Die Person hat gerade die Welt „{world.name}“ erschaffen. Schreib ihren Lehrplan." if start == 1
-            else f"Schreib den Lehrplan der Welt „{world.name}“ weiter, ab Etappe {start}: anschließend an das Bisherige, ohne es zu wiederholen, tiefer und anspruchsvoller.")
+    if spec:
+        task = (f"Die Person hat den Lehrplan der Welt „{world.name}“ abgeschlossen und spezialisiert sich jetzt auf {data(spec['title'])}: {data(spec.get('text', ''))} "
+                f"Schreib genau {count} Etappen für diese Spezialisierung, ab Etappe {start}: Profi-Niveau, aufbauend auf allem Bisherigen, ganz auf das Spezialgebiet "
+                "ausgerichtet und ohne Bisheriges zu wiederholen. Die Leitidee der Welt bleibt im Blick.")
+    elif start == 1:
+        task = f"Die Person hat gerade die Welt „{world.name}“ erschaffen. Schreib ihren Lehrplan."
+    elif not known:
+        task = (f"Die Welt „{world.name}“ gibt es schon, aber noch ohne Lehrplan. Schreib ihn ab Etappe {start}: Er baut auf den bisherigen Regionen auf, "
+                "wiederholt sie nicht und führt von dort bis zur Meisterschaft.")
+    else:
+        task = f"Schreib den Lehrplan der Welt „{world.name}“ weiter, ab Etappe {start}: anschließend an das Bisherige, ohne es zu wiederholen, tiefer und anspruchsvoller."
     return f"""Du bist der Lehrplaner der „Reise“ in der deutschen Koch-App Crave, einem Lernspiel fürs Kochen. {task} Jede Etappe wird später eine Region mit fünf Stationen (je ein ganzes Gericht) und einer Prüfung.
 
 Die Welt:
@@ -892,9 +956,8 @@ Küchenprofil:
 
 So entsteht der Lehrplan:
 - idea, die Leitidee: 1–2 Sätze, was die Person in dieser Welt lernt – nicht Kochen im Allgemeinen, sondern genau ihr Ziel. Beispiel für eine Welt „Cut & Diät“: satt und zufrieden essen mit wenig Kalorien und viel Protein – Volumen, magere Proteinquellen, Saucen und Dressings ohne viel Fett, kluge Ersatzprodukte, Aroma statt Kalorien.{" Behalte die bisherige Leitidee bei." if curriculum.get("idea") else ""}
-- stages: genau {count} Etappen, aufbauend von den Grundlagen bis zur Meisterschaft.
-  - Die Grundlagen richten sich nach dem Format der Welt: bei Mahlzeiten z. B. Hitze lesen, Messer führen, würzen; beim Backen Abwiegen, Teigarten, der Ofen; bei Bowls Getreide und Flocken richtig quellen und garen, Texturen; bei Kaffee Mahlgrad und Extraktion; bei Drinks die Balance von süß, sauer und bitter.
-  - Jede Etappe verbindet Technik mit dem Ziel der Welt: in einer Cut-Welt z. B. Schmoren mit magerem Fleisch und viel Gemüse, Saucen aus Joghurt und Gemüse statt Sahne, Braten mit wenig Fett ohne Geschmacksverlust.
+- stages: genau {count} Etappen, {"vom Einstieg ins Spezialgebiet bis zur Meisterschaft darin" if spec else "aufbauend von den Grundlagen bis zur Meisterschaft"}.
+{"" if spec else basics}  - Jede Etappe verbindet Technik mit dem Ziel der Welt: in einer Cut-Welt z. B. Schmoren mit magerem Fleisch und viel Gemüse, Saucen aus Joghurt und Gemüse statt Sahne, Braten mit wenig Fett ohne Geschmacksverlust.
   - Die Schwierigkeit steigt: frühe Etappen mit Alltagszutaten und einfachen Techniken, später neue Techniken, weniger bekannte Zutaten und Küchen der Welt.
   - Halte dich an die Regeln der Welt und das Küchenprofil (Allergien sind hart, fehlende Geräte gibt es nicht).
 - Pro Etappe: title (2–4 Wörter, z. B. „Satt mit Volumen“), focus (1–2 Sätze: was die Person in dieser Etappe lernt), techniques (2–4 Kerntechniken als kurze Stichworte), angle (1 Satz: wie die Etappe auf das Ziel der Welt einzahlt).
@@ -906,7 +969,9 @@ def region_plan_prompt(world: LearnWorld, number: int, profile: LearnProfile, pr
                        curriculum: dict[str, Any] | None = None) -> str:
     step = curriculum_step(curriculum, number)
     if step:
-        course = (f"- Der Lehrplan dieser Welt. Leitidee: {data(curriculum.get('idea', ''))}. Diese Region ist die Etappe {data(step['title'])}: {data(step['focus'])} "
+        part = step.get("part", "basis")
+        track = "" if part == "basis" else f"Die Person hat den Lehrplan abgeschlossen und spezialisiert sich auf {data(part)}. "
+        course = (f"- Der Lehrplan dieser Welt. Leitidee: {data(curriculum.get('idea', ''))}. {track}Diese Region ist die Etappe {data(step['title'])}: {data(step['focus'])} "
                   f"Kerntechniken: {data(step.get('techniques', []))}. Bezug zum Ziel der Welt: {data(step.get('angle', ''))} "
                   "Baue Thema, Stationen und Prüfung genau auf diese Etappe auf; jede Station zahlt auch auf die Leitidee ein.")
     else:
@@ -1336,13 +1401,18 @@ async def plan_region(world_id: UUID) -> None:
                          "stationen": [stage.title for stage in stages if stage.region_id == region.id]} for region in regions]
             forbidden = await forbidden_titles(session, world.user_id)
             curriculum = dict(world.curriculum or {})
+            if curriculum.get("choice"):  # a finished track waits for the person's choice of a specialization
+                world.planning = False
+                await session.commit()
+                return
             course_prompt = curriculum_prompt(world, profile, previous, curriculum, number) if curriculum_step(curriculum, number) is None else None
         # The world's curriculum: written on creation, continued when it runs out (older worlds get theirs here). Without
         # it the region is still planned, with the general progression.
         if course_prompt:
             try:
                 out: CurriculumOut = await ask_json(course_prompt, CurriculumOut, max_tokens=6_000)
-                curriculum = merge_curriculum(curriculum, out, number)
+                spec = starting_specialization(curriculum, number)
+                curriculum = merge_curriculum(curriculum, out, number, spec["title"] if spec else "basis")
                 async with factory() as session:
                     await session.execute(update(LearnWorld).where(LearnWorld.id == world_id).values(curriculum=curriculum))
                     await session.commit()
@@ -1644,7 +1714,7 @@ def after_failed_exam(stage: LearnStage, region: LearnRegion, criteria: list[dic
     return [nachhilfe, retake]
 
 
-async def run_jury(attempt_id: UUID) -> UUID | None:
+async def run_jury(attempt_id: UUID) -> tuple[str, UUID] | None:
     """Die Jury bewertet einen Versuch: Score, Sterne, XP (nur die Verbesserung zählt) und Fähigkeiten. Bei einer Prüfung
     zusätzlich: bestanden oder nicht, Siegel, Rang-Hürde, sonst Nachhilfe und Nachprüfung. Gibt die Welt zurück, deren
     nächste Region jetzt geplant werden soll."""
@@ -1742,7 +1812,8 @@ async def run_jury(attempt_id: UUID) -> UUID | None:
                 skill_rows.append({"key": key, "skill": SKILLS.get(key, key), "from": before, "to": skill_level(entry), "rating": rating})
             profile.skills = all_skills
 
-            plan_world: UUID | None = None
+            next_step: tuple[str, UUID] | None = None
+            milestone: dict[str, Any] | None = None
             exam_result: dict[str, Any] | None = None
             exam_before = region.exam_score
             first_pass = False
@@ -1754,8 +1825,14 @@ async def run_jury(attempt_id: UUID) -> UUID | None:
                     if not region.exam_passed:
                         region.exam_passed, first_pass = True, True
                         has_next = await session.scalar(select(LearnStage.id).where(LearnStage.world_id == world.id, LearnStage.number > stage.number).limit(1)) is not None
+                        # The last region of the curriculum or of a specialization: a finish, then the choice of a specialization.
+                        milestone = finished_track(world, region.number)
+                        if milestone:
+                            curriculum = dict(world.curriculum or {})
+                            world.curriculum = {**curriculum, "completed": [*curriculum.get("completed", []), {**milestone, "date": datetime.now(UTC).isoformat()}],
+                                                **({"choice": {"pending": True}} if not has_next else {})}
                         if not has_next and not world.planning:
-                            world.planning, world.plan_error, plan_world = True, None, world.id
+                            world.planning, world.plan_error, next_step = True, None, ("offer" if milestone else "plan", world.id)
                     region.exam_score = max(region.exam_score or 0, score)
                     rank = next((rank for rank, role in BIG_EXAMS.items() if role == stage.role), None)
                     if rank is not None and rank not in (profile.cleared_ranks or []):
@@ -1781,6 +1858,7 @@ async def run_jury(attempt_id: UUID) -> UUID | None:
                     "already_passed": passed_before, "factor": factor, "region": region.name, "emoji": region.emoji, "next_region": region.number + 1,
                     "weakest": {"name": weakest["name"], "comment": weakest["comment"]} if not passed else None,
                     "nachhilfe": follow_up, "cleared_rank": cleared_rank,
+                    "milestone": {"title": milestone["title"], "kind": milestone["kind"]} if milestone else None,
                 }
 
             # The visit belongs to this attempt now; bonus XP and, for the inspector, a star rank.
@@ -1816,7 +1894,7 @@ async def run_jury(attempt_id: UUID) -> UUID | None:
                 perfect_region = region.name if was_short else None
             new_gear = await sync_gear(session, profile)
             earned = saffron_items(score, max(scored) if scored else None, stage.role if is_exam else None, first_pass,
-                                   passed and score >= GOLD_SEAL and (exam_before or 0) < GOLD_SEAL, perfect_region is not None, visit_data)
+                                   passed and score >= GOLD_SEAL and (exam_before or 0) < GOLD_SEAL, perfect_region is not None, visit_data, milestone)
             saffron_before = profile.saffron
             attempt.saffron = sum(item["amount"] for item in earned)
             profile.saffron = saffron_before + attempt.saffron
@@ -1828,7 +1906,7 @@ async def run_jury(attempt_id: UUID) -> UUID | None:
                 "saffron": {"items": earned, "total": attempt.saffron, "before": saffron_before},
             }
             await session.commit()
-            return plan_world
+            return next_step
     except Exception:
         logger.exception("Reise jury failed")
         async with factory() as session:
@@ -1839,10 +1917,12 @@ async def run_jury(attempt_id: UUID) -> UUID | None:
 
 
 async def judge(attempt_id: UUID) -> None:
-    """Jury, and after a passed exam the next region – after the jury, so weak skills from the exam count already."""
-    world_id = await run_jury(attempt_id)
-    if world_id is not None:
-        await plan_region(world_id)
+    """Jury, and after a passed exam the next region – after the jury, so weak skills from the exam count already. After
+    the last region of the curriculum or a specialization the AI proposes specializations instead."""
+    outcome = await run_jury(attempt_id)
+    if outcome is not None:
+        action, world_id = outcome
+        await (offer_specializations(world_id) if action == "offer" else plan_region(world_id))
 
 
 async def fail_stale_reise() -> None:
@@ -2489,7 +2569,7 @@ def stars_saffron(best_before: int | None, score: int) -> tuple[int, int, int]:
 
 
 def saffron_items(score: int, best_before: int | None, exam_role: str | None, first_pass: bool, first_gold: bool, perfect: bool,
-                  visit: dict[str, Any] | None) -> list[dict[str, Any]]:
+                  visit: dict[str, Any] | None, milestone: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """What one verdict pays, item by item, for the tasting."""
     items: list[dict[str, Any]] = []
     before, now, gain = stars_saffron(best_before, score)
@@ -2502,6 +2582,10 @@ def saffron_items(score: int, best_before: int | None, exam_role: str | None, fi
         items.append({"key": "gold", "label": "Gold-Siegel", "amount": SAFFRON_GOLD})
     if perfect:
         items.append({"key": "perfekt", "label": "Perfekte Region", "amount": SAFFRON_PERFECT})
+    if milestone:
+        basis = milestone["kind"] == "lehrplan"
+        items.append({"key": "abschluss", "label": "Lehrplan abgeschlossen" if basis else "Spezialisierung abgeschlossen",
+                      "amount": SAFFRON_MASTERY if basis else SAFFRON_SPECIALIZATION})
     if visit:
         if visit.get("key") == "inspektor":
             if visit.get("star_rank") is not None:
@@ -2727,6 +2811,70 @@ async def repaint_landmark(region_id: UUID, user_id: str, hint: str, price: int)
         await refund(user_id, price)
 
 
+# ---------------------------------------------------------------- specializations
+
+# After the curriculum of a world (and after every specialization) the AI proposes specializations; the person picks one
+# and its three stages are written when the next region is planned (docs/reise.md → Welt erschaffen → Lehrplan).
+
+
+def offer_prompt(world: LearnWorld, profile: LearnProfile, previous: list[dict[str, Any]], curriculum: dict[str, Any]) -> str:
+    done = [item.get("part") for item in curriculum.get("completed", []) if item.get("part") != "basis"]
+    last = (curriculum.get("completed") or [{}])[-1]
+    finished = "den Lehrplan der Welt" if last.get("part", "basis") == "basis" else f"die Spezialisierung {data(last.get('part'))}"
+    return f"""Du bist der Lehrplaner der „Reise“ in der deutschen Koch-App Crave, einem Lernspiel fürs Kochen. Die Person hat gerade {finished} „{world.name}“ abgeschlossen. Wie bei einem Master nach dem Studium wählt sie jetzt eine Spezialisierung: ein klar umrissenes Spezialgebiet, das sie in drei weiteren Regionen bis zur Meisterschaft lernt.
+
+Die Welt:
+{world_brief(world)}
+Leitidee: {data(curriculum.get('idea', ''))}
+Küchenprofil:
+{kitchen_rules(profile)}
+Bisherige Regionen dieser Welt (Daten): {data(previous)}
+Schon gemachte Spezialisierungen (nicht nochmal vorschlagen): {data(done)}
+
+Schlage genau 3 Spezialisierungen vor:
+- Jede ist ein eigenes Gebiet (z. B. eine Küche, eine Technik, ein Anlass oder ein Produkt), das zur Welt, ihrer Leitidee, dem Format „{world.meal}“, den Regeln und dem Küchenprofil passt und auf dem Gelernten aufbaut.
+- Die drei sind deutlich verschieden voneinander und keine Wiederholung des Bisherigen.
+- title: 2–4 Wörter. emoji: eines, das das Gebiet zeigt. text: 1–2 Sätze, was man dort lernt und warum es spannend ist, direkt an die Person (du).
+Alle Texte auf Deutsch, keine Markdown-Formatierung.
+{json_format_instruction(SpecializationOffer)}"""
+
+
+async def offer_specializations(world_id: UUID) -> None:
+    """After a finished track: three specializations to choose from (shown in the fog where the next region would be)."""
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            world = await session.get(LearnWorld, world_id)
+            if world is None:
+                return
+            profile = await load_profile(session, world.user_id)
+            regions = list((await session.scalars(select(LearnRegion).where(LearnRegion.world_id == world_id).order_by(LearnRegion.number))).all())
+            previous = [{"region": region.number, "name": region.name, "thema": region.theme} for region in regions]
+            prompt = offer_prompt(world, profile, previous, dict(world.curriculum or {}))
+        out: SpecializationOffer = await ask_json(prompt, SpecializationOffer, max_tokens=3_000)
+        options = [{"title": " ".join(option.title.split())[:60], "emoji": clean_emoji(option.emoji, "🎯"), "text": option.text.strip()} for option in out.options[:3]]
+        async with factory() as session:
+            world = (await session.execute(select(LearnWorld).where(LearnWorld.id == world_id).with_for_update().execution_options(populate_existing=True))).scalar_one()
+            world.curriculum = {**(world.curriculum or {}), "choice": {"options": options}}
+            world.planning, world.plan_error = False, None
+            await session.commit()
+    except Exception:
+        logger.exception("Reise specialization offer failed")
+        async with factory() as session:
+            await session.execute(update(LearnWorld).where(LearnWorld.id == world_id).values(
+                planning=False, plan_error="Die Spezialisierungen konnten nicht vorbereitet werden. Bitte erneut versuchen."))
+            await session.commit()
+
+
+async def milestones_view(session: AsyncSession, user_id: str) -> list[dict[str, Any]]:
+    """Every finished curriculum and specialization over all worlds, oldest first (the profile's Abschlüsse)."""
+    rows = (await session.execute(select(LearnWorld.name, LearnWorld.emoji, LearnWorld.icon_data, LearnWorld.curriculum)
+                                  .where(LearnWorld.user_id == user_id).order_by(LearnWorld.created_at))).all()
+    items = [{"world": name, "emoji": emoji, "icon": icon, **{key: item.get(key) for key in ("title", "kind", "date")}}
+             for name, emoji, icon, curriculum in rows for item in (curriculum or {}).get("completed", [])]
+    return sorted(items, key=lambda item: item.get("date") or "")
+
+
 # ---------------------------------------------------------------- views
 
 
@@ -2824,11 +2972,13 @@ async def world_view(session: AsyncSession, world: LearnWorld) -> dict[str, Any]
             "tone": region.tone, "decor": region.decor, "exam_quote": region.exam_quote, "exam_passed": region.exam_passed, "exam_score": region.exam_score,
             "landmark": {"name": region.landmark, "image": region.landmark_data, "pending": region.landmark_phase in ("none", "pending")},
             "swapped": any(stage.swapped for stage in stages if stage.region_id == region.id),
+            "milestone": next((item.get("title") for item in (world.curriculum or {}).get("completed", []) if item.get("region") == region.number), None),
             "stations": [stage_view(stage, by_stage.get(stage.id, []), due=due) for stage in stages if stage.region_id == region.id],
         } for region in regions],
         "upcoming": {"number": (regions[-1].number if regions else 0) + 1, "emoji": regions[-1].next_emoji if regions else "🗺️"},
         "wish": wish_state(profile, stages),
         "holiday": holiday_view(world),
+        "course": course_view(world),
     }
 
 
@@ -2874,6 +3024,7 @@ async def get_profile(session: AsyncSession = Depends(get_session), user: User =
         "gear": [{"key": key, "date": date} for key, date in sorted(((key, date) for key, date in (profile.gear or {}).items() if key in GEAR),
                                                                     key=lambda item: (item[1], list(GEAR).index(item[0])))],
         "certificates": certificates_view(profile), "wishes": wishes_per_region(profile),
+        "milestones": await milestones_view(session, user.id),
         "inspections": int((profile.visits or {}).get("passes", 0)),
     }
 
@@ -3121,7 +3272,8 @@ async def retry_planning(world_id: UUID, background: BackgroundTasks, session: A
     if not world.planning:
         world.planning, world.plan_error = True, None
         await session.commit()
-        background.add_task(plan_region, world.id)
+        waiting = (world.curriculum or {}).get("choice")
+        background.add_task(offer_specializations if waiting and not waiting.get("options") else plan_region, world.id)
     return world_summary(world)
 
 
@@ -3632,3 +3784,24 @@ async def station_chat(stage_id: UUID, request: ChatRequest, session: AsyncSessi
                   {"role": "chef", "text": out.answer.strip(), "photo": None, "at": now}][-CHAT_KEEP:]
     await session.commit()
     return {"chat": stage.chat}
+
+
+@router.post("/worlds/{world_id}/specialize")
+async def specialize(world_id: UUID, request: SpecializeRequest, background: BackgroundTasks, session: AsyncSession = Depends(get_session),
+                     user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """The person picks one of the proposed specializations; its three stages and the next region follow in the background."""
+    world = await load_world(session, world_id, user)
+    world = (await session.execute(select(LearnWorld).where(LearnWorld.id == world.id).with_for_update().execution_options(populate_existing=True))).scalar_one()
+    curriculum = dict(world.curriculum or {})
+    options = (curriculum.get("choice") or {}).get("options") or []
+    if world.planning or request.option >= len(options):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Hier gibt es gerade nichts zu wählen.")
+    start = (await session.scalar(select(func.max(LearnRegion.number)).where(LearnRegion.world_id == world.id)) or 0) + 1
+    chosen = options[request.option]
+    curriculum["specializations"] = [*curriculum.get("specializations", []), {**chosen, "start": start, "date": datetime.now(UTC).isoformat()}]
+    curriculum.pop("choice", None)
+    world.curriculum = curriculum
+    world.planning, world.plan_error = True, None
+    await session.commit()
+    background.add_task(plan_region, world.id)
+    return await world_view(session, world)

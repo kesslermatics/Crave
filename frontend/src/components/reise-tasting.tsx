@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, Award, LoaderCircle, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp, Trophy } from "lucide-react";
+import { ArrowUp, Award, GraduationCap, LoaderCircle, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp, Trophy } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
 import { AttemptDetail, Chef, ExamResult, GOLD_SEAL, Objection, Rank, TastingResult, VisitResult, avatarSrc, juryFigure, rankLabel, starsFor, visitor, weightedScore, xpProgress } from "@/lib/reise";
@@ -450,7 +450,7 @@ function SaffronCard({ saffron, replay, onFlown }: { saffron: NonNullable<Tastin
         return () => window.clearTimeout(timer);
     }, [replay, fly, saffron.before, saffron.total, reduceMotion]);
     return <motion.div data-follow data-saffron-card initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease }}
-        className="relative mt-5 overflow-hidden rounded-[1.75rem] border border-[#ff6a24]/35 bg-[radial-gradient(circle_at_85%_0%,rgba(255,106,36,0.22),transparent_60%),var(--r-raised)] p-5">
+        className="relative mt-5 overflow-hidden rounded-[1.75rem] border border-[#ff6a24]/35 bg-r-raised bg-[radial-gradient(circle_at_85%_0%,rgba(255,106,36,0.22),transparent_60%)] p-5">
         <div className="flex items-center justify-between gap-3">
             <p className="flex items-center gap-2 text-sm font-semibold text-r-ink"><SaffronIcon size={20} />Safran</p>
             <span ref={ref} className="flex items-center gap-1 rounded-full bg-[linear-gradient(135deg,#d8341c,#ff7a2f)] px-3 py-1 text-sm font-black text-white tabular-nums shadow-[0_8px_20px_-8px_#ff6a24]">+{saffron.total}</span>
@@ -472,7 +472,7 @@ function VisitBonus({ name, points, from, to, replay }: { name: string; points: 
     const more = after > before;
     useEffect(() => { if (!replay && !reduceMotion) { if (more) celebrate(); else pop(); } }, [replay, reduceMotion, more]);
     return <motion.div initial={reduceMotion || replay ? false : { opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.25, type: "spring", stiffness: 380, damping: 20 }}
-        className={`relative mt-2.5 overflow-hidden rounded-[1.5rem] border p-4 ${more ? "border-r-gold/60 bg-[radial-gradient(circle_at_80%_0%,color-mix(in_oklab,var(--r-gold)_22%,transparent),transparent_65%),var(--r-surface)]" : "border-r-line bg-r-surface"}`}>
+        className={`relative mt-2.5 overflow-hidden rounded-[1.5rem] border p-4 ${more ? "border-r-gold/60 bg-r-surface bg-[radial-gradient(circle_at_80%_0%,color-mix(in_oklab,var(--r-gold)_22%,transparent),transparent_65%)]" : "border-r-line bg-r-surface"}`}>
         <div className="flex items-center justify-between gap-3">
             <p className="text-sm font-semibold text-r-ink">{name} legt drauf</p>
             <span className="rounded-full bg-r-accent px-3 py-1 text-sm font-black text-r-on-accent tabular-nums">+{points} Punkte</span>
@@ -506,6 +506,14 @@ function ExamOutcome({ result }: { result: ExamResult }) {
         </p>
     </div>;
     return <>
+        {result.milestone && <div className="relative overflow-hidden rounded-[1.5rem] border-4 border-double border-r-gold/70 bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklab,var(--r-gold)_22%,transparent),transparent_70%)] p-5 text-center">
+            <motion.span {...pop} className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-r-gold text-[#3a2a00] shadow-[0_10px_26px_-8px_var(--r-gold)]"><GraduationCap size={32} aria-hidden="true" /></motion.span>
+            <p className="mt-3 text-[11px] font-semibold tracking-[0.24em] text-r-gold uppercase">Abschluss</p>
+            <p className="font-display text-2xl leading-tight font-semibold text-r-ink">{result.milestone.title}</p>
+            <p className="mt-1 text-sm leading-6 text-r-muted">{result.milestone.kind === "lehrplan"
+                ? "Du hast den ganzen Lehrplan dieser Welt geschafft. Wie nach dem Studium wählst du jetzt dein Spezialgebiet – die Vorschläge warten auf der Karte im Nebel."
+                : "Spezialisierung gemeistert. Auf der Karte wartet die Wahl der nächsten."}</p>
+        </div>}
         {certificate && <div className="relative overflow-hidden rounded-[1.5rem] border-4 border-double border-r-gold/70 bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklab,var(--r-gold)_22%,transparent),transparent_70%)] p-5 text-center">
             <motion.span {...pop} className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-r-gold text-[#3a2a00] shadow-[0_10px_26px_-8px_var(--r-gold)]"><Award size={32} aria-hidden="true" /></motion.span>
             <p className="mt-3 text-[11px] font-semibold tracking-[0.24em] text-r-gold uppercase">Urkunde</p>

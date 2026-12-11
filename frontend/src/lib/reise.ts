@@ -134,6 +134,8 @@ export type Region = {
     landmark: { name: string; image: string | null; pending: boolean };
     /** In dieser Region wurde schon eine Station getauscht (einmal pro Region). */
     swapped?: boolean;
+    /** Mit dieser Region wurde der Lehrplan oder eine Spezialisierung abgeschlossen. */
+    milestone?: string | null;
 };
 export type WorldSummary = {
     id: string; name: string; emoji: string; icon: string | null; icon_pending: boolean;
@@ -167,6 +169,15 @@ export type World = WorldSummary & {
      *  frei sind und welche Station dein Wunsch würde. Darüber hinaus gibt es Extra-Wünsche im Laden. */
     wish: { allowed: number; left: number; target: string | null } | null;
     holiday: OpenHoliday | null;
+    /** Der Lehrplan der Welt, so weit er sichtbar ist: abgeschlossene Teile, die laufende Spezialisierung und nach einem
+     *  Abschluss die Wahl der nächsten. Kommende Etappen bleiben im Nebel. */
+    course?: Course;
+};
+export type CourseOption = { title: string; emoji: string; text: string };
+export type Course = {
+    completed: { title: string; kind: "lehrplan" | "spezialisierung"; region: number; date: string }[];
+    specialization: { title: string; emoji: string } | null;
+    choice: CourseOption[] | null;
 };
 
 export type LessonCardKind = "warum" | "tipp" | "fehler" | "erkennen" | "wissen" | "zusatz" | "foto" | "letztes";
@@ -243,6 +254,8 @@ export type KitchenProfile = {
     /** Phase 7: Safran, die einmalige Gutschrift für alten Fortschritt (nur in der Antwort, die sie gebucht hat),
      *  gekaufte Kartenstile und ein eingeladener Gast, der zur nächsten Station kommt. */
     saffron: number; gift?: number; skins: SkinKey[]; invite: VisitKey | null;
+    /** Abgeschlossene Lehrpläne und Spezialisierungen aller Welten, älteste zuerst. */
+    milestones?: { world: string; emoji: string; icon: string | null; title: string; kind: "lehrplan" | "spezialisierung"; date: string }[];
 };
 
 /** Ausrüstung: feste Gegenstände an Meilensteinen (gleiche Schlüssel und Reihenfolge wie GEAR in backend/app/reise.py).
@@ -281,6 +294,8 @@ export type ExamResult = {
     weakest: { name: string; comment: string } | null; nachhilfe: boolean;
     /** Große Prüfung bestanden: dieser Rang ist jetzt frei. */
     cleared_rank: number | null;
+    /** Damit ist der Lehrplan der Welt oder eine Spezialisierung abgeschlossen. */
+    milestone?: { title: string; kind: "lehrplan" | "spezialisierung" } | null;
 };
 export type TastingResult = {
     jury: string; criteria: Criterion[]; strong: string; next: string; xp: number;
@@ -437,6 +452,7 @@ export const SAFFRON_EARN: { label: string; amount: string }[] = [
     { label: "Perfekte Region", amount: "50" },
     { label: "Besuch (Ramsay)", amount: "10 (40)" },
     { label: "Sterne-Inspektion bestanden", amount: "100" },
+    { label: "Lehrplan / Spezialisierung abgeschlossen", amount: "150 / 100" },
 ];
 /** Preise im Laden (gleiche Werte wie PRICES und SKINS in backend/app/reise.py). */
 export const PRICES = {

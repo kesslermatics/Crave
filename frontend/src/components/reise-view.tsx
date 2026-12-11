@@ -18,6 +18,7 @@ import { Guestbook } from "@/components/reise-visit";
 import { ThemeForm } from "@/components/reise-theme";
 import { SaffronBar, SaffronIcon, SaffronProvider, useSaffron } from "@/components/reise-saffron";
 import { Shop } from "@/components/reise-shop";
+import { Milestones } from "@/components/reise-course";
 import { ChefPortrait, XpBar, cssVars, ease } from "@/components/reise-ui";
 import { Toast, useToast } from "@/components/toast";
 
@@ -386,6 +387,9 @@ function ReiseApp() {
                                     <div className="mt-2 flex flex-wrap gap-1.5">
                                         <span className="flex items-center gap-1.5 rounded-full bg-r-accent/15 px-2.5 py-1 text-[11px] font-semibold text-r-accent"><UtensilsCrossed size={12} aria-hidden="true" />Jede Station: {shownWorld.meal}</span>
                                         {shownWorld.rules.map((rule) => <span key={rule} className="rounded-full border border-r-line px-2.5 py-1 text-[11px] font-semibold text-r-muted">{rule}</span>)}
+                                        {shownWorld.course?.specialization && <span className="flex items-center gap-1.5 rounded-full border border-r-gold/50 bg-r-gold/15 px-2.5 py-1 text-[11px] font-bold text-r-gold">
+                                            <span aria-hidden="true">{shownWorld.course.specialization.emoji}</span>Spezialisierung: {shownWorld.course.specialization.title}
+                                        </span>}
                                         {shownWorld.theme
                                             ? <button type="button" onClick={() => { tick(); setSheet("theme"); }} aria-label={`Thema: ${shownWorld.theme.label}. Ändern oder herausnehmen`}
                                                 className="flex items-center gap-1.5 rounded-full bg-r-accent px-2.5 py-1 text-[11px] font-bold text-r-on-accent transition active:scale-95">
@@ -419,7 +423,13 @@ function ReiseApp() {
                                 </div>
                                 <div className="mx-auto max-w-2xl pb-[calc(5rem+env(safe-area-inset-bottom))]">
                                     <motion.div key={shownWorld.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, ease }}>
-                                        <ReiseMap world={shownWorld} rankIndex={progress.index} chef={chef} gear={latestGear} arrivedFrom={arrivedFrom} shaking={shaking} sparkle={sparkle} onOpen={onOpen} onRetryPlan={retryPlan} />
+                                        <ReiseMap world={shownWorld} rankIndex={progress.index} chef={chef} gear={latestGear} arrivedFrom={arrivedFrom} shaking={shaking} sparkle={sparkle} onOpen={onOpen} onRetryPlan={retryPlan}
+                                            onSpecialize={async (option) => {
+                                                const next = await reiseApi.specialize(shownWorld.id, option);
+                                                setWorld(next);
+                                                const chosen = next.course?.specialization;
+                                                if (chosen) show(`Spezialisierung „${chosen.title}“ – die nächste Region wird geplant.`);
+                                            }} />
                                     </motion.div>
                                 </div>
                             </>}
@@ -517,6 +527,7 @@ function ReiseApp() {
                     </p>}
                     <GearGrid gear={profile.gear} />
                     <Certificates certificates={profile.certificates} />
+                    <Milestones items={profile.milestones ?? []} />
                     <Guestbook inspections={profile.inspections ?? 0} showInspections={cleared.includes(9)} />
                     <Skills skills={profile.skills} />
                     <section className="mt-7">
@@ -571,7 +582,7 @@ function GiftCard({ amount, onCollect }: { amount: number; onCollect: (from: Ele
     return <motion.div className="fixed inset-0 z-[85] grid place-items-center bg-black/60 px-6 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
         <motion.div role="dialog" aria-modal="true" aria-label="Safran für deinen Fortschritt" initial={{ scale: 0.85, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, opacity: 0 }}
             transition={{ type: "spring", stiffness: 320, damping: 22 }}
-            className="w-full max-w-sm rounded-[2rem] border border-[#ff6a24]/40 bg-[radial-gradient(circle_at_50%_0%,rgba(255,106,36,0.28),transparent_60%),var(--r-raised)] p-6 text-center shadow-2xl">
+            className="w-full max-w-sm rounded-[2rem] border border-[#ff6a24]/40 bg-r-raised bg-[radial-gradient(circle_at_50%_0%,rgba(255,106,36,0.28),transparent_60%)] p-6 text-center shadow-2xl">
             <motion.span className="mx-auto grid h-24 w-24 place-items-center rounded-full bg-[linear-gradient(135deg,rgba(216,52,28,0.4),rgba(255,122,47,0.15))]"
                 animate={{ rotate: [0, -6, 6, -3, 0], scale: [1, 1.06, 1] }} transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 1.2 }}>
                 <SaffronIcon size={60} />

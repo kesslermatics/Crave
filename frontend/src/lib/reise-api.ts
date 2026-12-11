@@ -57,5 +57,7 @@ export const reiseApi = {
     review: (attemptId: string) => api<{ review: VisitResult; saffron: number }>(`/reise/attempts/${attemptId}/review`, { method: "POST" }),
     repaint: (worldId: string, target: "icon" | "landmark", hint: string, regionId?: string) =>
         api<World>(`/reise/worlds/${worldId}/repaint`, { method: "POST", body: { target, hint, region_id: regionId ?? null } }),
+    /** Nach einem Abschluss: eine der vorgeschlagenen Spezialisierungen wählen; ihre Etappen und die nächste Region folgen im Hintergrund. */
+    specialize: (worldId: string, option: number) => api<World>(`/reise/worlds/${worldId}/specialize`, { method: "POST", body: { option } }),
     chat: (stageId: string, text: string, photo?: string | null) => api<{ chat: ChatMessage[] }>(`/reise/stages/${stageId}/chat`, { method: "POST", body: { text, photo: photo ?? null } }),
 };

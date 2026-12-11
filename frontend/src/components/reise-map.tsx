@@ -4,13 +4,14 @@
 
 import { MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Award, Crown, Flag, Lock, RotateCcw, ScrollText, Sparkles, X } from "lucide-react";
+import { Award, Crown, Flag, GraduationCap, Lock, RotateCcw, ScrollText, Sparkles, X } from "lucide-react";
 
 import { celebrate, pop } from "@/lib/haptics";
 import { Chef, EXAM_TITLES, GOLD_SEAL, GearKey, Region, Station, World, examPassed, examType, gearItem, gearSrc, regionPerfect, shortDate, specialLabel, stationLabel, stationStars, visitorSrc } from "@/lib/reise";
 import { ShineSweep } from "@/components/reise-collection";
 import { Burst, ChefPortrait, CyclingLine, Plate, Point, Seal, Stars, cssVars, ease, tint } from "@/components/reise-ui";
 import { SKIN_STYLES, SkinBackdrop, SkinRoad } from "@/components/reise-skins";
+import { SpecializationChoice } from "@/components/reise-course";
 
 export type { Point };
 
@@ -31,6 +32,8 @@ const GATE_ROOM = 110;
 
 /** Rechnet die Karte von unten nach oben aus (Start unten) und dreht sie danach für das DOM um. */
 function layout(world: World, width: number) {
+    // Wartet nach einem Abschluss die Wahl der Spezialisierung, braucht der Nebel Platz für die drei Vorschläge.
+    const fog = world.course?.choice?.length ? 680 : FOG;
     const center = width / 2;
     const swing = Math.min(width * 0.27, 118);
     const raw: (Omit<MapNode, "y"> & { up: number })[] = [];
@@ -61,7 +64,7 @@ function layout(world: World, width: number) {
     }
     // In einer neuen Welt (noch keine Region) sitzt der Nebel höher, damit der Planungs-Hinweis Abstand zum Start hat.
     const fogHead = up + (world.regions.length ? 100 : 160);
-    const height = up + FOG;
+    const height = up + fog;
     const flip = (value: number) => height - value;
     const nodes: MapNode[] = raw.map(({ up: value, ...node }) => ({ ...node, y: flip(value) }));
     const points: Point[] = [{ x: center, y: flip(70) }, ...nodes.map(({ x, y }) => ({ x, y })), { x: center, y: flip(up + 150) }];
@@ -96,7 +99,7 @@ function smoothPath(points: Point[]) {
 /** Feste Pseudo-Zufallszahl 0–1 – Deko soll bei jedem Render gleich liegen. */
 const seeded = (seed: number) => { const value = Math.sin(seed * 12.9898) * 43758.5453; return value - Math.floor(value); };
 
-export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, sparkle, onOpen, onRetryPlan }: {
+export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, sparkle, onOpen, onRetryPlan, onSpecialize }: {
     world: World;
     /** Rang der Person: bestimmt das Porträt des Kochs auf der Karte. */
     rankIndex: number; chef: Chef;
@@ -109,6 +112,8 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
     sparkle: string | null;
     onOpen: (station: Station, region: Region, origin: Point) => void;
     onRetryPlan: () => void;
+    /** Nach einem Abschluss: eine der vorgeschlagenen Spezialisierungen wählen. */
+    onSpecialize: (option: number) => Promise<void>;
 }) {
     const reduceMotion = useReducedMotion();
     const ref = useRef<HTMLDivElement>(null);
@@ -163,6 +168,9 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
     const skin = world.skin ? SKIN_STYLES[world.skin] ?? null : null;
     const bands = skin?.bands ?? 1;
     const allPath = smoothPath(map.points);
+    // Gerade abgeschlossen: Die KI sucht Spezialisierungen (noch keine gewählt).
+    const lastRegion = world.regions[world.regions.length - 1];
+    const finishing = Boolean(world.planning && lastRegion && !world.course?.specialization && world.course?.completed.some((item) => item.region === lastRegion.number));
     const donePath = smoothPath(map.donePoints);
     // Die Regionen tönen durchscheinend: Auf der normalen Karte sieht das aus wie vorher, auf einem Kartenstil bleibt dessen Fläche sichtbar.
     const wash = (tone: string, percent: number) => `color-mix(in oklab, ${tone} ${percent * bands}%, transparent)`;
@@ -270,7 +278,12 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
                 style={{ left: `${-10 + index * 28}%`, top: 220 + (index % 2) * 90 }}
                 animate={reduceMotion ? undefined : { x: [0, 40, 0] }} transition={{ duration: 9 + index * 2, repeat: Infinity, ease: "easeInOut" }} />)}
         </div>
-        <div className="absolute left-1/2 w-[min(80%,320px)] -translate-x-1/2 -translate-y-1/2 text-center" style={{ top: map.fogHead + 40 }}>
+        {/* Abschluss: Statt der nächsten Region wartet im Nebel die Wahl der Spezialisierung. */}
+        {world.course?.choice?.length && !world.planning
+            ? <div className="absolute left-1/2 z-[6] w-[min(92%,420px)] -translate-x-1/2 -translate-y-full" style={{ top: map.fogHead + 80 }}>
+                <SpecializationChoice course={world.course} onChoose={onSpecialize} />
+            </div>
+            : <div className="absolute left-1/2 w-[min(80%,320px)] -translate-x-1/2 -translate-y-1/2 text-center" style={{ top: map.fogHead + 40 }}>
             <motion.span className={`mx-auto grid h-16 w-16 place-items-center rounded-[1.25rem] border border-dashed border-r-muted/40 text-3xl ${world.planning ? "" : "opacity-60 blur-[1.5px]"}`}
                 animate={world.planning && !reduceMotion ? { opacity: [0.4, 1, 0.4], filter: ["blur(2px)", "blur(0px)", "blur(2px)"] } : undefined}
                 transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}>{world.upcoming.emoji}</motion.span>
@@ -279,7 +292,7 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
                 ? <>
                     <p className="font-display text-xl text-r-ink">Der Nebel lichtet sich …</p>
                     <PlanningDots />
-                    <div className="mt-2 min-h-10"><CyclingLine lines={world.regions.length ? PLAN_LINES : FIRST_PLAN_LINES} className="text-xs leading-5 text-r-muted" /></div>
+                    <div className="mt-2 min-h-10"><CyclingLine lines={finishing ? FINISH_LINES : world.regions.length ? PLAN_LINES : FIRST_PLAN_LINES} className="text-xs leading-5 text-r-muted" /></div>
                     <p className="text-[11px] text-r-muted/70">{world.regions.length ? "Dauert etwa eine halbe Minute." : "Beim ersten Mal etwa eine Minute."}</p>
                 </>
                 : world.plan_error
@@ -291,9 +304,16 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
                         </button>
                     </>
                     : <><p className="font-display text-xl text-r-ink/70">Noch im Nebel</p><p className="mt-1 text-xs leading-5 text-r-muted">Besteh die Prüfung, dann lichtet sich der Nebel.</p></>}
-        </div>
+        </div>}
     </div>;
 }
+
+/** Nach einem Abschluss sucht die KI Spezialisierungen. */
+const FINISH_LINES = [
+    "Abgeschlossen! Die KI sieht sich deinen Weg an …",
+    "Welche Spezialgebiete passen zu dir? …",
+    "Drei Vorschläge werden vorbereitet …",
+];
 
 /** In einer neuen Welt schreibt die KI zuerst ihren Lehrplan, dann die erste Region. */
 const FIRST_PLAN_LINES = [
@@ -357,6 +377,7 @@ function RegionBanner({ region, y }: { region: Region; y: number }) {
             <p className="font-display text-[1.6rem] leading-tight font-semibold text-r-ink">{region.name}</p>
             <p className="mx-auto mt-0.5 max-w-[19rem] text-xs leading-5 text-r-muted">{region.theme}</p>
             {region.landmark.name && <p className="mt-1 text-[11px] text-r-muted/80 italic">Wahrzeichen: {region.landmark.name}</p>}
+            {region.milestone && <p className="mx-auto mt-2 flex w-fit items-center gap-1.5 rounded-full bg-r-gold px-3 py-1 text-[11px] font-bold text-[#3a2a00] shadow-md"><GraduationCap size={13} aria-hidden="true" />{region.milestone}</p>}
             <div className="mt-3 flex items-center justify-between gap-2 border-t border-r-line pt-3 text-xs font-semibold text-r-ink">
                 <span className="flex items-center gap-1.5"><Stars count={stars === total ? 3 : stars >= total * 0.66 ? 2 : stars > 0 ? 1 : 0} size={12} /><span className="tabular-nums">{stars}/{total}</span></span>
                 {region.exam_passed

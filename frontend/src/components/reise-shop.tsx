@@ -142,7 +142,7 @@ export function Shop({ profile, world, onProfile, onWorld, onWish, notify }: {
 
     return <div>
         {/* Kontostand */}
-        <div className="relative overflow-hidden rounded-[1.75rem] border border-[#ff6a24]/35 bg-[radial-gradient(circle_at_85%_10%,rgba(255,106,36,0.25),transparent_55%),var(--r-surface)] p-5">
+        <div className="relative overflow-hidden rounded-[1.75rem] border border-[#ff6a24]/35 bg-r-surface bg-[radial-gradient(circle_at_85%_10%,rgba(255,106,36,0.25),transparent_55%)] p-5">
             <div className="flex items-center gap-4">
                 <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,rgba(216,52,28,0.35),rgba(255,122,47,0.15))]"><SaffronIcon size={38} /></span>
                 <div>
