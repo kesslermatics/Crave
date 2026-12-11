@@ -1817,12 +1817,19 @@ def special_note(special: dict[str, Any] | None) -> str:
     """What a theme or holiday changes in the recipe."""
     if not special:
         return ""
+    # Tested with the real models: a soft note only got a festive name and a pinch of spice on the planned dish, so the
+    # note asks to replace the dish and to carry the learning goal over to the new one.
     if special.get("kind") == "holiday":
-        return (f"Feiertags-Gericht: Es ist {special['label']}. Mach diese Station zu einem Gericht {special.get('occasion') or 'zu ' + special['label']}; typisch ist zum Beispiel "
-                f"{special.get('note', '')}. Das sind nur Beispiele: Lernziel, Fähigkeiten, Format, Regeln der Welt und Küchenprofil haben Vorrang. "
-                "Der Arbeitstitel darf sich dafür ändern. ")
-    return (f"Thema der Welt: {data(special['label'])}. {special.get('note', '')} Das Gericht passt erkennbar zu diesem Thema; der Arbeitstitel "
-            "darf sich dafür ändern. Lernziel, Fähigkeiten, Format, Regeln der Welt und Küchenprofil bleiben. ")
+        occasion = special.get("occasion") or "zu " + special["label"]
+        return (f"Feiertags-Gericht: Es ist {special['label']}. Diese Station wird ein Gericht {occasion}, das man sofort als solches erkennt. Typisch ist zum Beispiel: "
+                f"{special.get('note', '')}. Ersetze das geplante Gericht dafür durch ein typisches Gericht {occasion}; ein festlicher Name, eine Deko oder eine Prise "
+                "Gewürz an einem Alltagsgericht reichen nicht. Vom Plan bleiben nur Lernziel und Fähigkeiten (übertrage sie auf das neue Gericht) und das Niveau. "
+                "Format, Regeln der Welt und Küchenprofil gelten weiter: Verstößt ein typisches Gericht dagegen, nimm eine passende Abwandlung (z. B. ein veganer "
+                "Festtagsbraten statt Gans). Titel und Beschreibung nennen das neue Gericht.\n")
+    return (f"Thema der Welt: {data(special['label'])}. {special.get('note', '')} Diese Station wird ein Gericht, das man unter diesem Thema erwarten würde. "
+            "Ist das geplante Gericht nicht schon so eines, ersetze es; ein passender Name oder passende Gewürze an einem Gericht, das sonst nicht zum Thema "
+            "gehört, reichen nicht. Vom Plan bleiben nur Lernziel und Fähigkeiten (übertrage sie auf das neue Gericht) und das Niveau. Format, Regeln der Welt "
+            "und Küchenprofil gelten weiter. Titel und Beschreibung nennen das neue Gericht.\n")
 
 
 def theme_prompt(world: LearnWorld, profile: LearnProfile, text: str) -> str:

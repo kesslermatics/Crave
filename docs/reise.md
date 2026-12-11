@@ -1,6 +1,6 @@
 # Reise – Kochen lernen als Spiel
 
-Stand: 11.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1–6 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`). Phase 1 und 2 wurden mit den echten Modellen durchgespielt; Phase 3–5 im Browser mit einer Fake-KI und ihre neuen Prompts einmal mit den echten Modellen, Phase 6 bisher nur mit der Fake-KI.
+Stand: 11.12.2026 · Phase 0 (Mockup) ist abgenommen. Phase 1–6 sind gebaut (`backend/app/reise.py`, `frontend/src/lib/reise-api.ts`). Phase 1 und 2 wurden mit den echten Modellen durchgespielt; Phase 3–6 im Browser mit einer Fake-KI und ihre neuen Prompts einmal mit den echten Modellen.
 
 ## Idee
 
@@ -219,7 +219,7 @@ Regeln:
 | Weihnachten | 20.–26.12. |
 | Silvester | 28.–31.12. |
 
-Die erste Station einer Welt, die im Fenster neu generiert wird, wird zum Gericht für diesen Feiertag (typische Zutaten und Anlässe stehen als Beispiele im Prompt, Welt-Regeln und Küchenprofil gehen vor). Pro Welt und Feiertag gibt es genau ein solches Gericht. Solange das Fenster offen ist und die Welt noch keins hatte, kündigt ein Banner auf der Karte es an. Überschneiden sich zwei Fenster (Valentinstag und Fasching), kommen beide nacheinander dran.
+Die erste Station einer Welt, die im Fenster neu generiert wird, wird zum Gericht für diesen Feiertag (typische Zutaten und Anlässe stehen als Beispiele im Prompt, Welt-Regeln und Küchenprofil gehen vor). Das geplante Gericht wird dafür ersetzt, Lernziel, Fähigkeiten und Niveau bleiben; ein festlicher Name oder eine Prise Zimt reichen nicht (so sah es im ersten Test mit den echten Modellen aus). Beim Welt-Thema gilt dasselbe. Pro Welt und Feiertag gibt es genau ein solches Gericht, und zwar jedes Jahr neu (Weihnachten 2027 kommt also wieder). Solange das Fenster offen ist und die Welt noch keins hatte, kündigt ein Banner auf der Karte es an. Überschneiden sich zwei Fenster (Valentinstag und Fasching), kommen beide nacheinander dran.
 
 Regeln:
 
@@ -238,7 +238,7 @@ Regeln:
 3. **Prüfungen** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Regionsprüfung mit Theorie, Nachhilfe und Nachprüfung, Tor-Animation, Siegel, Gesellen- und Meisterprüfung, Jury-Wechsel. Details unter „Prüfungen“.
 4. **Immersion & Sammeln** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Wahrzeichen-Bilder pro Region, Avatar-Ausrüstung, Profil mit Fähigkeiten-Netz, Lexikon und Urkunden, perfekte Regionen in Gold, Wunsch-Stationen. Details unter „Sammeln“.
 5. **Besuche & Sterne-Ära** (gebaut, mit Fake-KI im Browser durchgespielt, Besuchs-Prompts einmal mit den echten Modellen): Inspektor mit den Sterne-Rängen, alle Besuche mit Vollbild-Auftritt, Gästebuch und Zeitungsarchiv, Jury-Figuren und Rang-Aufstieg im Vollbild. Details unter „Besuche“.
-6. **Welt-Themen & Feiertage** (gebaut, mit Fake-KI im Browser durchgespielt): Pro Welt ein Thema mit KI-Prüfung, das neue Gerichte prägt, bis man es herausnimmt; ein Feiertagskalender, der pro Welt und Feiertag ein Gericht festlich macht. Stationen werden deshalb weiter erst beim Öffnen generiert und nicht vorab. Details unter „Themen und Feiertage“.
+6. **Welt-Themen & Feiertage** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts mit den echten Modellen getestet und nachgeschärft): Pro Welt ein Thema mit KI-Prüfung, das neue Gerichte prägt, bis man es herausnimmt; ein Feiertagskalender, der pro Welt und Feiertag ein Gericht festlich macht. Stationen werden deshalb weiter erst beim Öffnen generiert und nicht vorab. Details unter „Themen und Feiertage“.
 7. **Währung & Shop:** Münzen für gute Gerichte und ein Shop, z. B. um eine Station gegen ein anderes Gericht zu tauschen. Tauschen soll selten bleiben, denn die Reise soll gerade auch Neues beibringen.
 8. **Der Rivale:** eine feste Figur, die immer wieder dasselbe Gericht kocht (KI-Bild). Die Jury vergleicht beide Teller, und über die ganze Reise läuft eine Bilanz. Er wächst mit dir und kommentiert deine Fortschritte. Dazu Duelle mit Freunden: Beide kochen dasselbe Gericht, und die Jury entscheidet.
 9. **Dein Restaurant:** Gerichte mit 90+ setzt ein Scout auf deine eigene Speisekarte. Das Restaurant verdient passiv Münzen (Phase 7), abhängig von Karte und Ruf; der Ruf macht seltene Gäste wahrscheinlicher.
