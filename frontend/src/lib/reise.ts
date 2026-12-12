@@ -218,6 +218,8 @@ export type Lesson = {
     ingredients: { name: string; amount: string; isNew?: boolean; note?: string | null }[];
     steps: { text: string; cards: LessonCard[] }[];
     glossary: { term: string; text: string }[];
+    /** Einheiten der Zutaten: Daran erkennt der Kochmodus die Mengen in den Schritten. */
+    units?: string[];
 };
 
 /** Warme Akzente, die zu Safran, Karamell und Espresso passen; jede Welt bekommt einen davon. */

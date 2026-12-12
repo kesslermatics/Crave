@@ -73,8 +73,9 @@ export const TUTORIALS: readonly Tutorial[] = [
     {
         key: "station", title: "Eine Station", trigger: "fertig-gekocht", steps: [
             { target: "lernziele", text: "Hier steht, was du an dieser Station **lernst**. Genau darauf achtet nachher die Jury." },
-            { target: "zutaten", text: "Die **Zutaten**. Tipp auf den Wagen daneben, dann landet eine Zutat auf deiner Einkaufsliste." },
-            { target: "lernkarten", text: "**Lernkarten** erklären die Handgriffe direkt bei den Schritten. Hier blendest du sie ein und aus." },
+            { target: "zutaten", text: "Die **Zutaten**: Antippen hakt ab, der Wagen daneben setzt sie auf deine Einkaufsliste." },
+            { target: "zubereitung", text: "Hak jeden **Schritt** ab, wenn er erledigt ist. Der nächste leuchtet auf, und der Bildschirm bleibt an." },
+            { target: "lernkarten", text: "**Lernkarten** erklären die Handgriffe direkt unter den Schritten. Hier blendest du sie ein und aus." },
             { target: "chat", text: "Unsicher? Im **Chat** fragst du deinen Ausbilder alles zum Gericht. Kostet nichts." },
             { target: "fertig-gekocht", text: "Gekocht? Dann hier tippen, ein **Foto** machen und abgeben. Ich bin gespannt!", pose: "jubelt" },
         ],

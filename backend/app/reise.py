@@ -3611,6 +3611,8 @@ def lesson_view(stage: LearnStage) -> dict[str, Any] | None:
                         for index, item in enumerate(recipe["ingredients"])],
         "steps": [{"text": text, "cards": cards.get(index, [])} for index, text in enumerate(recipe["instructions"])],
         "glossary": lesson.get("glossary", []),
+        # Die Einheiten der Zutaten: Daran erkennt der Kochmodus die Mengen in den Schritten und hebt sie hervor.
+        "units": [item["unit"] for item in recipe["ingredients"]],
     }
 
 

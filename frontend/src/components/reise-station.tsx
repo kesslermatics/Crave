@@ -18,6 +18,7 @@ import { FridgeCheck, VisitBanner, VisitEntrance } from "@/components/reise-visi
 import { RivalRematch } from "@/components/reise-rival";
 import { Attempts, BackButton, CyclingLine, DiveLayer, IngredientList, MetaLine, Point, Stars, ease, tint } from "@/components/reise-ui";
 import { ChatButton, ChatSheet } from "@/components/reise-chat";
+import { StepChecklist, useCookingProgress, useWakeLock } from "@/components/recipe-cooking";
 import { Price, useSaffron } from "@/components/reise-saffron";
 import { ShowChatOverlay } from "@/components/reise-city";
 
@@ -236,17 +237,14 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
     const [busy, setBusy] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [saved, setSaved] = useState(stage.saved);
-    const [doneSteps, setDoneSteps] = useState<Set<number>>(new Set());
+    // Der Kochmodus wie bei den Rezepten: Zutaten und Schritte abhaken, der Bildschirm bleibt an, der Fortschritt bleibt.
+    const cooking = useCookingProgress(`reise-${stage.id}`, lesson.steps.length);
+    useWakeLock(cooking.started && !cooking.finished);
     const [term, setTerm] = useState<string | null>(null);
     const stars = stationStars(station);
     const isDone = station.state === "done";
     const tip = lastTip(station);
     const judging = station.attempts.find((attempt) => attempt.phase === "judging") ?? null;
-
-    function toggleStep(index: number) {
-        tick();
-        setDoneSteps((current) => { const next = new Set(current); if (next.has(index)) next.delete(index); else next.add(index); return next; });
-    }
 
     function cook() {
         tick();
@@ -322,36 +320,23 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
             <>
                 <section className="mt-8" data-tut="zutaten">
                     <h2 className="flex items-baseline justify-between gap-3 font-display text-2xl font-semibold text-r-ink">Zutaten{lesson.servings && <span className="font-sans text-xs font-semibold text-r-muted">{lesson.servings === 1 ? "1 Portion" : `${lesson.servings} Portionen`}</span>}</h2>
-                    <IngredientList items={lesson.ingredients} source={lesson.title} notify={context.notify} />
+                    <IngredientList items={lesson.ingredients} source={lesson.title} notify={context.notify} checked={cooking.checkedIngredients} onToggle={cooking.toggleIngredient} />
                 </section>
 
                 {tip && <section className="mt-8"><LessonCardView card={{ kind: "letztes", text: tip }} /></section>}
 
-                <section className="mt-8">
-                    <h2 className="font-display text-2xl font-semibold text-r-ink">Zubereitung</h2>
-                    <ol className="mt-4 space-y-5">
-                        {lesson.steps.map((step, index) => {
-                            const done = doneSteps.has(index);
-                            return <li key={index}>
-                                <div className="flex gap-3">
-                                    <button type="button" onClick={() => toggleStep(index)} aria-pressed={done} aria-label={`Schritt ${index + 1} ${done ? "offen" : "erledigt"}`}
-                                        className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold tabular-nums transition active:scale-90 ${done ? "bg-r-accent text-r-on-accent" : "border border-r-line bg-r-raised text-r-ink"}`}>
-                                        <AnimatePresence mode="popLayout" initial={false}>
-                                            <motion.span key={String(done)} initial={{ scale: 0.3, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.3, opacity: 0 }} transition={{ type: "spring", stiffness: 600, damping: 24 }}>
-                                                {done ? <Check size={16} strokeWidth={3} /> : index + 1}
-                                            </motion.span>
-                                        </AnimatePresence>
-                                    </button>
-                                    <p className={`pt-1.5 text-[15px] leading-7 transition-colors ${done ? "text-r-muted line-through decoration-r-muted/50" : "text-r-ink"}`}>{step.text}</p>
-                                </div>
-                                <AnimatePresence initial={false}>
-                                    {cardsOn && step.cards.length > 0 && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease }} className="overflow-hidden">
-                                        <div className="mt-3 ml-12 space-y-2.5">{step.cards.map((card, cardIndex) => <LessonCardView key={cardIndex} card={card} />)}</div>
-                                    </motion.div>}
-                                </AnimatePresence>
-                            </li>;
-                        })}
-                    </ol>
+                <section className="mt-8" data-tut="zubereitung">
+                    <h2 className="flex items-baseline justify-between gap-3 font-display text-2xl font-semibold text-r-ink">Zubereitung
+                        <span className="font-sans text-xs font-semibold text-r-muted tabular-nums">{cooking.started ? `${cooking.doneSteps.size} von ${lesson.steps.length} erledigt` : `${lesson.steps.length} ${lesson.steps.length === 1 ? "Schritt" : "Schritte"}`}</span></h2>
+                    {/* Der Kochmodus der Rezepte im Reise-Look; die Lernkarten hängen unter ihrem Schritt. */}
+                    <StepChecklist tone="dark" steps={lesson.steps.map((step) => step.text)} factor={1} units={lesson.units ?? []}
+                        done={cooking.doneSteps} current={cooking.current} started={cooking.started} finished={cooking.finished} onToggle={cooking.toggleStep} onReset={cooking.reset}
+                        finishedText={{ title: "Alles gekocht!", text: "Jetzt ein Foto vom Teller – und ab zur Jury." }}
+                        below={(index) => <AnimatePresence initial={false}>
+                            {cardsOn && lesson.steps[index].cards.length > 0 && <motion.div key="cards" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease }} className="overflow-hidden">
+                                <div className="mb-3 ml-11 space-y-2.5">{lesson.steps[index].cards.map((card, cardIndex) => <LessonCardView key={cardIndex} card={card} />)}</div>
+                            </motion.div>}
+                        </AnimatePresence>} />
                 </section>
 
                 {lesson.glossary.length > 0 && <section className="mt-10">

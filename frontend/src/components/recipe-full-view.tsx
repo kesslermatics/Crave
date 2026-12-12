@@ -13,6 +13,7 @@ import { ConfirmPanel } from "@/components/event-stage";
 import { RecipeEditChat } from "@/components/recipe-edit-chat";
 import type { RecipeDraft } from "@/lib/recipe-diff";
 import { IngredientChecklist, StepChecklist, useCookingProgress, useWakeLock } from "@/components/recipe-cooking";
+import { useStepTips } from "@/components/recipe-step-tips";
 import { OvernightBadge, PrepCard, RecipeFacts } from "@/components/recipe-details";
 import { Roll } from "@/components/roll";
 import { Toast, toastActionClass, useToast } from "@/components/toast";
@@ -110,6 +111,7 @@ function RecipeBody({ recipe, servings, onServingsChange, ingredients, shoppingA
 }) {
     const cooking = useCookingProgress(recipe.id ?? recipe.title, recipe.instructions.length);
     useWakeLock(cooking.started && !cooking.finished);
+    const tips = useStepTips(recipe);
     const stepCount = recipe.instructions.length;
 
     return <div className="mt-12 grid gap-14 sm:mt-16 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-16">
@@ -130,7 +132,7 @@ function RecipeBody({ recipe, servings, onServingsChange, ingredients, shoppingA
                     ? <><Roll value={cooking.doneSteps.size} from="below" /> von {stepCount} erledigt</>
                     : `${stepCount} ${stepCount === 1 ? "Schritt" : "Schritte"}`}>Zubereitung</SectionTitle>
                 <StepChecklist steps={recipe.instructions} factor={servings / Math.max(1, recipe.servings || 1)} units={recipe.ingredients.map((ingredient) => ingredient.unit)} done={cooking.doneSteps} current={cooking.current} started={cooking.started} finished={cooking.finished}
-                    onToggle={cooking.toggleStep} onReset={cooking.reset} />
+                    onToggle={cooking.toggleStep} onReset={cooking.reset} aside={tips.aside} below={tips.below} />
             </section>
             <RecipeFacts recipe={recipe} />
         </div>

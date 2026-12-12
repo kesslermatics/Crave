@@ -5,7 +5,8 @@ import { CSSProperties, KeyboardEvent, ReactNode, useEffect, useRef, useState } 
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import { Check, ChevronLeft, ChevronRight, Crown, LoaderCircle, RotateCcw, ShoppingBasket, Star } from "lucide-react";
 
-import { CartButton, useIngredientCart } from "@/components/ingredient-cart";
+import { useIngredientCart } from "@/components/ingredient-cart";
+import { IngredientChecklist } from "@/components/recipe-cooking";
 import { tick } from "@/lib/haptics";
 import { parseAmountText } from "@/lib/shopping-list";
 import { Attempt, Chef, avatarSrc, shortDate, starsFor } from "@/lib/reise";
@@ -274,35 +275,19 @@ export function Seal({ emoji, gold, size }: { emoji: string; gold: boolean; size
     </span>;
 }
 
-/** Zutatenliste der Reise (Lektion und Prüfung): rechts neben jeder Zutat das Wagen-Symbol für die Einkaufsliste, darunter
- *  „Alle auf die Einkaufsliste“. Neue Zutaten (note) tragen „NEU“ und klappen ihre Erklärung auf. source: Name des Gerichts auf der Liste. */
-export function IngredientList({ items, source, notify }: {
+/** Die Zutaten einer Station oder Prüfung im Kochmodus der Reise: abhaken (wenn onToggle), neue Zutaten (note) tragen „neu“
+ *  und klappen ihre Erklärung auf, der Wagen pro Zutat und „Alle auf die Einkaufsliste“. source: Name des Gerichts auf der Liste. */
+export function IngredientList({ items, source, notify, checked, onToggle }: {
     items: { name: string; amount: string; note?: string | null }[]; source: string; notify: (message: string, action?: ReactNode) => void;
+    checked?: Set<number>; onToggle?: (index: number) => void;
 }) {
     const cart = useIngredientCart(source, notify);
     const draft = (item: { name: string; amount: string }) => ({ name: item.name, ...parseAmountText(item.amount) });
     const all = items.length > 0 && items.every((item) => cart.has(item.name));
     return <>
-        <ul className="mt-2 divide-y divide-r-line/70">
-            {items.map((item) => {
-                const carted = cart.has(item.name);
-                return <li key={item.name} className="flex items-start gap-1 py-1">
-                    <div className="min-w-0 flex-1 py-2.5">
-                        {item.note
-                            ? <details className="group">
-                                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-                                    <span className="flex min-w-0 items-center gap-2 text-[15px] text-r-ink">{item.name}<span className="flex items-center gap-1 text-xs font-semibold text-r-accent"><span className="h-1.5 w-1.5 rounded-full bg-r-accent shadow-[0_0_6px_var(--r-accent)]" aria-hidden="true" />neu</span></span>
-                                    <span className="shrink-0 text-sm text-r-muted tabular-nums">{item.amount}</span>
-                                </summary>
-                                <p className="mt-2 border-l-[3px] border-r-accent/70 pl-3 text-sm leading-6 text-r-muted">{item.note}</p>
-                            </details>
-                            : <span className="flex items-center justify-between gap-3"><span className="min-w-0 text-[15px] text-r-ink">{item.name}</span><span className="shrink-0 text-sm text-r-muted tabular-nums">{item.amount}</span></span>}
-                    </div>
-                    <CartButton name={item.name} active={carted} onClick={() => cart.add([draft(item)])}
-                        className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full transition active:scale-90 ${carted ? "bg-r-accent/20 text-r-accent" : "text-r-muted"}`} />
-                </li>;
-            })}
-        </ul>
+        <IngredientChecklist tone="dark" className="mt-2" ingredients={items.map((item) => ({ name: item.name, amount: item.amount, note: item.note }))}
+            checked={checked} onToggle={onToggle}
+            cart={{ has: (index) => cart.has(items[index]?.name ?? ""), add: (index) => { const item = items[index]; if (item) cart.add([draft(item)]); } }} />
         {items.length > 1 && <div className="mt-1.5 flex justify-end">
             <button type="button" onClick={() => cart.add(items.map(draft))}
                 className="-mr-1 flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-r-accent transition active:scale-95 active:bg-r-accent/10">
