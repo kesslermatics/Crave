@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUp, Award, GraduationCap, LoaderCircle, RotateCcw, SkipForward, Sparkles, Star, ThumbsUp, Trophy } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
-import { AttemptDetail, Chef, ExamResult, GOLD_SEAL, Objection, Rank, TastingResult, VisitResult, avatarSrc, juryFigure, rankLabel, starsFor, visitor, weightedScore, xpProgress, STAR_RANK_TEXT } from "@/lib/reise";
+import { AttemptDetail, Chef, ExamResult, GOLD_SEAL, Objection, Rank, TastingResult, VisitResult, avatarSrc, juryFigure, nextStarHint, rankLabel, starsFor, visitor, weightedScore, xpProgress, STAR_RANK_TEXT } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
 import { Burst, CountUp, CyclingLine, Seal, Stars, ease, tint } from "@/components/reise-ui";
 import { Rewards } from "@/components/reise-collection";
@@ -257,6 +257,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
     const boosted = visitPoints > 0 && shown(idx.visit);
     const score = boosted ? finalScore : juryScore;
     const stars = starsFor(score);
+    const hint = nextStarHint(score, result.criteria);
 
     // Muskat feiert mit oder tröstet, wenn die Show durch ist – erst, wenn sie die Jury schon erklärt hat, und nie neben
     // einem Rang-Aufstieg (dort jubelt sie selbst). Trost und Drei-Sterne-Jubel höchstens einmal am Tag.
@@ -392,6 +393,12 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 {!exam && verdictShown && best !== null && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.7 + stars * 0.43 }}
                     className={`relative mt-1.5 flex items-center justify-center gap-1.5 text-sm ${score > best ? "font-semibold text-r-gold" : "text-r-muted"}`}>
                     {score > best ? <><Trophy size={14} aria-hidden="true" />Neuer Bestwert, vorher {best}</> : `Dein Bestwert bleibt ${best}.`}
+                </motion.p>}
+                {/* Was zum nächsten Stern fehlt – damit eine 8 mit Lob nicht rätselhaft wirkt. */}
+                {!exam && verdictShown && hint && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.95 + stars * 0.43 }}
+                    className="relative mx-auto mt-2 max-w-[19rem] text-sm leading-6 text-r-muted">
+                    Für den {hint.star} Stern {hint.points === 1 ? "fehlt 1 Punkt" : `fehlen ${hint.points} Punkte`}{hint.levers.length
+                        ? <> – die meisten liegen <span className="font-semibold text-r-ink">{hint.levers.join(" und ")}</span>.</> : "."}
                 </motion.p>}
                 {exam && verdictShown && <motion.div className="pointer-events-none absolute inset-x-0 bottom-5 grid place-items-center"
                     initial={reduceMotion ? false : { scale: 2.8, opacity: 0, rotate: -22 }} animate={{ scale: 1, opacity: 1, rotate: -9 }}

@@ -387,6 +387,20 @@ export type AttemptDetail = {
     objection?: Objection | null; review?: VisitResult | null;
 };
 
+/** Wo die Punkte liegen (Dativ für „die meisten liegen …“). */
+const LEVERS: Record<string, string> = { lernziel: "beim Lernziel", geschmack: "beim Geschmack", garpunkt: "beim Garpunkt", optik: "bei der Optik", sorgfalt: "bei der Sorgfalt" };
+
+/** Der Weg zum nächsten Stern: wie viele Punkte fehlen und bei welchen zwei Kriterien die meisten liegen (Abstand zur 10 × Gewicht). */
+export function nextStarHint(score: number, criteria: Criterion[]) {
+    const index = STAR_THRESHOLDS.findIndex((threshold) => score < threshold);
+    if (index < 0 || !criteria.length) return null;
+    const total = criteria.reduce((sum, criterion) => sum + criterion.weight, 0) || 1;
+    const levers = criteria.filter((criterion) => criterion.score < 10)
+        .map((criterion) => ({ text: (criterion.key && LEVERS[criterion.key]) || `bei „${criterion.name}“`, gain: ((10 - criterion.score) * criterion.weight) / total }))
+        .sort((a, b) => b.gain - a.gain).slice(0, 2).map((lever) => lever.text);
+    return { star: ["ersten", "zweiten", "dritten"][index], points: STAR_THRESHOLDS[index] - score, levers };
+}
+
 export const weightedScore = (criteria: Criterion[]) =>
     Math.round(criteria.reduce((sum, c) => sum + c.score * c.weight, 0) / criteria.reduce((sum, c) => sum + c.weight, 0) * 10);
 

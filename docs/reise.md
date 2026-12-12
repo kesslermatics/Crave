@@ -96,6 +96,9 @@ Der Score (0–100) ergibt die Sterne: ab 50 ★, ab 70 ★★, ab 88 ★★★.
 
 Wer bewertet: Bis zur Gesellenprüfung „Dein Ausbilder“, danach „Dein Küchenchef“ (strenger). Prüfungen bewertet „Der Prüfungsausschuss“ mit eigenen Kriterien und Bestehen statt Sternen (siehe „Prüfungen“).
 
+- **Ehrliche Kommentare** (seit 12.12.2026, nach dem ersten echten Porridge: „wunderbar sämig“ neben einer 8 und zwei Sternen wirkte rätselhaft): Liegt ein Kriterium unter 9, sagt sein Kommentar immer, was zur 10 gefehlt hat; starke Lobworte nur bei 9 oder 10. Die Jury behauptet nur, was sie sieht oder was die Person angibt (ein Verhältnis oder eine Menge bestätigt sie nicht anhand eines Fotos), und geht auf jeden Punkt ein, den die Person unter „Was lief schief“ schreibt. Garpunkt und Textur misst sie an den „So erkennst du es“-Karten der Lektion. Gilt für Stationen, Prüfungen, Meister, Inspektor und Einspruch (`HONEST_COMMENTS`).
+- **Der Weg zum nächsten Stern:** Unter den Sternen steht, wie viele Punkte zum nächsten Stern fehlen und bei welchen zwei Kriterien die meisten liegen (Abstand zur 10 mal Gewicht, `nextStarHint`).
+
 ## Fähigkeiten
 
 Ein fester Katalog mit 16 Fähigkeiten (`SKILLS` in `lib/reise.ts`). Jede Station trainiert ein bis zwei davon, und die Jury bewertet jede trainierte Fähigkeit mit 0–10. Pro Fähigkeit gibt es zwei Werte:
