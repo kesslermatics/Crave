@@ -287,6 +287,8 @@ export type KitchenProfile = {
     saffron: number; gift?: number; skins: SkinKey[]; invite: VisitKey | null;
     /** Abgeschlossene Lehrpläne und Spezialisierungen aller Welten, älteste zuerst. */
     milestones?: { world: string; emoji: string; icon: string | null; title: string; kind: "lehrplan" | "spezialisierung"; date: string }[];
+    /** Muskat: die Tutorials, die schon liefen, und wie viele Tage man weg war (nur beim ersten Öffnen eines Tages, sonst 0). */
+    tutorials?: string[]; away?: number;
 };
 
 /** Ausrüstung: feste Gegenstände an Meilensteinen (gleiche Schlüssel und Reihenfolge wie GEAR in backend/app/reise.py).

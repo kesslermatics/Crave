@@ -3627,6 +3627,16 @@ async def get_profile(session: AsyncSession = Depends(get_session), user: User =
         gift = await progress_saffron(session, user.id)
         profile.saffron += gift
         profile.shop = {**(profile.shop or {}), "credited": True}
+    # Muskat: how many days the person was away, told once on the first opening of a day (for her welcome back).
+    tutorials = dict(profile.tutorials or {})
+    today = datetime.now(BERLIN).date().isoformat()
+    away = 0
+    if tutorials.get("visit") != today:
+        try:
+            away = (date.fromisoformat(today) - date.fromisoformat(str(tutorials["visit"]))).days if tutorials.get("visit") else 0
+        except ValueError:
+            away = 0
+        profile.tutorials = {**tutorials, "visit": today}
     await session.commit()
     return {
         "saffron": profile.saffron, "gift": gift, "skins": owned_skins(profile), "invite": (profile.shop or {}).get("invite"),
@@ -3639,7 +3649,37 @@ async def get_profile(session: AsyncSession = Depends(get_session), user: User =
         "milestones": await milestones_view(session, user.id),
         "inspections": int((profile.visits or {}).get("passes", 0)),
         "rival": rival_view(profile),
+        "tutorials": sorted((tutorials.get("seen") or {}).keys()), "away": away,
     }
+
+
+TUTORIAL_KEY = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
+
+
+async def tutorial_profile(session: AsyncSession, user: User, key: str | None) -> LearnProfile:
+    if key is not None and not TUTORIAL_KEY.match(key):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unbekanntes Tutorial.")
+    return await locked_profile(session, user.id)
+
+
+@router.post("/tutorials/{key}", status_code=status.HTTP_204_NO_CONTENT)
+async def see_tutorial(key: str, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> None:
+    """Muskat has explained something (or it was skipped): it does not start again by itself."""
+    profile = await tutorial_profile(session, user, key)
+    seen = dict((profile.tutorials or {}).get("seen") or {})
+    if key not in seen and len(seen) < 300:
+        seen[key] = datetime.now(BERLIN).date().isoformat()
+    profile.tutorials = {**(profile.tutorials or {}), "seen": seen}
+    await session.commit()
+
+
+@router.delete("/tutorials/{key}", status_code=status.HTTP_204_NO_CONTENT)
+async def replay_tutorial(key: str, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> None:
+    """From the profile: Muskat explains it again the next time it is on the screen."""
+    profile = await tutorial_profile(session, user, key)
+    seen = {name: day for name, day in ((profile.tutorials or {}).get("seen") or {}).items() if name != key}
+    profile.tutorials = {**(profile.tutorials or {}), "seen": seen}
+    await session.commit()
 
 
 @router.put("/profile")

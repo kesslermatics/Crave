@@ -266,7 +266,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
             <BackButton onClose={onClose} />
             <span className="truncate text-sm font-semibold text-r-muted">{station.special?.kind === "imperium" ? station.special.label : station.special?.kind === "kurs" ? `${station.special.label} · ${stationLabel(station)}`
                 : region.name === "Testküche" ? "Testküche" : `Region ${region.number} · ${stationLabel(station)}`}</span>
-            <button type="button" onClick={() => { tick(); setCardsOn((on) => !on); }} aria-pressed={cardsOn}
+            <button type="button" data-tut="lernkarten" onClick={() => { tick(); setCardsOn((on) => !on); }} aria-pressed={cardsOn}
                 className={`flex h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold backdrop-blur transition active:scale-95 ${cardsOn ? "border-transparent bg-r-accent text-r-on-accent" : "border-r-line bg-r-raised/80 text-r-muted"}`}>
                 <Lightbulb size={15} aria-hidden="true" />Lernkarten
             </button>
@@ -301,14 +301,14 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
                 ]} />
             </motion.div>
 
-            {stage.visit && <motion.div {...reveal(0.16)}><VisitBanner visit={stage.visit} onReplay={() => stage.visit && onReplayVisit(stage.visit)} /></motion.div>}
+            {stage.visit && <motion.div {...reveal(0.16)} data-tut="besuch"><VisitBanner visit={stage.visit} onReplay={() => stage.visit && onReplayVisit(stage.visit)} /></motion.div>}
             {stage.rival && stage.rival.best !== "win" && <motion.div {...reveal(0.16)}><RivalRematch best={stage.rival.best} /></motion.div>}
 
             {swappable && <motion.div {...reveal(0.17)}><SwapOffer stageId={stage.id} onSwapped={(world) => { context.onWorld(world); context.onProfile(); onSwapped(); }} notify={context.notify} /></motion.div>}
 
             {station.attempts.length > 0 && <motion.div {...reveal(0.18)}><Attempts attempts={station.attempts} tone={region.tone} emoji={station.emoji} image={station.image} onWatch={onWatch} /></motion.div>}
 
-            <motion.section {...reveal(0.22)} className="mt-8">
+            <motion.section {...reveal(0.22)} className="mt-8" data-tut="lernziele">
                 <h2 className="font-display text-2xl font-semibold text-r-ink">{isDone ? "Hier hast du gelernt" : "Heute lernst du"}</h2>
                 <ul className="mt-2">
                     {lesson.goals.map((goal, index) => <motion.li key={goal.text} className="flex gap-3 border-b border-r-line/70 py-3 last:border-b-0"
@@ -320,7 +320,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
             </motion.section>
 
             <>
-                <section className="mt-8">
+                <section className="mt-8" data-tut="zutaten">
                     <h2 className="flex items-baseline justify-between gap-3 font-display text-2xl font-semibold text-r-ink">Zutaten{lesson.servings && <span className="font-sans text-xs font-semibold text-r-muted">{lesson.servings === 1 ? "1 Portion" : `${lesson.servings} Portionen`}</span>}</h2>
                     <IngredientList items={lesson.ingredients} source={lesson.title} notify={context.notify} />
                 </section>
@@ -383,7 +383,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
                     {busy ? <LoaderCircle size={20} className="animate-spin" aria-hidden="true" /> : saved ? <Check size={20} aria-hidden="true" /> : <BookmarkPlus size={20} aria-hidden="true" />}
                 </button>
                 <ChatButton count={stage.chat?.length ?? 0} onClick={() => setChatOpen(true)} />
-                <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={cook}
+                <motion.button type="button" data-tut="fertig-gekocht" whileTap={{ scale: 0.97 }} onClick={cook}
                     className={`flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-bold transition ${isDone && !judging ? "border border-r-accent/60 bg-r-raised text-r-ink" : "bg-r-accent text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)]"}`}>
                     {judging ? <><LoaderCircle size={19} className="animate-spin" aria-hidden="true" />Die Jury probiert …</>
                         : isDone ? <><RotateCcw size={18} aria-hidden="true" />Nochmal kochen</>

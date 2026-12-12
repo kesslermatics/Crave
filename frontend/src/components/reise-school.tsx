@@ -174,7 +174,7 @@ function Hero({ school }: { school: School }) {
     const fade = "radial-gradient(closest-side, black 70%, transparent 100%)";
     const courses = allCourses(school);
     const running = courses.filter((course) => course.status === "active" || course.status === "planning").length;
-    return <div className="px-5 pt-2 text-center">
+    return <div data-tut="kochschule" className="px-5 pt-2 text-center">
         <motion.img src={SCHOOL_HOUSE} alt="" draggable={false} className="mx-auto h-[230px] w-[230px] object-cover select-none" style={{ maskImage: fade, WebkitMaskImage: fade }}
             initial={reduceMotion ? false : { opacity: 0, scale: 0.85, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: "spring", stiffness: 200, damping: 18, delay: 0.2 }} />
         <h2 className="mt-1 font-display text-[1.9rem] leading-tight font-semibold text-r-ink">Lern bei den Meistern.</h2>
@@ -190,7 +190,7 @@ function Hero({ school }: { school: School }) {
 /** Der Aufzug: eine schmale Leiste am rechten Rand, die Etagen als Knöpfe; die aktuelle leuchtet. */
 function Elevator({ floors, active, onJump }: { floors: SchoolFloor[]; active: SchoolFloor["key"]; onJump: (key: SchoolFloor["key"]) => void }) {
     return <nav aria-label="Etagen" className="pointer-events-none sticky top-[calc(4.5rem+env(safe-area-inset-top))] z-10 flex h-0 justify-end pr-2">
-        <span className="pointer-events-auto flex h-fit flex-col items-center gap-1 rounded-full border border-r-line/80 bg-r-bg/80 p-1 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.8)] backdrop-blur-xl">
+        <span data-tut="aufzug" className="pointer-events-auto flex h-fit flex-col items-center gap-1 rounded-full border border-r-line/80 bg-r-bg/80 p-1 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.8)] backdrop-blur-xl">
             {floors.map((floor) => {
                 const on = floor.key === active;
                 return <button key={floor.key} type="button" onClick={() => onJump(floor.key)} aria-label={`${floor.name} (${FLOOR_NUMBER[floor.key] === "EG" ? "Erdgeschoss" : `${FLOOR_NUMBER[floor.key]}. Etage`})`}
@@ -226,7 +226,7 @@ function Floor({ floor, register, onOpen }: { floor: SchoolFloor; register: (ele
 function Door({ master, index, onOpen }: { master: SchoolMaster; index: number; onOpen: () => void }) {
     const reduceMotion = useReducedMotion();
     const running = master.courses.some((course) => course.status === "active" || course.status === "planning");
-    return <motion.button type="button" onClick={onOpen} whileTap={{ scale: 0.95 }} aria-label={`${master.name}, ${master.title}`}
+    return <motion.button type="button" data-tut="meister-tuer" onClick={onOpen} whileTap={{ scale: 0.95 }} aria-label={`${master.name}, ${master.title}`}
         className="flex w-[104px] shrink-0 snap-start flex-col items-center pt-3"
         initial={reduceMotion ? false : { opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-20px" }} transition={{ duration: 0.4, ease, delay: Math.min(index, 6) * 0.04 }}>
         <span className="relative block h-[118px] w-[88px]">

@@ -114,14 +114,14 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
         <div className="mx-auto max-w-xl px-5 pt-5 pb-36">
             <h2 className="font-display text-2xl font-semibold text-r-ink">{courses ? "Deine Gänge" : "Dein Gericht"}</h2>
             <p className="mt-1 text-sm leading-6 text-r-muted">Ein Foto von oben oder schräg, bei gutem Licht. Zeig auch den Anschnitt, wenn es um den Garpunkt geht.</p>
-            {courses
+            <div data-tut="abgabe-foto">{courses
                 ? <>
                     <DishPhoto photo={photo} label={`Gang 1 · ${courses[0]}`} prompt={`Gang 1 · ${courses[0]}`} onPick={(event) => pick(event, "photo")} />
                     <DishPhoto photo={secondPhoto} label={`Gang 2 · ${courses[1]}`} prompt={`Gang 2 · ${courses[1]}`} onPick={(event) => pick(event, "second")} />
                 </>
-                : <DishPhoto photo={photo} label="Foto vom fertigen Gericht" prompt="Foto aufnehmen oder auswählen" onPick={(event) => pick(event, "photo")} />}
+                : <DishPhoto photo={photo} label="Foto vom fertigen Gericht" prompt="Foto aufnehmen oder auswählen" onPick={(event) => pick(event, "photo")} />}</div>
 
-            <div className="mt-7 flex items-baseline justify-between gap-3">
+            <div data-tut="abgabe-zwischenfotos"><div className="mt-7 flex items-baseline justify-between gap-3">
                 <h3 className="text-sm font-semibold text-r-ink">Zwischenfotos</h3>
                 {exam
                     ? <span className="flex items-center gap-1 text-sm font-semibold text-r-exam"><ScrollText size={14} aria-hidden="true" />Pflicht · je +10 % XP</span>
@@ -144,7 +144,7 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
                         {next && <input type="file" accept="image/*" onChange={(event) => pick(event, "step")} className="sr-only" aria-label={`Zwischenfoto ${index + 1}`} />}
                     </label>;
                 })}
-            </div>
+            </div></div>
 
             {visit && (visitLabels.length > 0 || student) && <section className="mt-9 rounded-[1.75rem] border-2 p-4" style={{ borderColor: `color-mix(in oklab, ${visitor(visit.key).color} 55%, transparent)` }}>
                 <div className="flex items-center gap-3">
@@ -172,7 +172,7 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
                 </label>}
             </section>}
 
-            <h2 className="mt-9 font-display text-2xl font-semibold text-r-ink">Deine Einschätzung</h2>
+            <h2 className="mt-9 font-display text-2xl font-semibold text-r-ink" data-tut="abgabe-einschaetzung">Deine Einschätzung</h2>
             <p className="mt-1 text-sm leading-6 text-r-muted">Die Jury kann nicht probieren. Sei ehrlich – das bringt dich weiter als ein geschönter Score.</p>
 
             <div className="mt-5" role="group" aria-labelledby="reise-taste">

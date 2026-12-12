@@ -370,7 +370,7 @@ function RegionBanner({ region, y, branch }: { region: Region; y: number; branch
     }, [perfect, reduceMotion]);
     useEffect(() => () => window.clearTimeout(timer.current), []);
 
-    return <motion.div className="absolute left-1/2 w-[min(88%,380px)] -translate-x-1/2 -translate-y-1/2" style={{ top: y }}
+    return <motion.div data-tut="region" className="absolute left-1/2 w-[min(88%,380px)] -translate-x-1/2 -translate-y-1/2" style={{ top: y }}
         initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.6, ease }}>
         <Landmark region={region} perfect={perfect} />
         <div className={`relative overflow-hidden rounded-[1.75rem] border px-4 pb-4 text-center shadow-[0_18px_40px_-24px_rgba(0,0,0,0.6)] backdrop-blur-md transition-colors duration-700 ${perfect ? "border-r-gold/70" : "border-r-line"}`}
@@ -495,7 +495,7 @@ function StationNode({ node, center, shaking, sparkle, onClick }: { node: MapNod
         transition={{ type: "spring", stiffness: 260, damping: 20 }}>
         {isCurrent && !reduceMotion && [0, 1].map((ring) => <motion.span key={ring} aria-hidden="true" className="absolute inset-0 rounded-full border-2 border-r-accent"
             animate={{ scale: [1, 1.7], opacity: [0.7, 0] }} transition={{ duration: 2, repeat: Infinity, delay: ring, ease: "easeOut" }} />)}
-        <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.9 }}
+        <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.9 }} data-tut={isCurrent ? "station-aktuell" : undefined}
             animate={shaking ? { x: [0, -9, 8, -6, 4, 0] } : sparkle && !reduceMotion ? { scale: [1, 1.25, 1] } : { x: 0 }}
             transition={shaking ? { duration: 0.4 } : sparkle ? { duration: 0.6, delay: 0.7, ease: "easeOut" } : { type: "spring", stiffness: 500, damping: 25 }}
             aria-label={`${stationLabel(station)}: ${locked && !wish ? station.teaser : station.title}${locked ? " (gesperrt)" : ""}${passed ? ", bestanden" : failed ? ", nicht bestanden" : ""}${stars ? `, ${stars} Sterne` : ""}${station.special ? `, ${specialLabel(station.special)}` : ""}`}

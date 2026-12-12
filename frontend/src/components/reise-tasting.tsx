@@ -16,6 +16,8 @@ import { SchoolCard } from "@/components/reise-school";
 import { EmpireCard } from "@/components/reise-city";
 import { TastingExtras } from "@/components/reise-objection";
 import { SaffronBar, SaffronIcon, useSaffron } from "@/components/reise-saffron";
+import { MuskatCameo, oncePerDay, useMuskat } from "@/components/reise-muskat";
+import { CHEERS, MuskatPose, pick } from "@/lib/muskat";
 
 /** Wie die Jury-Figur sich bewegt: wippt beim Probieren, springt bei drei Sternen, schüttelt den Kopf ohne Stern. */
 type Mood = "tasting" | "happy" | "okay" | "sad" | "idle";
@@ -256,6 +258,26 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
     const score = boosted ? finalScore : juryScore;
     const stars = starsFor(score);
 
+    // Muskat feiert mit oder tröstet, wenn die Show durch ist – erst, wenn sie die Jury schon erklärt hat, und nie neben
+    // einem Rang-Aufstieg (dort jubelt sie selbst). Trost und Drei-Sterne-Jubel höchstens einmal am Tag.
+    const muskat = useMuskat();
+    const [cheer, setCheer] = useState<{ pose: MuskatPose; text: string } | null>(null);
+    const finished = step >= total;
+    const juryKnown = muskat.seen.has("jury");
+    const tutorialRunning = muskat.active;
+    const letter = Boolean(result.school?.letter);
+    useEffect(() => {
+        if (!finished || replay || !juryKnown || tutorialRunning || rankUp) return;
+        const timer = window.setTimeout(() => {
+            if (exam && passed) setCheer({ pose: "jubelt", text: pick(CHEERS.pruefung) });
+            else if (exam) { if (oncePerDay("trost")) setCheer({ pose: "troestet", text: pick(CHEERS.trostPruefung) }); }
+            else if (letter) setCheer({ pose: "jubelt", text: pick(CHEERS.meisterbrief) });
+            else if (stars === 3) { if (oncePerDay("jubel")) setCheer({ pose: "jubelt", text: pick(CHEERS.sterne) }); }
+            else if (stars === 0 && oncePerDay("trost")) setCheer({ pose: "troestet", text: pick(CHEERS.trost) });
+        }, 900);
+        return () => window.clearTimeout(timer);
+    }, [finished, replay, juryKnown, tutorialRunning, rankUp, exam, passed, letter, stars]);
+
     // Mitscrollen: Jedes neue Element wird ins Bild geholt – außer man hat selbst nach oben gescrollt
     // oder übersprungen. Wer wieder ganz nach unten scrollt, wird wieder mitgenommen.
     const scroller = useRef<HTMLDivElement>(null);
@@ -316,7 +338,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
     const background = `linear-gradient(to bottom, ${tint(exam ? "var(--r-exam)" : tone, 36)}, var(--r-bg) 58%)`;
     const animateIn = { initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.45, ease } };
 
-    return <motion.div ref={scroller} className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain" style={{ background }} role="dialog" aria-modal="true" aria-label="Verkostung"
+    return <motion.div ref={scroller} data-tut-busy={step < total ? "" : undefined} className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain" style={{ background }} role="dialog" aria-modal="true" aria-label="Verkostung"
         initial={warm ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         onScroll={onScroll} onWheel={() => { manual.current = true; }} onTouchMove={() => { manual.current = true; }}>
         <div className={`sticky top-0 z-10 border-b transition-colors duration-300 ${scrolled ? "border-r-line bg-r-bg/80 backdrop-blur-md" : "border-transparent"}`}>
@@ -335,7 +357,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
             {photo && <Photo src={photo} />}
 
             {/* Die Wertung als eine Liste: jede Note füllt ihre Leiste Segment für Segment. */}
-            <ol className="mt-7">
+            <ol className="mt-7" data-tut="jury-kriterien">
                 {result.criteria.map((criterion, index) => shown(index + 1) && <motion.li key={criterion.name} data-follow {...animateIn}
                     className="border-t border-r-line/70 py-4 first:border-t-0 first:pt-1">
                     <div className="flex items-baseline gap-3">
@@ -349,7 +371,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 </motion.li>)}
             </ol>
 
-            {shown(idx.score) && <motion.div data-follow {...animateIn} className="relative mt-6 border-t border-r-line/70 px-2 pt-8 pb-4 text-center">
+            {shown(idx.score) && <motion.div data-follow data-tut="jury-gesamt" {...animateIn} className="relative mt-6 border-t border-r-line/70 px-2 pt-8 pb-4 text-center">
                 {/* Lichtschein hinter der Zahl: blüht beim Aufdecken auf und bleibt als warmes Glühen. */}
                 <motion.span aria-hidden="true" className="pointer-events-none absolute top-6 left-1/2 h-56 w-56 -translate-x-1/2 rounded-full blur-3xl"
                     style={{ background: `radial-gradient(circle, ${exam ? (passed ? "var(--r-gold)" : "var(--r-exam)") : "var(--r-accent)"} 0%, transparent 70%)` }}
@@ -382,7 +404,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 </motion.div>}
             </motion.div>}
 
-            {shown(idx.feedback) && <motion.div data-follow {...animateIn} className="mt-6 space-y-5">
+            {shown(idx.feedback) && <motion.div data-follow data-tut="jury-feedback" {...animateIn} className="mt-6 space-y-5">
                 {examResult && <ExamOutcome result={examResult} />}
                 {inspection && <InspectionCard visit={inspection} />}
                 <Quote icon={<ThumbsUp size={15} aria-hidden="true" />} label="Das war stark" color="var(--r-accent)" text={result.strong} />
@@ -394,12 +416,12 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 {visitPoints > 0 && <VisitBonus name={visitor(guest.key).name} points={visitPoints} from={juryScore} to={finalScore} replay={replay} />}
             </motion.div>}
 
-            {rivalDuel && shown(idx.rival) && <motion.div data-follow {...animateIn} className="mt-9">
+            {rivalDuel && shown(idx.rival) && <motion.div data-follow data-tut="rivale-karte" {...animateIn} className="mt-9">
                 <RivalCard duel={rivalDuel} score={finalScore} photo={photo} />
             </motion.div>}
 
             {/* Fortschritt wie nach einem Level: Rang, XP zählen hoch, die Leiste füllt sich, Fähigkeiten steigen auf. */}
-            {shown(idx.xp) && <motion.section data-follow {...animateIn} className="mt-9 border-t border-r-line/70 pt-7">
+            {shown(idx.xp) && <motion.section data-follow data-tut="jury-xp" {...animateIn} className="mt-9 border-t border-r-line/70 pt-7">
                 <div className="flex items-end justify-between gap-4">
                     <div className="min-w-0">
                         <p className="text-sm font-medium text-r-muted">Dein Rang</p>
@@ -443,7 +465,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
             {step >= total && extras && <TastingExtras attemptId={extras.attemptId} objectable={extras.objectable} objection={extras.objection} review={extras.review}
                 jury={result.jury} chef={chef} rank={after.index} onObjected={extras.onObjected} onReviewed={extras.onReviewed} />}
 
-            {step >= total && <motion.button data-follow {...animateIn} type="button" whileTap={{ scale: 0.97 }} onClick={onDone}
+            {step >= total && <motion.button data-follow data-tut={replay ? undefined : "verkostung-fertig"} {...animateIn} type="button" whileTap={{ scale: 0.97 }} onClick={onDone}
                 className={`mt-6 min-h-14 w-full rounded-full text-[15px] font-bold shadow-lg ${exam && !passed ? "bg-r-exam text-white" : "bg-r-accent text-r-on-accent"}`}>
                 {examResult?.nachhilfe && !replay ? "Zur Nachhilfe-Station" : replay ? "Schließen" : "Zurück zur Karte"}
             </motion.button>}
@@ -457,6 +479,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
             {entrance === "guest" && guest && <VisitEntrance key="guest" visitKey={guest.key} shout={guest.shout} line={guest.line} onDone={entranceDone} />}
             {entrance === "rival" && rivalDuel && <RivalBattle key="rival" duel={rivalDuel} score={finalScore} photo={photo} onDone={entranceDone} />}
         </AnimatePresence>
+        {cheer && <MuskatCameo pose={cheer.pose} text={cheer.text} />}
     </motion.div>;
 }
 
@@ -642,6 +665,13 @@ function RankUp({ after, beforeIndex, afterIndex, chef, next, onClose }: {
         const timer = window.setTimeout(() => { thud(); setSwapped(true); }, 1300);
         return () => window.clearTimeout(timer);
     }, [swapped]);
+    // Muskat hüpft dazu und jubelt mit.
+    const [cheer, setCheer] = useState<string | null>(null);
+    useEffect(() => {
+        if (!swapped) return;
+        const timer = window.setTimeout(() => setCheer(pick(CHEERS.rang)), 900);
+        return () => window.clearTimeout(timer);
+    }, [swapped]);
     return <motion.div className="fixed inset-0 z-[80] overflow-hidden" role="dialog" aria-modal="true" aria-label={`Rang-Aufstieg: ${after.title}`}
         style={{ background: "radial-gradient(circle at 50% 42%, color-mix(in oklab, var(--r-accent) 42%, #120c08) 0%, #0d0806 72%)" }}
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.3 } }}>
@@ -680,5 +710,6 @@ function RankUp({ after, beforeIndex, afterIndex, chef, next, onClose }: {
                 className="mt-6 min-h-14 w-full rounded-full bg-r-accent text-[15px] font-bold text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)] transition active:scale-95">Weiter</motion.button>
         </div>
         {swapped && !reduceMotion && <motion.span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-white" initial={{ opacity: 0.9 }} animate={{ opacity: 0 }} transition={{ duration: 0.5 }} />}
+        {cheer && <MuskatCameo pose="jubelt" text={cheer} delay={0.2} />}
     </motion.div>;
 }

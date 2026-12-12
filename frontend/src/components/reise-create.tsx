@@ -206,13 +206,13 @@ export function WorldCreator({ profile, onProfileSaved, onClose, onCreated }: {
                     {step === "kitchen" && <Panel key="kitchen">
                         <h1 className="mt-6 font-display text-[2.4rem] leading-[1.05] font-semibold text-r-ink">Erst du und deine Küche</h1>
                         <p className="mt-3 text-[15px] leading-7 text-r-muted">Einmal ausfüllen, dann gilt es für jede Welt. Du kannst es jederzeit über deine Figur oben ändern.</p>
-                        <KitchenProfileForm initial={profile} submitLabel="Weiter" onSubmit={saveKitchen} />
+                        <div data-tut="kuechenprofil"><KitchenProfileForm initial={profile} submitLabel="Weiter" onSubmit={saveKitchen} /></div>
                     </Panel>}
 
                     {step === "describe" && <Panel key="describe">
                         <h1 className="mt-6 font-display text-[2.4rem] leading-[1.05] font-semibold text-r-ink">Was willst du lernen?</h1>
                         <p className="mt-3 text-[15px] leading-7 text-r-muted">Beschreib deine Welt in eigenen Worten. Jede Welt hat ein Format – zum Beispiel nur Mittagessen oder nur Kaffee.</p>
-                        <textarea value={text} onChange={(event) => setText(event.target.value)} maxLength={600} rows={4} autoFocus
+                        <textarea data-tut="welt-idee" value={text} onChange={(event) => setText(event.target.value)} maxLength={600} rows={4} autoFocus
                             placeholder="z. B. Mittagessen im Cut: wenig Kalorien, viel Protein, gern asiatisch"
                             className="mt-6 min-h-36 w-full resize-none rounded-[1.5rem] border border-r-line bg-r-surface px-4 py-3.5 text-[15px] leading-7 text-r-ink placeholder:text-r-muted/70 focus:border-r-accent focus:outline-none" />
                         <p className="mt-4 text-sm font-semibold text-r-muted">Zum Beispiel</p>

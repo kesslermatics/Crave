@@ -138,7 +138,7 @@ function Fame({ empire, burst }: { empire: Empire; burst: number }) {
     const { fame } = empire;
     const from = fame.next ? Math.max(0, fame.value) : 1;
     const ratio = fame.next ? Math.min(1, from / fame.next) : 1;
-    return <section className="relative pt-4 text-center">
+    return <section data-tut="ruhm" className="relative pt-4 text-center">
         <img src={stadtSrc("zentrale")} alt="" className="mx-auto h-44 w-44 object-cover" style={{ maskImage: FADE, WebkitMaskImage: FADE }} />
         {burst > 0 && !reduceMotion && <Burst key={burst} colors={["#f6c445", "#fff3c2", "#ff7a45"]} count={24} distance={150} />}
         <p className="text-sm font-medium text-r-muted">Ruhm</p>
@@ -179,7 +179,7 @@ function NameForm({ onSave }: { onSave: (name: string) => void }) {
 /** Die Viertel als Ton-Dioramen auf dem Stadtplan, versetzt wie Häuserblocks; gesperrte liegen im Nebel. */
 function CityMap({ districts, onOpen }: { districts: EmpireDistrict[]; onOpen: (key: string) => void }) {
     const reduceMotion = useReducedMotion();
-    return <div className="relative mt-5 grid grid-cols-2 gap-x-3 gap-y-1 pb-10">
+    return <div data-tut="stadtplan" className="relative mt-5 grid grid-cols-2 gap-x-3 gap-y-1 pb-10">
         {districts.map((district, index) => {
             const locked = !district.unlocked;
             return <motion.button key={district.key} type="button" onClick={() => onOpen(district.key)} whileTap={{ scale: 0.96 }}
@@ -222,8 +222,10 @@ function DistrictSheet({ district, empire, busy, onClose, onBuy, onStreet, onPro
                     initial={reduceMotion ? false : { y: 40, scale: 0.9 }} animate={{ y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 240, damping: 18 }} />
             </div>
             <div className="px-5 pt-4">
-                <h2 className="font-display text-[1.8rem] leading-tight font-semibold text-r-ink">{district.name}</h2>
-                <p className="mt-1.5 text-[15px] leading-6 text-r-muted">{district.guests}</p>
+                <div data-tut={district.unlocked ? "viertel" : undefined}>
+                    <h2 className="font-display text-[1.8rem] leading-tight font-semibold text-r-ink">{district.name}</h2>
+                    <p className="mt-1.5 text-[15px] leading-6 text-r-muted">{district.guests}</p>
+                </div>
                 <p className="mt-2 flex items-start gap-2 text-sm leading-6 text-r-ink/85"><Sparkles size={15} className="mt-1 shrink-0 text-r-gold" aria-hidden="true" />{district.tip}</p>
 
                 {!district.unlocked ? <div className="mt-6">
@@ -259,7 +261,7 @@ function DistrictSheet({ district, empire, busy, onClose, onBuy, onStreet, onPro
 }
 
 function Wish({ wish, busy, onTake }: { wish: NonNullable<EmpireDistrict["wish"]>; busy: boolean; onTake: () => void }) {
-    return <section className="mt-8 border-t border-r-line/70 pt-6">
+    return <section data-tut="viertel-wunsch" className="mt-8 border-t border-r-line/70 pt-6">
         <p className="text-sm font-medium text-r-muted">Wunsch der Woche</p>
         <p className="mt-1 font-display text-[1.35rem] leading-snug text-r-ink">„{wish.text}“</p>
         <p className="mt-1.5 text-sm leading-6 text-r-muted">{wish.done ? "Erfüllt – das Viertel spricht über dich." : "Koch so ein Gericht ab 70 Punkten: Eine Woche lang kommen im ganzen Viertel mehr Gäste, und dein Ruhm wächst."}</p>
@@ -277,7 +279,7 @@ function Manager({ district, empire, busy, onPromote, onPolicy, onDismiss }: {
     const [policy, setPolicy] = useState("sicher");
     const manager = district.manager;
     const people = [...(empire.can_promote_guenther ? [{ key: "guenther", name: "Günther", role: "dein ehemaliger Rivale", trait: "Ehrgeizig", level: 5, restaurant: "", aushilfe: false }] : []), ...empire.staff];
-    return <section className="mt-8 border-t border-r-line/70 pt-6">
+    return <section data-tut="geschaeftsfuehrung" className="mt-8 border-t border-r-line/70 pt-6">
         <p className="text-sm font-medium text-r-muted">Geschäftsführung</p>
         {manager ? <>
             <div className="mt-2 flex items-center gap-3">
@@ -327,7 +329,7 @@ function Policies({ value, policies, onChange }: { value: string; policies: Reco
 /* ---------------------------------------------------------------- Zentrale und Projekte */
 
 function Zentrale({ empire, collectRef, onCollect }: { empire: Empire; collectRef: React.RefObject<HTMLButtonElement | null>; onCollect: () => void }) {
-    return <section className="mt-14">
+    return <section data-tut="zentrale" className="mt-14">
         <SectionTitle icon={<Building2 size={20} className="text-r-gold" aria-hidden="true" />}>Die Zentrale</SectionTitle>
         <p className="mt-1.5 text-sm leading-6 text-r-muted">Alle Kassen und Trucks auf einen Griff, und was deine Geschäftsführer gemeldet haben.</p>
         {empire.waiting + empire.trucks.reduce((sum, truck) => sum + truck.cash, 0) >= 1 && <motion.button ref={collectRef} type="button" whileTap={{ scale: 0.97 }} onClick={() => { tick(); onCollect(); }}
@@ -344,7 +346,7 @@ function Zentrale({ empire, collectRef, onCollect }: { empire: Empire; collectRe
 }
 
 function Projects({ projects, euroBalance, now, busy, onBuild }: { projects: EmpireProject[]; euroBalance: number; now: number; busy: string | null; onBuild: (project: EmpireProject) => void }) {
-    return <section className="mt-14">
+    return <section data-tut="projekte" className="mt-14">
         <SectionTitle icon={<Hammer size={20} className="text-r-gold" aria-hidden="true" />} aside={`${projects.filter((project) => project.state === "done").length} von ${projects.length}`}>Große Projekte</SectionTitle>
         <p className="mt-1.5 text-sm leading-6 text-r-muted">Wahrzeichen deiner Stadt. Sie brauchen echte Stunden zum Bauen und wirken danach in jedem Lokal.</p>
         <ul className="mt-3">
@@ -377,7 +379,7 @@ function Trucks({ empire, busy, notify, run, onCook }: {
     empire: Empire; busy: string | null; notify: (text: string) => void;
     run: <T extends Empire>(key: string, call: () => Promise<T>, done?: (next: T) => void) => Promise<void>; onCook: (station: Station) => void;
 }) {
-    return <section className="mt-14">
+    return <section data-tut="foodtrucks" className="mt-14">
         <SectionTitle icon={<TruckIcon size={20} className="text-r-gold" aria-hidden="true" />} aside={`${empire.trucks.length} von ${empire.truck_max}`}>Foodtrucks</SectionTitle>
         <p className="mt-1.5 text-sm leading-6 text-r-muted">Ein Truck fährt jeden Tag zu einem Stopp deiner Wochenroute – oder ein Fahrer sucht den besten selbst aus und bringt das Geld mit.</p>
         {empire.trucks.map((truck) => <TruckCard key={truck.id} truck={truck} empire={empire} busy={busy} notify={notify} run={run} />)}
@@ -477,7 +479,7 @@ function TruckDishes({ truck, busy, onClose, onSave }: { truck: Truck; busy: boo
 
 function Festival({ empire, busy, onEnter, onOpen }: { empire: Empire; busy: boolean; onEnter: () => void; onOpen: () => void }) {
     const festival = empire.festival;
-    return <div className="mt-8 rounded-[1.6rem] bg-[radial-gradient(circle_at_80%_0%,rgba(255,122,69,0.16),transparent_60%)] p-4 shadow-[inset_0_0_0_1px_rgba(255,122,69,0.25)]">
+    return <div data-tut="festival" className="mt-8 rounded-[1.6rem] bg-[radial-gradient(circle_at_80%_0%,rgba(255,122,69,0.16),transparent_60%)] p-4 shadow-[inset_0_0_0_1px_rgba(255,122,69,0.25)]">
         <p className="text-sm font-medium text-r-muted">Street-Food-Festival im {new Date(`${festival.month}-01`).toLocaleDateString("de-DE", { month: "long" })}</p>
         <p className="mt-0.5 font-display text-[1.35rem] leading-snug font-semibold text-r-ink">„{festival.theme}“</p>
         {festival.entered && festival.rivals ? <>
@@ -515,7 +517,7 @@ function Festival({ empire, busy, onEnter, onOpen }: { empire: Empire; busy: boo
 function Show({ empire, busy, onRecord, onOpen }: { empire: Empire; busy: string | null; onRecord: (idea: string) => void; onOpen: () => void }) {
     const [idea, setIdea] = useState("");
     const show = empire.show;
-    return <section className="mt-14">
+    return <section data-tut="kochshow" className="mt-14">
         <SectionTitle icon={<Clapperboard size={20} className="text-r-gold" aria-hidden="true" />} aside={show.available ? `${show.followers.toLocaleString("de-DE")} Follower` : undefined}>Deine Kochshow</SectionTitle>
         {!show.available ? <p className="mt-1.5 text-sm leading-6 text-r-muted">Mit dem Fernsehstudio bekommst du deine eigene Show: jede Woche eine Folge, live gekocht, mit Chat, Followern und Spenden.</p>
             : show.this_week ? <>
@@ -536,7 +538,7 @@ function Show({ empire, busy, onRecord, onOpen }: { empire: Empire; busy: string
 function Cookbooks({ empire, busy, onPrint }: { empire: Empire; busy: string | null; onPrint: (title: string) => void }) {
     const [title, setTitle] = useState("");
     const missing = Math.max(0, empire.cookbook_price - empire.euro);
-    return <section className="mt-14">
+    return <section data-tut="kochbuch" className="mt-14">
         <SectionTitle icon={<BookOpen size={20} className="text-r-gold" aria-hidden="true" />}>Dein Kochbuch</SectionTitle>
         <p className="mt-1.5 text-sm leading-6 text-r-muted">Die {empire.cookbook_recipes} besten Gerichte deiner Reise als Buch – mit deinen Fotos, Punkten und dem, was die Jury gelobt hat. Zum Drucken oder als PDF.</p>
         {empire.cookbooks.length > 0 && <ul className="mt-3">
@@ -561,7 +563,7 @@ function Cookbooks({ empire, busy, onPrint }: { empire: Empire; busy: string | n
 function GuentherCorp({ empire, busy, onFinale, onCourse }: { empire: Empire; busy: string | null; onFinale: () => void; onCourse: (stageId: string) => void }) {
     const corp = empire.guenther;
     const finale = corp.finale;
-    return <section className="mt-14 rounded-[1.6rem] bg-[radial-gradient(circle_at_85%_0%,rgba(224,82,90,0.18),transparent_60%)] p-4 shadow-[inset_0_0_0_1px_rgba(224,82,90,0.3)]">
+    return <section data-tut="guenther-kette" className="mt-14 rounded-[1.6rem] bg-[radial-gradient(circle_at_85%_0%,rgba(224,82,90,0.18),transparent_60%)] p-4 shadow-[inset_0_0_0_1px_rgba(224,82,90,0.3)]">
         <div className="flex items-center gap-3">
             <img src={corp.beaten ? stadtSrc("guenther") : rivalSrc(3, true)} alt="" className="h-20 w-20 shrink-0 object-contain" style={corp.beaten ? { maskImage: FADE, WebkitMaskImage: FADE } : undefined} />
             <div className="min-w-0">
@@ -696,7 +698,7 @@ export function BranchSection({ restaurantId, level, notify, onOpened }: { resta
     const options = empire.districts.filter((district) => district.unlocked && district.used < district.lots && !district.restaurants.some((item) => item.branch && item.name && item.id === restaurantId));
     if (!empire.districts.some((district) => district.unlocked && district.key !== "altstadt")) return null;
     const price = empire.branch_price + 1500 * (level - 1);
-    return <section className="mt-10">
+    return <section data-tut="filiale" className="mt-10">
         <SectionTitle icon={<Store size={20} className="text-r-gold" aria-hidden="true" />}>Filiale eröffnen</SectionTitle>
         <p className="mt-1.5 text-sm leading-6 text-r-muted">Gleiches Gericht, gleicher Name, eine Stufe kleiner, ein eigenes Team. Ein Probekochen hier hebt auch alle Filialen. Kostet {euro(price)}.</p>
         {options.length === 0 ? <p className="mt-3 text-sm text-r-muted">In deinen Vierteln ist gerade kein Platz frei.</p>

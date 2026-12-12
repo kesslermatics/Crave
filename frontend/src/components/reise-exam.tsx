@@ -64,7 +64,7 @@ export function ExamIntro({ origin, radius, type, retake, regionNumber, regionNa
                     </motion.span>
                 </div>
 
-                <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45, duration: 0.5, ease }} className="text-center">
+                <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45, duration: 0.5, ease }} className="text-center" data-tut="pruefung">
                     <p className="text-sm font-semibold text-r-exam">{retake ? "Nachprüfung" : title} · Region {regionNumber}</p>
                     <h1 className="mt-1 font-display text-[2.6rem] leading-none font-semibold text-r-ink">{type === "region" ? regionName : title}</h1>
                     {type !== "region" && <p className="mt-2 text-sm leading-6 text-r-muted">Deine XP reichen für den nächsten Rang. Statt der Regionsprüfung von „{regionName}“ wartet heute die große Prüfung.</p>}
@@ -76,7 +76,7 @@ export function ExamIntro({ origin, radius, type, retake, regionNumber, regionNa
                     <figcaption className="mt-2 text-sm font-semibold text-r-muted">— Der Prüfungsausschuss</figcaption>
                 </motion.figure>}
 
-                <ul className="mt-6">
+                <ul className="mt-6" data-tut="pruefung-regeln">
                     {rules.map((rule, index) => {
                         const Icon = rule.icon;
                         return <motion.li key={rule.text} {...stagger(index + 1)} className="flex items-start gap-3 border-b border-r-line/70 py-3 last:border-b-0">
@@ -86,7 +86,7 @@ export function ExamIntro({ origin, radius, type, retake, regionNumber, regionNa
                     })}
                 </ul>
 
-                <motion.div {...stagger(rules.length + 1)} className="mt-5">
+                <motion.div {...stagger(rules.length + 1)} className="mt-5" data-tut="pruefung-belohnung">
                     <h2 className="font-display text-xl font-semibold text-r-ink">Wenn du bestehst</h2>
                     <ul className="mt-2 space-y-1.5">
                         {rewards(type, regionNumber, regionName).map((reward) => <li key={reward} className="flex items-center gap-2 text-[15px] text-r-ink"><Trophy size={16} className="shrink-0 text-r-gold" aria-hidden="true" />{reward}</li>)}
@@ -94,7 +94,7 @@ export function ExamIntro({ origin, radius, type, retake, regionNumber, regionNa
                     <p className="mt-3 text-sm leading-6 text-r-muted">Nicht bestanden? Dann gibt es die normalen XP, eine Nachhilfe-Station zu deiner Schwachstelle und danach die Nachprüfung.</p>
                 </motion.div>
 
-                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1, duration: 0.5, ease }} className="mt-6">
+                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1, duration: 0.5, ease }} className="mt-6 rounded-full" data-tut="pruefung-start">
                     <HoldButton onComplete={onStart} className="flex min-h-16 w-full items-center justify-center gap-2.5 rounded-full bg-r-exam text-[15px] font-bold text-white shadow-[0_16px_40px_-14px_var(--r-exam)]">
                         <Fingerprint size={22} aria-hidden="true" />Gedrückt halten, um zu beginnen
                     </HoldButton>

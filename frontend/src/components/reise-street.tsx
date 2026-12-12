@@ -16,6 +16,7 @@ import { InspectionLetter, MichelinStars, RestaurantView } from "@/components/re
 import { Opening } from "@/components/reise-opening";
 import { SCHOOL_LOT_WIDTH, SchoolLot, SchoolView } from "@/components/reise-school";
 import { CityView } from "@/components/reise-city";
+import { SleepyMuskat } from "@/components/reise-muskat";
 import type { OpeningPlace } from "@/components/reise-opening";
 
 /**
@@ -40,7 +41,7 @@ export function StreetButton({ rank, street, onOpen }: { rank: number; street: S
     const reduceMotion = useReducedMotion();
     const unlocked = streetSlots(rank) > 0;
     const ready = street?.restaurants.some((restaurant) => restaurant.phase === "ready" && restaurant.cash >= Math.max(1, restaurant.cap * 0.5)) ?? false;
-    return <button type="button" onClick={(event) => { tick(); onOpen(event.currentTarget); }}
+    return <button type="button" onClick={(event) => { tick(); onOpen(event.currentTarget); }} data-tut={unlocked ? "strasse-knopf" : undefined}
         aria-label={unlocked ? `Deine Straße${ready ? " – Kassen zum Leeren" : ""}` : "Deine Straße – ab der Gesellenprüfung"}
         className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-r-surface text-r-ink transition active:scale-90">
         <Store size={17} className={unlocked ? "" : "opacity-45"} aria-hidden="true" />
@@ -217,10 +218,10 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
         <DiveLayer origin={origin} radius={radius} background={SKY} />
         <motion.div className="absolute inset-0 overflow-y-auto overscroll-contain" onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 12)}
             initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.25, duration: 0.3 } }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
-            <div className={`sticky top-0 z-20 flex items-center gap-3 border-b px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-2 transition-[background-color,border-color,backdrop-filter] duration-300 ${scrolled ? "border-r-line bg-r-bg/85 backdrop-blur-xl" : "border-transparent"}`}>
+            <div data-tut={(street?.slots ?? 0) > 0 ? "strasse-offen" : undefined} className={`sticky top-0 z-20 flex items-center gap-3 border-b px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-2 transition-[background-color,border-color,backdrop-filter] duration-300 ${scrolled ? "border-r-line bg-r-bg/85 backdrop-blur-xl" : "border-transparent"}`}>
                 <BackButton onClose={onClose} label="Zurück zur Reise" />
                 <h1 className="min-w-0 flex-1 truncate font-display text-xl font-semibold text-r-ink">{district === "altstadt" ? "Deine Straße" : here?.name ?? "Deine Straße"}</h1>
-                <span data-euro-hud=""><EuroHud /></span>
+                <span data-euro-hud="" data-tut="euro" className="rounded-full"><EuroHud /></span>
                 <SaffronBar />
             </div>
 
@@ -247,8 +248,9 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
                         : slots === 0
                             ? <Locked street={street} />
                             : <>
-                                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease }}>
-                                    <p className="font-display text-[1.6rem] leading-tight font-semibold text-r-ink">
+                                <motion.div data-tut="strasse" className="relative" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease }}>
+                                    {district === "altstadt" && <SleepyMuskat className="absolute -top-2 right-0 z-10" />}
+                                    <p className={`font-display text-[1.6rem] leading-tight font-semibold text-r-ink ${district === "altstadt" ? "pr-16" : ""}`}>
                                         {restaurants.length === 0 ? "Hier ist Platz für dein erstes Restaurant."
                                             : profit > 0 ? <>Deine Straße verdient <span className="text-r-gold">{euro(profit)}</span> pro Stunde.</>
                                                 : "Deine Straße macht sich bereit."}
@@ -261,12 +263,12 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
                                     {nextMilestone && street.total > 0 && <MilestoneBar total={street.total} goal={nextMilestone.euro} />}
                                 </motion.div>
 
-                                {street.guenther.length > 0 && <Notice className="mt-5" color={RIVAL_RED}
+                                {street.guenther.length > 0 && <div data-tut="guenther-laden" className="mt-5"><Notice color={RIVAL_RED}
                                     icon={<img src={rivalSrc(guentherFigure(rank), true)} alt="" className="h-10 w-10 object-contain" />}
                                     title={street.guenther.length === 1 ? `${street.guenther[0].name} hat neben ${street.guenther[0].against} eröffnet` : `Günther hat ${street.guenther.length} Läden in deiner Straße`}
                                     text={street.guenther.length === 1 ? `Er klaut ${street.guenther[0].against} ${Math.round(street.guenther[0].steal * 100)} % der Gäste – bis du ihn im Duell schlägst.`
                                         : "Jeder klaut dem Lokal daneben Gäste. Schlag ihn Laden für Laden im Duell."}
-                                    onClick={() => setRivalSheet(street.guenther[0].id)} />}
+                                    onClick={() => setRivalSheet(street.guenther[0].id)} /></div>}
                                 {street.event && <EventCard event={street.event} euroBalance={street.euro} busy={deciding} onDecide={decide} />}
 
                                 <AnimatePresence initial={false}>
@@ -278,7 +280,7 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
                                     </motion.button>}
                                 </AnimatePresence>
 
-                                {free > 0 && <section className="mt-9">
+                                {free > 0 && <section className="mt-9" data-tut="neues-restaurant">
                                     <SectionTitle icon={<Plus size={20} className="text-r-gold" aria-hidden="true" />} aside={`${free} ${free === 1 ? "Platz" : "Plätze"} frei`}>Neues Restaurant</SectionTitle>
                                     <p className="mt-1.5 text-sm leading-6 text-r-muted">
                                         Aus einem Drei-Sterne-Gericht wird ein Lokal, das nur dieses Gericht verkauft. Eröffnen kostet {district === "altstadt" ? <Price amount={street.open_price} className="font-semibold text-r-ink" /> : <span className="font-semibold text-r-ink">{euro(4000)}</span>}
@@ -541,7 +543,7 @@ function Walkers({ count, seed }: { count: number; seed: number }) {
 /** Ein freier Platz: gestrichelter Umriss hinter einem kleinen Zaun, ein Plus, das atmet. */
 function FreeLot({ onClick, flagship = false }: { onClick: () => void; flagship?: boolean }) {
     const reduceMotion = useReducedMotion();
-    return <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.95 }} className="flex shrink-0 flex-col items-center" style={{ width: LOT_WIDTH.free }} aria-label={flagship ? "Platz fürs Flaggschiff – eröffnen" : "Freier Platz – Restaurant eröffnen"}>
+    return <motion.button type="button" data-tut="freier-platz" onClick={onClick} whileTap={{ scale: 0.95 }} className="flex shrink-0 flex-col items-center" style={{ width: LOT_WIDTH.free }} aria-label={flagship ? "Platz fürs Flaggschiff – eröffnen" : "Freier Platz – Restaurant eröffnen"}>
         <span className="relative block h-[150px] w-[130px]">
             <span className="absolute inset-x-2 bottom-3 top-6 rounded-t-[1.6rem] rounded-b-md border-2 border-dashed border-r-gold/45 bg-[#1c140e]/85" />
             <motion.span className="absolute top-[42%] left-1/2 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-r-gold/15 text-r-gold shadow-[0_0_24px_rgba(240,180,41,0.35)]"
@@ -673,7 +675,7 @@ export function ScoutCard({ offer }: { offer: ScoutOffer }) {
 /** Das Ereignis des Tages: wer oder was, in welchem Lokal, zwei Antworten als Zeilen; danach die Folge. */
 function EventCard({ event, euroBalance, busy, onDecide }: { event: StreetEvent; euroBalance: number; busy: boolean; onDecide: (choice: number) => void }) {
     const reduceMotion = useReducedMotion();
-    return <motion.section className="mt-7 border-t border-r-line/70 pt-6" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease }}>
+    return <motion.section data-tut="ereignis" className="mt-7 border-t border-r-line/70 pt-6" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease }}>
         <div className="flex items-start gap-4">
             <motion.span className="shrink-0" initial={reduceMotion ? false : { scale: 0.4, rotate: -14 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 14, delay: 0.15 }}>
                 <EventFigure event={event} />

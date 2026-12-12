@@ -6,6 +6,7 @@ chef on a rank-up. Reads the square pictures and writes a transparent WEBP of th
     frontend/public/reise/rival/<look>.webp    →  frontend/public/reise/rival/cut/<look>.webp
     frontend/public/reise/staff/<key>.webp     →  frontend/public/reise/staff/cut/<key>.webp
     frontend/public/reise/meister/<key>.webp   →  frontend/public/reise/meister/cut/<key>.webp (the craftsmen of the Kochschule)
+    frontend/public/reise/muskat/<pose>.webp   →  frontend/public/reise/muskat/cut/<pose>.webp (the kitchen cat, reise_muskat.py)
     frontend/public/reise/avatars/m/rank-3.webp →  frontend/public/reise/avatars/m/cut/rank-3.webp
 
 Runs locally with no API calls (the background-removal model is downloaded once, about 180 MB):
@@ -14,7 +15,7 @@ Runs locally with no API calls (the background-removal model is downloaded once,
     python backend/scripts/reise_cutouts.py                       # everything
     python backend/scripts/reise_cutouts.py visitors/ramsay       # single pictures (path below public/reise, no extension)
 
-Run it again whenever reise_visitors.py or reise_avatars.py redraws a picture.
+Run it again whenever reise_visitors.py, reise_muskat.py or reise_avatars.py redraws a picture.
 """
 
 import sys
@@ -24,7 +25,7 @@ from PIL import Image
 from rembg import new_session, remove
 
 ROOT = Path(__file__).resolve().parents[2] / "frontend" / "public" / "reise"
-FOLDERS = ["visitors", "jury", "rival", "staff", "interior", "meister", "avatars/m", "avatars/f"]
+FOLDERS = ["visitors", "jury", "rival", "staff", "interior", "meister", "muskat", "avatars/m", "avatars/f"]
 # Pictures that are never shown cut out (the Kochschule building stands in the street with its own fade).
 SKIP = {"meister/kochschule"}
 MODEL = "isnet-general-use"

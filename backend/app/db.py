@@ -130,6 +130,8 @@ async def initialize_database() -> None:
         await connection.execute(text("ALTER TABLE learn_restaurants ADD COLUMN IF NOT EXISTS menu_review JSONB"))
         # Phase 11, the empire: districts, branches (one restaurant per dish only for originals), perks, the flagship.
         await connection.execute(text("ALTER TABLE learn_profiles ADD COLUMN IF NOT EXISTS empire JSONB NOT NULL DEFAULT '{}'::jsonb"))
+        # Muskat's tutorials.
+        await connection.execute(text("ALTER TABLE learn_profiles ADD COLUMN IF NOT EXISTS tutorials JSONB NOT NULL DEFAULT '{}'::jsonb"))
         await connection.execute(text("ALTER TABLE learn_restaurants ADD COLUMN IF NOT EXISTS district VARCHAR(16) NOT NULL DEFAULT 'altstadt'"))
         await connection.execute(text("ALTER TABLE learn_restaurants ADD COLUMN IF NOT EXISTS branch_of UUID"))
         await connection.execute(text("ALTER TABLE learn_restaurants ADD COLUMN IF NOT EXISTS perks JSONB NOT NULL DEFAULT '{}'::jsonb"))

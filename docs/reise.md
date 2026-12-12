@@ -402,6 +402,33 @@ Gebaut am 12.12.2026, nachts in einem Rutsch nach den Antworten des Nutzers. Aus
   - Frontend: `components/reise-city.tsx`, `reise-cookbook.tsx`, `app/reise/kochbuch/[id]`.
 - **Bilder:** 21 Ton-Dioramen (Viertel, Zentrale, drei Trucks, Projekte, Günthers Palast) von `backend/scripts/reise_stadt.py` in `reise/stadt/`. Sie kosteten 0,72 $ (0,034 $ pro Bild).
 
+## Muskat, die Küchenkatze
+
+Bei so vielen Funktionen braucht die Reise eine Erklärung, aber keine lange Tour am Anfang, die man wegklickt und vergisst. Muskat, eine rot getigerte Ton-Katze mit Kochmütze und safrangelbem Halstuch, erklärt jede Funktion in dem Moment, in dem man sie zum ersten Mal sieht. Vom Nutzer entschieden (12.12.2026): Name und Look, Mitmachen statt Weiterklicken, alles startet von selbst (man geht pro Konto nur einmal durch), Muskat tritt auch außerhalb der Tutorials auf, und im Profil lässt sich alles nochmal erklären.
+
+- **So sieht ein Tutorial aus:**
+  - Alles wird dunkel und leicht unscharf. Nur ein Loch mit runden Ecken und warmem, pulsierendem Lichtrand bleibt hell; es gleitet federnd von Ziel zu Ziel und folgt ihm, wenn ein Blatt hochfährt oder die Seite scrollt.
+  - Muskat sitzt auf der freien Seite (oben oder unten, links oder rechts), zeigt in Richtung des Ziels und wechselt die Pose mit einem kleinen Stauchen. Beim Sprechen hüpft sie kurz, im Stand atmet sie.
+  - Die Sprechblase tippt den Text hinein (Antippen zeigt ihn ganz), höchstens zwei Sätze, ein Wort hervorgehoben. Oben die Schritte als Punkte, unten „Überspringen“ und „Weiter“ (am Ende „Alles klar!“).
+  - Mitmachen: Bei Tipp-Schritten ist nur das Ziel antippbar („Tipp drauf“), es reagiert ganz normal. Sonst ist der ganze Bildschirm gesperrt, bis „Weiter“.
+  - Haptik: leichter Tick pro Blase, Pop beim Antippen des Ziels, Erfolg am Ende. Escape überspringt.
+- **Wann ein Tutorial startet:** Jedes hat einen Auslöser, ein Element mit `data-tut="…"`. Der Provider sucht alle 650 ms das erste noch nicht gesehene Tutorial (Reihenfolge im Katalog), dessen Auslöser sichtbar ganz oben liegt (ein Tipp in seine Mitte trifft ihn), und startet es, wenn das auch beim nächsten Blick noch so ist.
+  - „Sofort“-Tutorials (Jury, Rivale, Besuch) brauchen nur ihre Ebene ganz oben: Wer die Verkostungs-Show überspringt, steht oben, der Auslöser ganz unten.
+  - Nie mitten in etwas: Solange ein Element `data-tut-busy` trägt (die laufende Verkostungs-Show), startet nichts; Vollbild-Auftritte, Rang-Aufstieg und Briefe verdecken den Auslöser ohnehin. Nach einem Tutorial 1,5 Sekunden Pause.
+  - Ziele, die gerade außerhalb des Bildes liegen, holt Muskat erst hinein (auch seitlich, z. B. ein freier Platz in der Straße). Ein Ziel, das nicht auftaucht, beendet das Tutorial nach 5 Sekunden; optionale Schritte werden nach gut einer Sekunde übersprungen.
+- **Die Tutorials** (31, Texte fest geschrieben, keine KI, nichts über generierte Gerichte): Willkommen, Küchenprofil, Welt erschaffen, Karte, Station, Abgabe, Jury, Prüfungen, Besuch, Günther, Straße frei (Gesellenprüfung), Wunsch-Stationen, Feiertage, Abzweigungen, Laden, Spielerkarte, Lexikon, Straße, Günthers Läden, Ereignisse, Restaurant (mit Tipp auf „Team“), Gastraum, Speisekarte, Testküche, Inspektor, Filialen, Kochschule, Stadt, Viertel, Foodtrucks und Festival, Kochshow und Kochbuch.
+- **Außerhalb der Tutorials** (höchstens selten, nie neben einem Tutorial):
+  - Mitfeiern: Beim Rang-Aufstieg, einer bestandenen Prüfung, einem Meisterbrief und einem Stern vom Inspektor lugt Muskat vom linken Rand herein, jubelt mit einem Satz und verschwindet nach gut fünf Sekunden. Drei Sterne feiert sie höchstens einmal am Tag.
+  - Trösten: Nach null Sternen oder einer nicht bestandenen Prüfung kommt sie mit einem Kakao, höchstens einmal am Tag. Erst, wenn sie die Jury schon erklärt hat.
+  - Muskat schläft rechts oben auf der Karte und in der Straße (mit kleinen „z“). Antippen: Das Handy schnurrt, sie wacht auf und liest einen von 60 festen Küchentipps vor, nach neun Sekunden schläft sie wieder.
+  - Willkommen zurück: Nach mindestens 7 Tagen Pause begrüßt sie beim ersten Öffnen des Tages, zeigt auf volle Kassen und auf die nächste Station (wird nicht als gesehen gemerkt).
+- **Im Profil:** „Muskat erklärt“ listet alles, was sie schon gezeigt hat (die neuesten fünf, der Rest auf Antippen). Antippen setzt es zurück, dann erklärt sie es beim nächsten Mal dort nochmal.
+- **Technik:**
+  - Gesehen steht in `learn_profiles.tutorials` (`{"seen": {key: Datum}, "visit": letzter Tag}`); `POST`/`DELETE /reise/tutorials/{key}`. `GET /reise/profile` liefert `tutorials` und `away` (Tage seit dem letzten Öffnen, nur beim ersten Laden eines Tages). Zusätzlich ein Spiegel in localStorage, falls ein Aufruf scheitert.
+  - Frontend: `lib/muskat.ts` (Posen, Katalog, Sätze, Küchentipps), `components/reise-muskat.tsx` (Provider, Bühne, Figur, Auftritte, schlafende Muskat, Liste im Profil). Das Loch ist ein `clip-path: path(evenodd, …)` aus Federn; der Clip-Pfad nimmt auch die Tipps im Loch heraus.
+  - `localStorage.crave_muskat = "off"` schaltet die Tutorials ab (Screenshots, Tests).
+- **Bilder:** 12 Posen (hallo, zeigt, oben, unten, erklärt, staunt, jubelt, denkt, misstrauisch, tröstet, schläft, liest) von `backend/scripts/reise_muskat.py`. Die erste Pose nutzt den Koch als Stilvorlage, alle weiteren die erste als Vorlage. Freigestellt mit `reise_cutouts.py` (Ordner `muskat`). Kosten: 0,45 $ (13 Bilder inklusive einer neu gemalten Pose).
+
 ## Safran und Laden
 
 Safran ist die Währung der Reise (Phase 7). Die Preise sind bewusst hoch, damit sich nichts stapelt und Safran nie wertlos wird; später kommt das Restaurant (Phase 9) als großer Verbraucher dazu. Werte: `SAFFRON_*`, `PRICES` und `SKINS` in `backend/app/reise.py`, gleich in `frontend/src/lib/reise.ts`.
@@ -455,6 +482,7 @@ Bewusst nicht im Laden: Prüfungen überspringen oder Sterne kaufen.
 9. **Dein Restaurant:** ein Spiel im Spiel – „Deine Straße“ mit Restaurants aus deinen Drei-Sterne-Gerichten, eigener Euro-Kasse, Personal, Ausbau und Probekochen; danach Ereignisse, Günthers Laden gegenüber und die Sterne-Ränge über die Restaurants. Details unter „Dein Restaurant“.
 10. **Die Kochschule** (gebaut am 12.12.2026, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Meisterkurse in einem Haus am Anfang der Straße, Meisterbriefe, Goldkarten mit Segen auf der Speisekarte, die Ausrüstung der Meister, der Straßenplan. Details unter „Die Kochschule (Meisterkurse)“. Das Imperium folgt als Phase 11.
 11. **Das Imperium** (gebaut am 12.12.2026, mit Fake-KI im Browser durchgespielt): Viertel, Filialen, Geschäftsführung, Foodtrucks und Festival, große Projekte, Ruhm, Kochshow mit Live-Chat, Kochbuch, Günther Gastro GmbH mit Kronen und Finale, Titel. Details unter „Das Imperium (Phase 11)“.
+12. **Muskat, die Küchenkatze** (gebaut am 12.12.2026, mit Fake-KI im Browser durchgespielt): Tutorials mit Spotlight für jede Funktion beim ersten Sehen, Mitfeiern, Trösten, Küchentipps, Willkommen zurück, „Muskat erklärt“ im Profil. Details unter „Muskat, die Küchenkatze“.
 
 Zwischendurch, unabhängig von den Phasen (beide gebaut am 11.12.2026):
 

@@ -22,6 +22,8 @@ import { ForkCard, Milestones, NewBranch, PathBar } from "@/components/reise-cou
 import { RivalProfile } from "@/components/reise-rival";
 import { StreetButton, StreetLayer, StreetLink, StreetTarget } from "@/components/reise-street";
 import { ChefPortrait, MetaLine, Notice, SectionTitle, XpBar, compactRules, cssVars, ease } from "@/components/reise-ui";
+import { MuskatProvider, MuskatReplay, MuskatStage, SleepyMuskat, useMuskat } from "@/components/reise-muskat";
+import { AWAY_DAYS, TutorialStep } from "@/lib/muskat";
 import { Toast, useToast } from "@/components/toast";
 
 const WORLD_KEY = "crave_reise_world";
@@ -56,11 +58,15 @@ function summarize(world: World): WorldSummary {
 
 /** Die Reise mit ihrer Safran-Leiste: Fliegende Fäden aus Verkostung, Einspruch und Geschenk landen dort. */
 export function ReiseView() {
-    return <SaffronProvider><ReiseApp /></SaffronProvider>;
+    return <SaffronProvider><MuskatProvider><ReiseApp /></MuskatProvider></SaffronProvider>;
 }
 
 function ReiseApp() {
     const saffron = useSaffron();
+    const { load: loadSeen, play: playMuskat } = useMuskat();
+    // Muskats Willkommen zurück: wie lange man weg war (nur aus dem ersten Laden des Tages), und ob sie schon begrüßt hat.
+    const [away, setAway] = useState(0);
+    const welcomed = useRef(false);
     const [profile, setProfile] = useState<KitchenProfile | null>(null);
     const [gift, setGift] = useState(0);
     const [wishExtra, setWishExtra] = useState(false);
@@ -107,6 +113,8 @@ function ReiseApp() {
         Promise.all([reiseApi.profile(), reiseApi.worlds()])
             .then(([nextProfile, list]) => {
                 setProfile(nextProfile);
+                loadSeen(nextProfile.tutorials ?? []);
+                if ((nextProfile.away ?? 0) >= AWAY_DAYS) setAway(nextProfile.away ?? 0);
                 // Safran für alles, was schon vor dem Laden gekocht war: einmal als Geschenk zum Einsammeln.
                 if (nextProfile.gift) setGift(nextProfile.gift);
                 setWorlds(list);
@@ -116,7 +124,7 @@ function ReiseApp() {
                 setWorldId((current) => active.some((item) => item.id === current) ? current : (active.find((item) => item.id === stored) ?? active[active.length - 1])?.id ?? null);
             })
             .catch((error) => setLoadError(message(error)));
-    }, []);
+    }, [loadSeen]);
 
     /** Probekochen aus einem Restaurant: Sobald seine Welt geladen ist, geht die Station auf. */
     const openCooked = useCallback((next: World) => {
@@ -162,6 +170,17 @@ function ReiseApp() {
         const timer = window.setInterval(() => refreshWorld(worldId), 2500);
         return () => window.clearInterval(timer);
     }, [busy, worldId, refreshWorld]);
+
+    // Willkommen zurück nach einer Woche oder mehr: Muskat begrüßt, zeigt volle Kassen und die nächste Station.
+    useEffect(() => {
+        if (!away || !shownWorld || welcomed.current) return;
+        welcomed.current = true;
+        const full = streetInfo?.restaurants.some((restaurant) => restaurant.phase === "ready" && restaurant.cash >= Math.max(1, restaurant.cap * 0.5)) ?? false;
+        const steps: TutorialStep[] = [{ text: `Da bist du ja wieder! **${away} Tage** – ich hab die Küche warm gehalten.`, pose: "hallo" }];
+        if (full) steps.push({ target: "strasse-knopf", text: "Deine **Kassen** sind voll. Hol dir das Geld ab, wenn du magst.", optional: true });
+        steps.push({ target: "station-aktuell", text: "Und hier geht es weiter: deine **nächste Station**.", optional: true, pose: "jubelt" });
+        playMuskat({ key: "zurueck", title: "Willkommen zurück", trigger: "", steps });
+    }, [away, shownWorld, streetInfo, playMuskat]);
 
     // Statusleiste und Overscroll-Hintergrund im dunklen Reise-Look (PWA).
     useEffect(() => {
@@ -439,7 +458,7 @@ function ReiseApp() {
                         </div>
                     </div>
                     <div className="mt-2 flex items-center gap-3">
-                    <button type="button" onClick={() => { if (profile) { tick(); setSheet("profile"); } }} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl text-left transition active:scale-[0.99]" aria-label="Deine Figur und dein Küchenprofil">
+                    <button type="button" data-tut="rang" onClick={() => { if (profile) { tick(); setSheet("profile"); } }} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl text-left transition active:scale-[0.99]" aria-label="Deine Figur und dein Küchenprofil">
                         <Avatar profile={profile} size={40} />
                         <div className="min-w-0 flex-1">
                             <div className="flex items-baseline justify-between gap-2">
@@ -454,7 +473,7 @@ function ReiseApp() {
                     </button>
                     {/* Straße und Safran neben Rang und XP: die Münze zeigt volle Kassen, ein Antippen des Safrans öffnet den Laden. */}
                     {profile && worlds?.length ? <StreetButton rank={progress.index} street={streetInfo} onOpen={(from) => openStreet({}, from)} /> : null}
-                    {profile && <SaffronBar onClick={() => { tick(); setSheet("shop"); }} className="shrink-0" />}
+                    {profile && <span data-tut="safran" className="shrink-0 rounded-full"><SaffronBar onClick={() => { tick(); setSheet("shop"); }} /></span>}
                     </div>
                 </div>
             </header>
@@ -480,9 +499,11 @@ function ReiseApp() {
                         : !shownWorld
                             ? <Centered><LoaderCircle size={28} className="animate-spin text-r-accent" aria-label="Lädt" /></Centered>
                             : <>
-                                <div className="mx-auto max-w-2xl px-5 pt-6">
+                                <div className="relative mx-auto max-w-2xl px-5 pt-6">
+                                    {/* Muskat schläft am Rand; antippen gibt einen Küchentipp. */}
+                                    <SleepyMuskat className="absolute top-1 right-2 z-10" />
                                     {/* Die Welt in einem Satz, darunter ihre Regeln als ruhige Zeile, das Thema als Textlink. */}
-                                    <p className="font-display text-[1.3rem] leading-snug text-r-ink">{shownWorld.tagline}</p>
+                                    <p className="pr-16 font-display text-[1.3rem] leading-snug text-r-ink">{shownWorld.tagline}</p>
                                     <MetaLine className="mt-2" items={[
                                         <><UtensilsCrossed size={14} className="text-r-accent" aria-hidden="true" />Jede Station: {shownWorld.meal}</>,
                                         ...compactRules(shownWorld.rules),
@@ -492,17 +513,17 @@ function ReiseApp() {
                                         {shownWorld.theme ? <><span aria-hidden="true">{shownWorld.theme.emoji}</span>Thema: {shownWorld.theme.label}</> : <><Palette size={15} aria-hidden="true" />Thema wählen</>}
                                         <ChevronDown size={15} className="-rotate-90 opacity-70" aria-hidden="true" />
                                     </button>
-                                    {shownWorld.course?.fork != null && <PathBar course={shownWorld.course} switching={switching} onSwitch={switchPath} onNew={() => openBranchSheet(null)} />}
+                                    {shownWorld.course?.fork != null && <div data-tut="wege"><PathBar course={shownWorld.course} switching={switching} onSwitch={switchPath} onNew={() => openBranchSheet(null)} /></div>}
                                     <AnimatePresence initial={false}>
                                         {shownWorld.course?.fork != null && shownWorld.course.paths.length === 1 && !forkLater.includes(shownWorld.id)
                                             && <ForkCard key="fork" course={shownWorld.course} onOpen={openBranchSheet} onLater={() => forkLaterFor(shownWorld.id)} />}
                                     </AnimatePresence>
                                     {(shownWorld.holiday || wishTarget) && <div className="mt-4 space-y-2">
-                                        {shownWorld.holiday && <Notice color="var(--r-gold)"
+                                        {shownWorld.holiday && <div data-tut="feiertag"><Notice color="var(--r-gold)"
                                             icon={<motion.span animate={{ rotate: [0, -10, 10, -6, 0] }} transition={{ duration: 1.2, repeat: Infinity, repeatDelay: 2.4 }} className="block text-2xl" aria-hidden="true">{shownWorld.holiday.emoji}</motion.span>}
-                                            title={`${shownWorld.holiday.label} steht an`} text={`Das nächste Gericht, das hier neu gekocht wird, ist ein Gericht ${shownWorld.holiday.occasion}.`} />}
-                                        {wishTarget && <Notice color="var(--r-gold)" icon={<Sparkles size={20} aria-hidden="true" />} title="Wunsch-Station frei"
-                                            text={`Wähl selbst, was du als ${stationLabel(wishTarget)} kochst.`} onClick={() => setSheet("wish")} />}
+                                            title={`${shownWorld.holiday.label} steht an`} text={`Das nächste Gericht, das hier neu gekocht wird, ist ein Gericht ${shownWorld.holiday.occasion}.`} /></div>}
+                                        {wishTarget && <div data-tut="wunsch"><Notice color="var(--r-gold)" icon={<Sparkles size={20} aria-hidden="true" />} title="Wunsch-Station frei"
+                                            text={`Wähl selbst, was du als ${stationLabel(wishTarget)} kochst.`} onClick={() => setSheet("wish")} /></div>}
                                     </div>}
                                 </div>
                                 <div className="mx-auto max-w-2xl pb-[calc(5rem+env(safe-area-inset-bottom))]">
@@ -592,7 +613,7 @@ function ReiseApp() {
                 </Sheet>}
                 {sheet === "profile" && profile && <Sheet key="profile" title={chef === "f" ? "Deine Köchin" : "Dein Koch"} onClose={() => setSheet(null)}>
                     {/* Die Spielerkarte: Figur mit Leuchtring, Rang groß, die XP-Leiste bis zum nächsten Rang. */}
-                    <div className="flex items-center gap-4">
+                    <div data-tut="profil" className="flex items-center gap-4">
                         <motion.span className="relative shrink-0" initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 18 }}>
                             <span aria-hidden="true" className="absolute -inset-3 rounded-full bg-[radial-gradient(circle,color-mix(in_oklab,var(--r-accent)_45%,transparent),transparent_70%)] blur-md" />
                             <Avatar profile={profile} size={84} />
@@ -625,6 +646,7 @@ function ReiseApp() {
                                 ? `${profile.wishes === 1 ? "Eine Station" : "Zwei Stationen"} pro Region wählst du selbst.${profile.wishes === 1 ? " Ab der Meisterprüfung zwei." : ""}`
                                 : "Ab der Gesellenprüfung wählst du pro Region eine Station selbst."} />
                     </section>
+                    <MuskatReplay notify={show} />
                     <SectionTitle className="mt-9">Küchenprofil</SectionTitle>
                     <p className="mt-1 text-sm leading-6 text-r-muted">Gilt für alle Welten. Die KI hält sich bei jedem Gericht daran.</p>
                     <KitchenProfileForm initial={profile} submitLabel="Speichern" onSubmit={async (input) => {
@@ -634,7 +656,7 @@ function ReiseApp() {
                         show("Küchenprofil gespeichert.");
                     }} />
                 </Sheet>}
-                {sheet === "lexicon" && <Sheet key="lexicon" title="Lexikon" onClose={() => setSheet(null)}><LexiconView /></Sheet>}
+                {sheet === "lexicon" && <Sheet key="lexicon" title="Lexikon" onClose={() => setSheet(null)}><div data-tut="lexikon"><LexiconView /></div></Sheet>}
                 {sheet === "branch" && shownWorld?.course?.fork != null && <Sheet key="branch" title="Neuer Zweig" onClose={() => setSheet(null)}>
                     <NewBranch world={shownWorld} initial={branchPick} onWorld={setWorld} onOpened={(next, title) => {
                         setWorld(next);
@@ -654,9 +676,9 @@ function ReiseApp() {
                     }} />
                 </Sheet>}
                 {sheet === "shop" && profile && <Sheet key="shop" title="Laden" onClose={() => setSheet(null)}>
-                    <Shop profile={profile} world={shownWorld} onProfile={setProfile} notify={show}
+                    <div data-tut="laden"><Shop profile={profile} world={shownWorld} onProfile={setProfile} notify={show}
                         onWorld={(next) => { setWorld(next); setWorlds((list) => list?.map((item) => item.id === next.id ? summarize(next) : item) ?? list); }}
-                        onWish={() => { setWishExtra(!shownWorld?.wish?.left); setSheet("wish"); }} />
+                        onWish={() => { setWishExtra(!shownWorld?.wish?.left); setSheet("wish"); }} /></div>
                 </Sheet>}
             </AnimatePresence>
 
@@ -668,6 +690,9 @@ function ReiseApp() {
             <AnimatePresence>
                 {gift > 0 && <GiftCard key="gift" amount={gift} onCollect={(from) => { saffron.fly(from, gift, (profile?.saffron ?? gift)); setGift(0); }} />}
             </AnimatePresence>
+
+            {/* Muskat über allem, was gerade offen ist. */}
+            <MuskatStage />
 
             {/* Über Station, Blättern und Straße (z-60/65/72), damit „Auf der Einkaufsliste“ oder „Gespeichert“ dort auch zu sehen ist. */}
             <div className="relative z-[78]"><Toast toast={toast} onDismiss={hide} lifted={layer !== null || street !== null} /></div>
@@ -709,7 +734,7 @@ function Avatar({ profile, size }: { profile: KitchenProfile | null; size: numbe
 
 /** Fähigkeiten mit Stufe (steigt nur) und Form (Schnitt der letzten drei Bewertungen). Schwache Form plant die KI erneut ein. */
 function Skills({ skills }: { skills: SkillInfo[] }) {
-    return <section className="mt-9">
+    return <section className="mt-9" data-tut={skills.length ? "faehigkeiten" : undefined}>
         <SectionTitle>Fähigkeiten</SectionTitle>
         {skills.length === 0
             ? <p className="mt-1.5 text-sm leading-6 text-r-muted">Noch keine. Jede Verkostung bewertet die Fähigkeiten der Station – so wachsen die Stufen.</p>
@@ -746,7 +771,7 @@ function Welcome({ chef, onCreate }: { chef: Chef; onCreate: () => void }) {
             <motion.span animate={{ y: [0, -6, 0] }} transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}><ChefPortrait rank={0} chef={chef} size={112} className="border-4 border-r-accent/70 shadow-[0_18px_40px_-14px_var(--r-accent)]" /></motion.span>
             <h1 className="mt-6 font-display text-[2.4rem] leading-[1.05] font-semibold text-r-ink">Deine Reise beginnt</h1>
             <p className="mt-3 text-[15px] leading-7 text-r-muted">Wähle ein Thema, und die KI baut dir eine Welt: Station für Station lernst du kochen – vom ersten Handgriff bis zu drei Sternen.</p>
-            <button type="button" onClick={onCreate} className="mt-8 flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-r-accent px-8 text-[15px] font-bold text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)] transition active:scale-[0.98]">
+            <button type="button" data-tut="erste-welt" onClick={onCreate} className="mt-8 flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-r-accent px-8 text-[15px] font-bold text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)] transition active:scale-[0.98]">
                 <Plus size={18} aria-hidden="true" />Erste Welt erschaffen
             </button>
         </motion.div>

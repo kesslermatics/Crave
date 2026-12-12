@@ -17,6 +17,9 @@ export type SubmitResult = { attempt_id: string; first_time: boolean; exam: bool
 export const reiseApi = {
     profile: () => api<KitchenProfile>("/reise/profile"),
     saveProfile: (body: ProfileInput) => api<KitchenProfile>("/reise/profile", { method: "PUT", body }),
+    /** Muskat: ein Tutorial ist gesehen (oder übersprungen) – bzw. soll beim nächsten Mal nochmal kommen. */
+    seeTutorial: (key: string) => api<void>(`/reise/tutorials/${key}`, { method: "POST" }),
+    replayTutorial: (key: string) => api<void>(`/reise/tutorials/${key}`, { method: "DELETE" }),
     worlds: () => api<WorldSummary[]>("/reise/worlds"),
     world: (id: string) => api<World>(`/reise/worlds/${id}`),
     checkWorld: (text: string) => api<WorldCheck>("/reise/worlds/check", { method: "POST", body: { text } }),

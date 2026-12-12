@@ -312,6 +312,8 @@ class LearnProfile(Base):
     # Phase 11, the empire: name, districts (managers, wishes, crowns), trucks, festival, projects, show, fame, titles,
     # cookbooks, Günther Gastro GmbH (app/imperium.py).
     empire: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Muskat, the kitchen cat: {"seen": {tutorial key: date}, "visit": last day the Reise was opened} (docs/reise.md → Muskat).
+    tutorials: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

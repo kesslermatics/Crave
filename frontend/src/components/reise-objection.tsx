@@ -61,7 +61,7 @@ export function TastingExtras({ attemptId, objectable, objection, review, jury, 
             <span>Die Kritik hängt jetzt in <span className="font-semibold text-r-ink">{review.restaurant.name}</span>: {review.restaurant.effect}.</span>
         </p>}
         {(objectable && !objection) || !review ? <div className="mt-2 border-t border-r-line/70">
-            {objectable && !objection && <button type="button" onClick={() => { tick(); setForm(true); }}
+            {objectable && !objection && <button type="button" data-tut="einspruch" onClick={() => { tick(); setForm(true); }}
                 className="flex min-h-16 w-full items-center gap-3.5 border-b border-r-line/70 py-3 text-left transition active:opacity-60">
                 <Gavel size={21} className="shrink-0 text-r-exam" aria-hidden="true" />
                 <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold text-r-ink">Einspruch einlegen</span><span className="block text-sm text-r-muted">Die Jury sieht nochmal hin – rauf oder runter.</span></span>

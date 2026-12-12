@@ -53,3 +53,6 @@ export function dive() { vibrate([6, 60, 9, 45, 14, 30, 22]); }
 
 /** Der große Moment – Rang-Aufstieg, Prüfung bestanden. */
 export function celebrate() { vibrate([12, 60, 12, 60, 28, 90, 60]); }
+
+/** Muskat schnurrt: viele winzige Pulse hintereinander. */
+export function purr() { vibrate([4, 26, 4, 26, 4, 26, 4, 26, 4, 26, 4, 26, 4, 26, 4]); }

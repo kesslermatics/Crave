@@ -74,7 +74,7 @@ export function PathBar({ course, switching, onSwitch, onNew }: {
  *  der KI als Liste und der Weg zum eigenen Spezialgebiet. */
 export function ForkCard({ course, onOpen, onLater }: { course: Course; onOpen: (option: number | null) => void; onLater: () => void }) {
     const reduceMotion = useReducedMotion();
-    return <motion.section initial={reduceMotion ? false : { opacity: 0, y: 14, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }}
+    return <motion.section data-tut="abzweigung" initial={reduceMotion ? false : { opacity: 0, y: 14, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }}
         transition={{ type: "spring", stiffness: 260, damping: 24 }}
         className="relative mt-5 overflow-hidden rounded-[1.75rem] bg-r-raised bg-[radial-gradient(circle_at_12%_0%,color-mix(in_oklab,var(--r-gold)_24%,transparent),transparent_62%)] p-5 shadow-[0_0_0_1px_color-mix(in_oklab,var(--r-gold)_35%,transparent),0_24px_50px_-30px_rgba(0,0,0,0.9)]">
         <button type="button" onClick={() => { tick(); onLater(); }} aria-label="Später" className="absolute top-3 right-3 grid h-9 w-9 place-items-center rounded-full text-r-muted transition active:scale-90">

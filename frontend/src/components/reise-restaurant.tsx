@@ -9,6 +9,8 @@ import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
 import { BOTTLENECKS, Bottleneck, COURSE_ORDER, DishCard, PRICES, PRICE_TIERS, Press, RestaurantDetail, Review, STAFF_ROLES, SUPPLIERS, ShopItem, StaffMember, StaffRole, interiorSrc, masterSrc } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
 import { BackButton, Burst, CyclingLine, DiveLayer, HoldButton, MetaLine, Notice, Plate, Point, SectionTitle, ease } from "@/components/reise-ui";
+import { MuskatCameo } from "@/components/reise-muskat";
+import { CHEERS, pick } from "@/lib/muskat";
 import { Price, SaffronBar, useSaffron } from "@/components/reise-saffron";
 import { Coin, EuroHud, Pips, ROLE_TONES, StaffPortrait, Storefront, StreetSheet, decimal, euro, hoursText, liveCash, plate, untilText, useEuro, useNow } from "@/components/reise-street-ui";
 import { BranchSection } from "@/components/reise-city";
@@ -162,7 +164,7 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
         <DiveLayer origin={origin} radius={radius} background={SKY} />
         <motion.div className="absolute inset-0 overflow-y-auto overscroll-contain" onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 12)}
             initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.25, duration: 0.3 } }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
-            <div className={`sticky top-0 z-20 flex items-center gap-3 border-b px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-2 transition-[background-color,border-color,backdrop-filter] duration-300 ${scrolled ? "border-r-line bg-r-bg/85 backdrop-blur-xl" : "border-transparent"}`}>
+            <div data-tut={detail?.phase === "ready" ? "restaurant-offen" : undefined} className={`sticky top-0 z-20 flex items-center gap-3 border-b px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-2 transition-[background-color,border-color,backdrop-filter] duration-300 ${scrolled ? "border-r-line bg-r-bg/85 backdrop-blur-xl" : "border-transparent"}`}>
                 <BackButton onClose={onClose} label="Zurück zur Straße" />
                 <span className="flex-1" />
                 <EuroHud />
@@ -247,7 +249,7 @@ function Register({ detail, cash, now, loadedAt, busy, registerRef, receipt, onR
     const ratio = detail.cap > 0 ? Math.min(1, cash / detail.cap) : 0;
     const exact = liveCash(detail, loadedAt, now);
     const left = profit > 0 ? Math.max(0, (detail.cap - exact) / profit) : 0;
-    return <section className="mt-8">
+    return <section data-tut="kasse" className="mt-8">
         <div className="flex items-end justify-between gap-4">
             <div className="min-w-0">
                 <p className="text-sm font-medium text-r-muted">Kasse</p>
@@ -329,7 +331,7 @@ function effectText(effect: RestaurantDetail["effects"][number]) {
 function Flow({ detail, now }: { detail: RestaurantDetail; now: number }) {
     const { limits, bottleneck } = detail.rates;
     const top = Math.max(...LIMIT_ORDER.map((key) => limits[key]), 1);
-    return <section className="mt-10">
+    return <section data-tut="engpass" className="mt-10">
         <SectionTitle aside="pro Stunde">Was gerade bremst</SectionTitle>
         <div className="relative mt-4 grid grid-cols-5 items-end gap-3" role="list">
             {LIMIT_ORDER.map((key, index) => {
@@ -363,7 +365,7 @@ function Flow({ detail, now }: { detail: RestaurantDetail; now: number }) {
 
 function Team({ detail, fresh, onHire, onPerson }: { detail: RestaurantDetail; fresh: string | null; onHire: () => void; onPerson: (person: StaffMember) => void }) {
     const count = detail.candidates.length;
-    return <section className="mt-10">
+    return <section data-tut="team" className="mt-10">
         <SectionTitle aside={`Löhne ${euro(detail.rates.wages)}/Std.`}>Dein Team</SectionTitle>
         <ul className="mt-2">
             {STAFF_ROLES.map((role) => <TeamRow key={role.key} role={role.key} name={role.group} what={role.what} detail={detail} fresh={fresh} onHire={onHire} onPerson={onPerson} />)}
@@ -572,7 +574,7 @@ function Quality({ detail, now, onCook }: { detail: RestaurantDetail; now: numbe
     const holding = Date.parse(detail.holds_until) > now;
     const atFloor = detail.standard <= detail.floor;
     const share = detail.standard > 0 ? Math.round((detail.quality / detail.standard) * 100) : 0;
-    return <section className="mt-10">
+    return <section data-tut="qualitaet" className="mt-10">
         <SectionTitle aside={<>Bestwert <span className="font-semibold text-r-ink">{detail.best}</span></>}>Qualität</SectionTitle>
         <div className="mt-2 flex items-end gap-4">
             <span className="font-display text-[3rem] leading-none font-semibold text-r-ink tabular-nums">{detail.quality}</span>
@@ -701,7 +703,7 @@ const TABS: { key: Tab; label: string }[] = [{ key: "overview", label: "Überbli
 function Tabs({ tab, onTab, detail }: { tab: Tab; onTab: (tab: Tab) => void; detail: RestaurantDetail }) {
     const unhappy = detail.staff.some((member) => member.warned);
     return <div role="tablist" className="mt-7 grid grid-cols-4 border-b border-r-line">
-        {TABS.map((item) => <button key={item.key} type="button" role="tab" aria-selected={tab === item.key} onClick={() => onTab(item.key)}
+        {TABS.map((item) => <button key={item.key} type="button" role="tab" data-tut={`tab-${item.key}`} aria-selected={tab === item.key} onClick={() => onTab(item.key)}
             className={`relative pb-3 text-[15px] font-semibold transition ${tab === item.key ? "text-r-ink" : "text-r-muted"}`}>
             {item.label}
             {item.key === "team" && unhappy && <span className="absolute top-0.5 ml-1 inline-block h-2 w-2 rounded-full bg-r-exam shadow-[0_0_8px_var(--r-exam)]" aria-label="jemand ist unzufrieden" />}
@@ -743,7 +745,7 @@ function Room({ detail, bought }: { detail: RestaurantDetail; bought: string | n
     const top = (point: readonly number[]) => `${point[0]},${point[1] - ROOM.wall}`;
     const wallSkew = Math.atan2(right[1] - back[1], right[0] - back[0]) * (180 / Math.PI);
     const firstTable = TABLE_GRID[0];
-    return <section className="mt-6">
+    return <section data-tut="raum" className="mt-6">
         <div className="relative mx-auto w-full max-w-[350px]" style={{ aspectRatio: `${ROOM.w} / ${ROOM.h}` }}>
             <svg viewBox={`0 0 ${ROOM.w} ${ROOM.h}`} className="absolute inset-0 h-full w-full" aria-hidden="true">
                 <defs>
@@ -820,7 +822,7 @@ const SHOP_GROUPS: { key: ShopItem["group"]; title: string }[] = [
 
 /** Der Laden für den Gastraum: klein anfangen, sich hocharbeiten. */
 function Shop({ detail, busy, onBuy }: { detail: RestaurantDetail; busy: boolean; onBuy: (key: string) => void }) {
-    return <section className="mt-8">
+    return <section className="mt-8" data-tut="einrichten">
         <SectionTitle aside={<span className="inline-flex items-center gap-1 tabular-nums"><Coin size={15} />{euro(detail.euro)}</span>}>Einrichten</SectionTitle>
         <p className="mt-1 text-sm leading-6 text-r-muted">Alles aus der Kasse deiner Straße. Was die Küche schneller macht, zahlt sich aus – die Deko macht das Lokal schöner und den Ruf besser.</p>
         {SHOP_GROUPS.map((group) => <div key={group.key} className="mt-5">
@@ -930,7 +932,7 @@ function MenuTab({ detail, onEdit }: { detail: RestaurantDetail; onEdit: () => v
     const reduceMotion = useReducedMotion();
     const { menu } = detail;
     const review = menu.review;
-    return <section className="mt-6">
+    return <section data-tut="speisekarte" className="mt-6">
         <motion.div className="relative mx-auto w-full max-w-[22rem]" initial={reduceMotion ? false : { opacity: 0, y: 16, rotate: 1.5 }} animate={{ opacity: 1, y: 0, rotate: 0.6 }} transition={{ type: "spring", stiffness: 220, damping: 18 }}>
             <div className="bg-[#f6efe0] px-6 pt-6 pb-5 text-[#2a1f14] shadow-[0_24px_40px_-18px_rgba(0,0,0,0.85)]">
                 <p className="text-center text-[10px] font-bold tracking-[0.28em] uppercase opacity-60">Speisekarte</p>
@@ -962,7 +964,7 @@ function MenuTab({ detail, onEdit }: { detail: RestaurantDetail; onEdit: () => v
         <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={onEdit}
             className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-r-gold/60 text-[15px] font-bold text-r-gold">Karte zusammenstellen</motion.button>
 
-        <div className="mt-10">
+        <div className="mt-10" data-tut="menue-jury">
             <SectionTitle aside={review?.chemistry !== undefined && review?.chemistry !== null ? <span className="tabular-nums">Chemie <span className="font-display text-lg font-semibold text-r-gold">{String(review.chemistry).replace(".", ",")}</span></span> : undefined}>Die Menü-Jury</SectionTitle>
             {review?.pending
                 ? <div className="mt-3 flex items-center gap-3 text-sm text-r-muted"><LoaderCircle size={18} className="shrink-0 animate-spin text-r-gold" aria-hidden="true" /><CyclingLine lines={MENU_LINES} every={2200} /></div>
@@ -1005,7 +1007,7 @@ function Lab({ detail, busy, onDevelop }: { detail: RestaurantDetail; busy: bool
     const [idea, setIdea] = useState("");
     const [course, setCourse] = useState("dessert");
     const short = detail.lab_cost > detail.euro;
-    return <div className="mt-2 rounded-[1.4rem] bg-[radial-gradient(circle_at_15%_0%,rgba(95,176,216,0.18),transparent_60%)] px-4 pt-4 pb-4 shadow-[inset_0_0_0_1px_rgba(95,176,216,0.25)]">
+    return <div data-tut="testkueche" className="mt-2 rounded-[1.4rem] bg-[radial-gradient(circle_at_15%_0%,rgba(95,176,216,0.18),transparent_60%)] px-4 pt-4 pb-4 shadow-[inset_0_0_0_1px_rgba(95,176,216,0.25)]">
         <p className="flex items-center gap-2 font-display text-lg font-semibold text-r-ink"><span aria-hidden="true">🧪</span>Testküche</p>
         <p className="mt-1 text-sm leading-6 text-r-muted">Ein eigenes Gericht, das auf keiner Weltkarte vorkommt: Die Küche entwickelt das Rezept, du kochst es wie eine Station, und danach darf es auf die Karte.</p>
         <input value={idea} onChange={(event) => setIdea(event.target.value)} maxLength={80} placeholder="Deine Idee, z. B. Tiramisu mit Espresso"
@@ -1090,7 +1092,7 @@ export function MichelinStars({ count, size = 16, className = "" }: { count: num
 /** Die Sterne des Lokals: drei Plätze, die sich füllen; der letzte Besuch des Inspektors und was der nächste Stern braucht. */
 function Michelin({ detail }: { detail: RestaurantDetail }) {
     const next = detail.next_star;
-    return <section className="mt-10">
+    return <section data-tut="michelin" className="mt-10">
         <SectionTitle aside={`${detail.michelin} von 3`}>Sterne vom Inspektor</SectionTitle>
         <div className="mt-3 flex gap-2" aria-hidden="true">
             {[1, 2, 3].map((star) => <Star key={star} size={30} className={star <= detail.michelin ? "fill-r-gold text-r-gold drop-shadow-[0_0_10px_rgba(240,180,41,0.7)]" : "fill-transparent text-r-line"} />)}
@@ -1121,6 +1123,13 @@ function Michelin({ detail }: { detail: RestaurantDetail }) {
 export function InspectionLetter({ name, inspection, onClose }: { name: string; inspection: NonNullable<RestaurantDetail["inspection"]>; onClose: () => void }) {
     const reduceMotion = useReducedMotion();
     useEffect(() => { const timer = window.setTimeout(inspection.passed ? celebrate : thud, 600); return () => window.clearTimeout(timer); }, [inspection.passed]);
+    // Ein neuer Stern: Muskat jubelt mit.
+    const [cheer, setCheer] = useState<string | null>(null);
+    useEffect(() => {
+        if (!inspection.passed) return;
+        const timer = window.setTimeout(() => setCheer(pick(CHEERS.stern)), 1400);
+        return () => window.clearTimeout(timer);
+    }, [inspection.passed]);
     return <motion.div className="fixed inset-0 z-[90] grid place-items-center bg-black/65 px-6 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
         <motion.div role="dialog" aria-modal="true" aria-label="Post vom Inspektor" className="relative w-full max-w-sm"
             initial={reduceMotion ? false : { y: 80, rotate: 6, scale: 0.9 }} animate={{ y: 0, rotate: -1, scale: 1 }} exit={{ y: 40, opacity: 0 }} transition={{ type: "spring", stiffness: 260, damping: 18 }}>
@@ -1138,6 +1147,7 @@ export function InspectionLetter({ name, inspection, onClose }: { name: string; 
             <button type="button" onClick={() => { tick(); onClose(); }}
                 className="mt-4 min-h-14 w-full rounded-full bg-r-gold text-[15px] font-bold text-[#2a1a05] shadow-[0_14px_34px_-12px_var(--r-gold)]">{inspection.passed ? "Großartig!" : "Weiter"}</button>
         </motion.div>
+        {cheer && <MuskatCameo pose="jubelt" text={cheer} delay={0.2} />}
     </motion.div>;
 }
 

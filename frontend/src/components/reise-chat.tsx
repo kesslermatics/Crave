@@ -20,7 +20,7 @@ const STARTERS = [
 
 /** Knopf für den Chat in der unteren Leiste der Station; zeigt, wie viele Nachrichten schon da sind. */
 export function ChatButton({ count, onClick }: { count: number; onClick: () => void }) {
-    return <button type="button" onClick={() => { tick(); onClick(); }} aria-label={count ? `Chat mit deinem Ausbilder, ${count} Nachrichten` : "Frag deinen Ausbilder"}
+    return <button type="button" data-tut="chat" onClick={() => { tick(); onClick(); }} aria-label={count ? `Chat mit deinem Ausbilder, ${count} Nachrichten` : "Frag deinen Ausbilder"}
         className="relative grid h-14 w-14 shrink-0 place-items-center rounded-full border border-r-line bg-r-raised text-r-ink transition active:scale-90">
         <MessageCircle size={20} aria-hidden="true" />
         {count > 0 && <span className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-r-accent px-1 text-[10px] font-bold text-r-on-accent tabular-nums">{count}</span>}
