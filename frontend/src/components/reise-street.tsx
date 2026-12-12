@@ -3,7 +3,7 @@
 import { ReactNode, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 /* eslint-disable @next/next/no-img-element -- Günthers Ladenfront ist eine generierte Data-URL, seine Figur ein kleines festes Bild */
-import { Bus, Check, ChefHat, ChevronRight, Flame, GraduationCap, Hammer, LoaderCircle, Lock, Plus, RotateCcw, Store, Swords, Users } from "lucide-react";
+import { Bus, Check, ChefHat, ChevronRight, Flame, GraduationCap, Hammer, LoaderCircle, Lock, Map as MapIcon, Plus, RotateCcw, Store, Swords, Users } from "lucide-react";
 
 import { celebrate, pop, success, thud, tick, warn } from "@/lib/haptics";
 import { EligibleDish, GuentherShop, ProbeResult, Restaurant, RestaurantDetail, STAR_RANK_TEXT, School, ScoutOffer, START_CAPITAL, STREET_LOTS, StarRank, Street, StreetEvent, VisitKey, guentherFigure, nextLotRank, rivalSrc, streetSlots } from "@/lib/reise";
@@ -15,6 +15,8 @@ import { VisitorIcon } from "@/components/reise-visit";
 import { InspectionLetter, MichelinStars, RestaurantView } from "@/components/reise-restaurant";
 import { Opening } from "@/components/reise-opening";
 import { SCHOOL_LOT_WIDTH, SchoolLot, SchoolView } from "@/components/reise-school";
+import { CityView } from "@/components/reise-city";
+import type { OpeningPlace } from "@/components/reise-opening";
 
 /**
  * „Deine Straße“ (Phase 9): Restaurants aus Drei-Sterne-Gerichten. Eine Abendstraße zum Wischen – Ladenfronten,
@@ -75,6 +77,10 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
     // Die Kochschule: ihr Stand fürs Haus in der Straße (ein Fenster leuchtet, wenn ein Kurs läuft) und ihre Ebene.
     const [school, setSchool] = useState<School | null>(null);
     const [schoolFrom, setSchoolFrom] = useState<Point | null>(null);
+    // Phase 11: welches Viertel die Straße zeigt, der Stadtplan und wo ein neues Lokal eröffnet.
+    const [district, setDistrict] = useState("altstadt");
+    const [cityFrom, setCityFrom] = useState<Point | null>(null);
+    const [place, setPlace] = useState<OpeningPlace | null>(null);
     const bubbles = useRef(new Map<string, HTMLElement>());
     const now = useNow(5000);
 
@@ -176,20 +182,33 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
         setDetail({ id: restaurant.id, origin: centerOf(from), hire: false });
     }
 
-    function openLot() {
+    const here = street?.districts?.find((item) => item.key === district) ?? null;
+    async function openLot(flagship = false) {
         if (!street) return;
         tick();
+        if (flagship) {
+            // Das Flaggschiff eröffnet aus einer Goldkarte der Kochschule, die noch kein Lokal ist.
+            const taken = new Set(street.restaurants.map((item) => item.stage_id));
+            const golds = (await reiseApi.empireCards().catch(() => ({ cards: [] }))).cards.filter((card) => card.gold && !taken.has(card.stage_id))
+                .map((card) => ({ stage_id: card.stage_id, title: card.title, emoji: card.emoji, image: card.image, score: card.best, world: card.world }));
+            if (!golds.length) { warn(); notify("Fürs Flaggschiff brauchst du eine Goldkarte aus der Kochschule, die noch kein Lokal ist."); return; }
+            setPlace({ key: "villen", name: "Villenviertel", price: 4000, free: 1, flagship: true, golds });
+            setOpening({ stageId: null });
+            return;
+        }
         if (!street.eligible.length) {
             warn();
             notify("Dafür brauchst du ein Gericht mit drei Sternen (88 Punkte).");
             return;
         }
+        setPlace(district === "altstadt" || !here ? null : { key: district, name: here.name, price: 4000, free: Math.max(0, here.lots - here.used), flagship: false });
         setOpening({ stageId: street.eligible.length === 1 ? street.eligible[0].stage_id : null });
     }
 
-    const slots = street?.slots ?? streetSlots(rank);
-    const restaurants = street?.restaurants ?? [];
-    const free = Math.max(0, slots - restaurants.length);
+    const allRestaurants = street?.restaurants ?? [];
+    const restaurants = allRestaurants.filter((restaurant) => (restaurant.district ?? "altstadt") === district);
+    const slots = district === "altstadt" ? street?.slots ?? streetSlots(rank) : here?.lots ?? 0;
+    const free = Math.max(0, slots - restaurants.filter((restaurant) => !restaurant.flagship).length);
     const profit = restaurants.reduce((sum, restaurant) => sum + (restaurant.phase === "ready" ? Math.max(0, restaurant.rates.profit) : 0), 0);
     const waiting = restaurants.reduce((sum, restaurant) => sum + Math.floor(liveCash(restaurant, loadedAt, now)), 0);
     const nextMilestone = street?.milestones.find((milestone) => !milestone.reached) ?? null;
@@ -200,12 +219,19 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
             initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.25, duration: 0.3 } }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
             <div className={`sticky top-0 z-20 flex items-center gap-3 border-b px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-2 transition-[background-color,border-color,backdrop-filter] duration-300 ${scrolled ? "border-r-line bg-r-bg/85 backdrop-blur-xl" : "border-transparent"}`}>
                 <BackButton onClose={onClose} label="Zurück zur Reise" />
-                <h1 className="min-w-0 flex-1 truncate font-display text-xl font-semibold text-r-ink">Deine Straße</h1>
+                <h1 className="min-w-0 flex-1 truncate font-display text-xl font-semibold text-r-ink">{district === "altstadt" ? "Deine Straße" : here?.name ?? "Deine Straße"}</h1>
                 <span data-euro-hud=""><EuroHud /></span>
                 <SaffronBar />
             </div>
 
-            <Scene street={street} rank={rank} now={now} loadedAt={loadedAt} bubbles={bubbles} school={school}
+            {/* Der Stadtplan (Phase 11): ein schwebender Knopf oben links im Himmel der Szene. */}
+            {(street?.slots ?? 0) > 0 && <div className="relative z-10 mx-auto h-0 max-w-2xl">
+                <motion.button type="button" whileTap={{ scale: 0.94 }} onClick={(event) => { tick(); setCityFrom(centerOf(event.currentTarget)); }} aria-label="Stadtplan öffnen"
+                    className="absolute top-3 left-4 flex min-h-10 items-center gap-2 rounded-full bg-r-bg/70 py-1.5 pr-4 pl-3 text-sm font-semibold text-r-gold shadow-[0_10px_24px_-10px_rgba(0,0,0,0.8)] ring-1 ring-r-gold/40 backdrop-blur">
+                    <MapIcon size={17} aria-hidden="true" />{district === "altstadt" ? "Stadtplan" : `${here?.short ?? "Stadt"} · Stadtplan`}
+                </motion.button>
+            </div>}
+            <Scene key={district} street={street} district={district} rank={rank} now={now} loadedAt={loadedAt} bubbles={bubbles} school={school}
                 onCollect={(restaurant, from) => { tick(); collect(restaurant, from); }} onOpen={openDetail} onLot={openLot} onRival={(id) => { tick(); setRivalSheet(id); }}
                 onSchool={(from) => setSchoolFrom(centerOf(from))} />
 
@@ -228,7 +254,7 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
                                                 : "Deine Straße macht sich bereit."}
                                     </p>
                                     {restaurants.length > 0 && <MetaLine className="mt-2" items={[
-                                        `${restaurants.length} von ${STREET_LOTS} Plätzen`,
+                                        `${restaurants.length} von ${district === "altstadt" ? STREET_LOTS : slots} Plätzen`,
                                         street.total > 0 && `${euro(street.total)} eingenommen`,
                                         nextMilestone && <>Bei {euro(nextMilestone.euro)}<SaffronIcon size={14} />+{nextMilestone.saffron}</>,
                                     ]} />}
@@ -255,11 +281,11 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
                                 {free > 0 && <section className="mt-9">
                                     <SectionTitle icon={<Plus size={20} className="text-r-gold" aria-hidden="true" />} aside={`${free} ${free === 1 ? "Platz" : "Plätze"} frei`}>Neues Restaurant</SectionTitle>
                                     <p className="mt-1.5 text-sm leading-6 text-r-muted">
-                                        Aus einem Drei-Sterne-Gericht wird ein Lokal, das nur dieses Gericht verkauft. Eröffnen kostet <Price amount={street.open_price} className="font-semibold text-r-ink" />
+                                        Aus einem Drei-Sterne-Gericht wird ein Lokal, das nur dieses Gericht verkauft. Eröffnen kostet {district === "altstadt" ? <Price amount={street.open_price} className="font-semibold text-r-ink" /> : <span className="font-semibold text-r-ink">{euro(4000)}</span>}
                                         {street.first ? <>, dazu gibt es {euro(START_CAPITAL)} Startkapital und den ersten Koch gratis.</> : "."}
                                     </p>
                                     {street.eligible.length
-                                        ? <ul className="mt-2">{street.eligible.map((dish) => <DishRow key={dish.stage_id} dish={dish} onPick={() => { tick(); setOpening({ stageId: dish.stage_id }); }} />)}</ul>
+                                        ? <ul className="mt-2">{street.eligible.map((dish) => <DishRow key={dish.stage_id} dish={dish} onPick={() => { tick(); setPlace(district === "altstadt" || !here ? null : { key: district, name: here.name, price: 4000, free, flagship: false }); setOpening({ stageId: dish.stage_id }); }} />)}</ul>
                                         : <Notice className="mt-3" icon={<ChefHat size={20} aria-hidden="true" />} title="Noch kein Gericht mit drei Sternen"
                                             text="Ab 88 Punkten an einer Station kommt ein Scout vorbei – und das Gericht kann ein Restaurant werden." />}
                                 </section>}
@@ -285,7 +311,9 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
                     }} />;
             })()}
             {schoolFrom && <SchoolView key="school" origin={schoolFrom} onClose={() => { setSchoolFrom(null); load(); }} onCook={onCook} notify={notify} />}
-            {opening && street && <Opening key="opening" street={street} stageId={opening.stageId} onClose={() => { setOpening(null); load(); }} onStreet={apply}
+            {cityFrom && <CityView key="city" origin={cityFrom} onClose={() => { setCityFrom(null); load(); }} onCook={onCook} notify={notify}
+                onStreet={(key) => { setDistrict(key); setCityFrom(null); load(); }} />}
+            {opening && street && <Opening key="opening" street={street} stageId={opening.stageId} place={place} onClose={() => { setOpening(null); setPlace(null); load(); }} onStreet={apply}
                 onDone={(id) => { setOpening(null); setDetail({ id, origin: { x: window.innerWidth / 2, y: window.innerHeight / 3 }, hire: true }); }} />}
         </AnimatePresence>
     </motion.div>;
@@ -295,30 +323,34 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
 
 /** Die Abendstraße: Himmel mit Sternen und Mond, eine Silhouette der Stadt (zieht langsamer mit), die Lokale mit
  *  Laternen dazwischen, freie und gesperrte Plätze, ganz unten der Bürgersteig. */
-function Scene({ street, rank, now, loadedAt, bubbles, school, onCollect, onOpen, onLot, onRival, onSchool }: {
-    street: Street | null; rank: number; now: number; loadedAt: number; bubbles: React.RefObject<Map<string, HTMLElement>>; school: School | null;
-    onCollect: (restaurant: Restaurant, from: Element) => void; onOpen: (restaurant: Restaurant, from: Element) => void; onLot: () => void; onRival: (id: string) => void;
+function Scene({ street, district, rank, now, loadedAt, bubbles, school, onCollect, onOpen, onLot, onRival, onSchool }: {
+    street: Street | null; district: string; rank: number; now: number; loadedAt: number; bubbles: React.RefObject<Map<string, HTMLElement>>; school: School | null;
+    onCollect: (restaurant: Restaurant, from: Element) => void; onOpen: (restaurant: Restaurant, from: Element) => void; onLot: (flagship?: boolean) => void; onRival: (id: string) => void;
     onSchool: (from: Element) => void;
 }) {
     const reduceMotion = useReducedMotion();
     const scroller = useRef<HTMLDivElement>(null);
     const { scrollX } = useScroll({ container: scroller });
     const skyline = useTransform(scrollX, (value) => value * 0.55);
-    const slots = street?.slots ?? streetSlots(rank);
-    const restaurants = street?.restaurants ?? [];
+    const altstadt = district === "altstadt";
+    const here = street?.districts?.find((item) => item.key === district) ?? null;
+    const slots = altstadt ? street?.slots ?? streetSlots(rank) : here?.lots ?? 0;
+    const restaurants = (street?.restaurants ?? []).filter((restaurant) => (restaurant.district ?? "altstadt") === district);
+    const regular = restaurants.filter((restaurant) => !restaurant.flagship).length;
     const lockedTitle = street?.next_slot?.title ?? null;
-    type Lot = { kind: "school" } | { kind: "restaurant"; restaurant: Restaurant } | { kind: "guenther"; shop: GuentherShop } | { kind: "free" } | { kind: "locked"; title: string | null; next: boolean };
+    type Lot = { kind: "school" } | { kind: "restaurant"; restaurant: Restaurant } | { kind: "guenther"; shop: GuentherShop } | { kind: "free"; flagship?: boolean } | { kind: "locked"; title: string | null; next: boolean };
     // Günthers Läden stehen direkt neben dem Lokal, dem sie die Gäste wegnehmen.
     const shops = street?.guenther ?? [];
     // Die Kochschule steht fest am Anfang der Straße, sobald die Straße offen ist.
     const lots: Lot[] = [
-        ...(slots > 0 ? [{ kind: "school" } as Lot] : []),
+        ...(altstadt && slots > 0 ? [{ kind: "school" } as Lot] : []),
         ...restaurants.flatMap((restaurant): Lot[] => {
             const shop = shops.find((item) => item.restaurant_id === restaurant.id);
             return shop ? [{ kind: "restaurant", restaurant }, { kind: "guenther", shop }] : [{ kind: "restaurant", restaurant }];
         }),
-        ...Array.from({ length: Math.max(0, slots - restaurants.length) }, (): Lot => ({ kind: "free" })),
-        ...Array.from({ length: Math.max(0, STREET_LOTS - Math.max(slots, restaurants.length)) }, (_, index): Lot => ({ kind: "locked", title: index === 0 ? lockedTitle ?? lotTitle(rank) : null, next: index === 0 })),
+        ...Array.from({ length: Math.max(0, slots - regular) }, (): Lot => ({ kind: "free" })),
+        ...(here?.flagship_lot ? [{ kind: "free", flagship: true } as Lot] : []),
+        ...(altstadt ? Array.from({ length: Math.max(0, STREET_LOTS - Math.max(slots, restaurants.length)) }, (_, index): Lot => ({ kind: "locked", title: index === 0 ? lockedTitle ?? lotTitle(rank) : null, next: index === 0 })) : []),
     ];
     const width = 48 + lots.reduce((sum, lot) => sum + LOT_WIDTH[lot.kind], 0) + (lots.length - 1) * LOT_WIDTH.lamp;
 
@@ -335,13 +367,13 @@ function Scene({ street, rank, now, loadedAt, bubbles, school, onCollect, onOpen
                             : lot.kind === "restaurant"
                             ? <RestaurantLot restaurant={lot.restaurant} cash={Math.floor(liveCash(lot.restaurant, loadedAt, now))} index={index} bubbles={bubbles} onCollect={onCollect} onOpen={onOpen} />
                             : lot.kind === "guenther" ? <GuentherLot shop={lot.shop} rank={rank} onOpen={() => onRival(lot.shop.id)} />
-                            : lot.kind === "free" ? <FreeLot onClick={onLot} /> : <LockedLot title={lot.title} />}
+                            : lot.kind === "free" ? <FreeLot flagship={lot.flagship} onClick={() => onLot(lot.flagship)} /> : <LockedLot title={lot.title} />}
                     </div>)}
                 </div>
             </div>
         </div>
     </div>
-    {slots > 0 && <StreetPlan lots={lots.map((lot) => lot.kind === "restaurant" ? { kind: lot.kind, emoji: lot.restaurant.emoji, label: lot.restaurant.name || "Neues Restaurant" }
+    {(slots > 0 || !altstadt) && <StreetPlan lots={lots.map((lot) => lot.kind === "restaurant" ? { kind: lot.kind, emoji: lot.restaurant.emoji, label: lot.restaurant.name || "Neues Restaurant" }
         : lot.kind === "guenther" ? { kind: lot.kind, emoji: "", label: lot.shop.name } : { kind: lot.kind, emoji: "", label: lot.kind === "school" ? "Kochschule" : lot.kind === "free" ? "Freier Platz" : "Gesperrter Platz" })}
         total={Math.max(width, 390)} scroller={scroller} scrollX={scrollX} />}
     </>;
@@ -507,9 +539,9 @@ function Walkers({ count, seed }: { count: number; seed: number }) {
 }
 
 /** Ein freier Platz: gestrichelter Umriss hinter einem kleinen Zaun, ein Plus, das atmet. */
-function FreeLot({ onClick }: { onClick: () => void }) {
+function FreeLot({ onClick, flagship = false }: { onClick: () => void; flagship?: boolean }) {
     const reduceMotion = useReducedMotion();
-    return <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.95 }} className="flex shrink-0 flex-col items-center" style={{ width: LOT_WIDTH.free }} aria-label="Freier Platz – Restaurant eröffnen">
+    return <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.95 }} className="flex shrink-0 flex-col items-center" style={{ width: LOT_WIDTH.free }} aria-label={flagship ? "Platz fürs Flaggschiff – eröffnen" : "Freier Platz – Restaurant eröffnen"}>
         <span className="relative block h-[150px] w-[130px]">
             <span className="absolute inset-x-2 bottom-3 top-6 rounded-t-[1.6rem] rounded-b-md border-2 border-dashed border-r-gold/45 bg-[#1c140e]/85" />
             <motion.span className="absolute top-[42%] left-1/2 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-r-gold/15 text-r-gold shadow-[0_0_24px_rgba(240,180,41,0.35)]"
@@ -520,8 +552,8 @@ function FreeLot({ onClick }: { onClick: () => void }) {
             <span className="absolute inset-x-0 bottom-[10px] h-[2px] bg-[#8a6a4a]" />
         </span>
         <span className="block h-[34px] text-center">
-            <span className="block text-[13px] leading-4 font-semibold text-r-gold">Freier Platz</span>
-            <span className="block text-[11px] leading-4 text-r-muted">Eröffnen</span>
+            <span className="block text-[13px] leading-4 font-semibold text-r-gold">{flagship ? "Flaggschiff" : "Freier Platz"}</span>
+            <span className="block text-[11px] leading-4 text-r-muted">{flagship ? "Aus einer Goldkarte" : "Eröffnen"}</span>
         </span>
     </motion.button>;
 }

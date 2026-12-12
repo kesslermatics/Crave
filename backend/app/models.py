@@ -309,6 +309,9 @@ class LearnProfile(Base):
     # The Kochschule (Meisterkurse): {"courses": {course key: {"bought", "phase": planning | ready | failed, "error",
     # "region_id", "done", "score", "attempt_id", "stage_id"}}, "gear": {master key: date}} (app/kochschule.py).
     school: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Phase 11, the empire: name, districts (managers, wishes, crowns), trucks, festival, projects, show, fame, titles,
+    # cookbooks, Günther Gastro GmbH (app/imperium.py).
+    empire: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -444,7 +447,8 @@ class LearnRestaurant(Base):
     The economy is settled lazily (computed_at): every read or change first books the hours since then."""
 
     __tablename__ = "learn_restaurants"
-    __table_args__ = (Index("ix_learn_restaurants_user_stage", "user_id", "stage_id", unique=True),)
+    # One restaurant per dish – its branches (Filialen, phase 11) share the dish.
+    __table_args__ = (Index("ix_learn_restaurants_user_stage_main", "user_id", "stage_id", unique=True, postgresql_where=text("branch_of IS NULL")),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -495,6 +499,13 @@ class LearnRestaurant(Base):
     # menu jury's last verdict ({headline, chemistry, categories, judges, date, pending}).
     menu: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     menu_review: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    # Phase 11, the empire: the district it stands in (backend/app/stadt.py), the restaurant it is a branch of, what the
+    # empire adds to it ({"demand", "kitchen", "ingredients", "revenue"} from projects, fame and the finale, kept fresh
+    # by imperium.sync_perks) and whether it is the flagship.
+    district: Mapped[str] = mapped_column(String(16), nullable=False, default="altstadt", server_default="altstadt")
+    branch_of: Mapped[UUID | None] = mapped_column(Uuid)
+    perks: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    flagship: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

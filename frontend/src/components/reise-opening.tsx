@@ -25,12 +25,16 @@ const message = (error: unknown) => error instanceof Error ? error.message : "Da
 
 type Phase = "pick" | "confirm" | "building" | "ribbon";
 
-export function Opening({ street, stageId, onClose, onStreet, onDone }: {
-    street: Street; stageId: string | null; onClose: () => void; onStreet: (street: Street) => void; onDone: (restaurantId: string) => void;
+/** Wo eröffnet wird (Phase 11): ein Viertel gegen Euro statt Safran, oder das Flaggschiff aus einer Goldkarte. */
+export type OpeningPlace = { key: string; name: string; price: number; free: number; flagship: boolean; golds?: EligibleDish[] };
+
+export function Opening({ street, stageId, place = null, onClose, onStreet, onDone }: {
+    street: Street; stageId: string | null; place?: OpeningPlace | null; onClose: () => void; onStreet: (street: Street) => void; onDone: (restaurantId: string) => void;
 }) {
     const saffron = useSaffron();
-    const free = Math.max(0, street.slots - street.restaurants.length);
-    const preset = stageId ? street.eligible.find((dish) => dish.stage_id === stageId) ?? null : null;
+    const free = place ? place.free : Math.max(0, street.slots - street.restaurants.filter((item) => (item.district ?? "altstadt") === "altstadt").length);
+    const dishes = place?.flagship ? place.golds ?? [] : street.eligible;
+    const preset = stageId ? dishes.find((dish) => dish.stage_id === stageId) ?? null : null;
     const [dish, setDish] = useState<EligibleDish | null>(preset);
     const [phase, setPhase] = useState<Phase>(preset && free > 0 ? "confirm" : "pick");
     const [restaurantId, setRestaurantId] = useState<string | null>(null);
@@ -48,8 +52,8 @@ export function Opening({ street, stageId, onClose, onStreet, onDone }: {
         setPhase("building");
         setError(null);
         try {
-            const next = await reiseApi.openRestaurant(dish.stage_id);
-            saffron.spend(street.open_price, next.saffron);
+            const next = await reiseApi.openRestaurant(dish.stage_id, place?.key ?? "altstadt", place?.flagship ?? false);
+            if (!place) saffron.spend(street.open_price, next.saffron);
             onStreet(next);
             setRestaurantId(next.opened ?? null);
             success();
@@ -82,13 +86,13 @@ export function Opening({ street, stageId, onClose, onStreet, onDone }: {
         <div className="mx-auto flex min-h-[calc(100%-4.5rem)] max-w-xl flex-col px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
             <AnimatePresence mode="wait">
                 {shown === "pick" && <motion.div key="pick" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.3 }}>
-                    <h1 className="mt-2 font-display text-[2rem] leading-tight font-semibold text-r-ink">Welches Gericht bekommt ein Restaurant?</h1>
-                    <p className="mt-2 text-sm leading-6 text-r-muted">Alle deine Gerichte mit drei Sternen. Das Lokal verkauft nur dieses eine – und dein Team kocht es so gut wie du.</p>
+                    <h1 className="mt-2 font-display text-[2rem] leading-tight font-semibold text-r-ink">{place?.flagship ? "Welche Goldkarte führt dein Flaggschiff an?" : `Welches Gericht bekommt ein Restaurant${place ? ` in ${place.name}` : ""}?`}</h1>
+                    <p className="mt-2 text-sm leading-6 text-r-muted">{place?.flagship ? "Deine Meisterstücke aus der Kochschule. Auf seine Karte kommen nur Goldkarten." : "Alle deine Gerichte mit drei Sternen. Das Lokal verkauft nur dieses eine – und dein Team kocht es so gut wie du."}</p>
                     {notice && <p className="mt-3 text-sm font-semibold text-r-exam">{notice}</p>}
                     {free === 0
                         ? <p className="mt-6 font-display text-xl text-r-ink">Erst mit dem nächsten Rang wird ein Platz frei.</p>
                         : <ul className="mt-4">
-                            {street.eligible.map((item) => <li key={item.stage_id} className="border-b border-r-line/70 last:border-b-0">
+                            {dishes.map((item) => <li key={item.stage_id} className="border-b border-r-line/70 last:border-b-0">
                                 <button type="button" onClick={() => { tick(); setDish(item); setPhase("confirm"); }} className="flex w-full items-center gap-3.5 py-3 text-left transition active:opacity-70">
                                     <span className="block h-14 w-14 shrink-0 overflow-hidden rounded-full"><Plate emoji={item.emoji} image={item.image} size={56} /></span>
                                     <span className="min-w-0 flex-1">
@@ -101,7 +105,7 @@ export function Opening({ street, stageId, onClose, onStreet, onDone }: {
                         </ul>}
                 </motion.div>}
 
-                {shown === "confirm" && dish && <Confirm key="confirm" dish={dish} street={street} first={first} error={error} onOpen={open} />}
+                {shown === "confirm" && dish && <Confirm key="confirm" dish={dish} street={street} first={first && !place} place={place} error={error} onOpen={open} />}
 
                 {shown === "building" && <Building key="building" emoji={dish?.emoji ?? "🍽️"} restaurant={restaurant} />}
 
@@ -112,9 +116,10 @@ export function Opening({ street, stageId, onClose, onStreet, onDone }: {
 }
 
 /** Das Gericht im Rampenlicht, was das Lokal bekommt, und Gedrückthalten zum Eröffnen. */
-function Confirm({ dish, street, first, error, onOpen }: { dish: EligibleDish; street: Street; first: boolean; error: string | null; onOpen: () => void }) {
+function Confirm({ dish, street, first, place, error, onOpen }: { dish: EligibleDish; street: Street; first: boolean; place: OpeningPlace | null; error: string | null; onOpen: () => void }) {
     const reduceMotion = useReducedMotion();
-    const short = Math.max(0, street.open_price - street.saffron);
+    const short = place ? 0 : Math.max(0, street.open_price - street.saffron);
+    const shortEuro = place ? Math.max(0, place.price - street.euro) : 0;
     const facts = [
         { icon: <ChefHat size={18} className="text-r-accent" aria-hidden="true" />, text: <>Dein Team kocht es mit <span className="font-semibold text-r-ink">{dish.score} Punkten</span> – deinem besten Ergebnis.</> },
         first
@@ -144,8 +149,10 @@ function Confirm({ dish, street, first, error, onOpen }: { dish: EligibleDish; s
         </ul>
         <div className="mt-auto w-full pt-5">
             {error && <p className="mb-3 text-sm font-semibold text-r-exam">{error}</p>}
-            <p className="mb-3 flex items-center justify-center gap-1.5 text-sm text-r-muted">Eröffnen kostet <Price amount={street.open_price} className="font-semibold text-r-ink" /></p>
-            {short > 0
+            <p className="mb-3 flex items-center justify-center gap-1.5 text-sm text-r-muted">Eröffnen kostet {place ? <span className="font-semibold text-r-ink">{euro(place.price)}</span> : <Price amount={street.open_price} className="font-semibold text-r-ink" />}</p>
+            {shortEuro > 0
+                ? <p className="flex min-h-14 w-full items-center justify-center gap-1.5 rounded-full border border-r-line text-[15px] font-semibold text-r-muted">Dir fehlen noch {euro(shortEuro)}</p>
+                : short > 0
                 ? <p className="flex min-h-14 w-full items-center justify-center gap-1.5 rounded-full border border-r-line text-[15px] font-semibold text-r-muted">Dir fehlen noch <SaffronIcon size={15} />{short}</p>
                 : <HoldButton onComplete={onOpen} duration={1.3}
                     className="flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(135deg,#c72e1a,#ff7a2f)] text-[15px] font-bold text-white shadow-[0_14px_34px_-12px_#ff6a24]">

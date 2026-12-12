@@ -11,6 +11,7 @@ import { reiseApi } from "@/lib/reise-api";
 import { BackButton, Burst, CyclingLine, DiveLayer, HoldButton, MetaLine, Notice, Plate, Point, SectionTitle, ease } from "@/components/reise-ui";
 import { Price, SaffronBar, useSaffron } from "@/components/reise-saffron";
 import { Coin, EuroHud, Pips, ROLE_TONES, StaffPortrait, Storefront, StreetSheet, decimal, euro, hoursText, liveCash, plate, untilText, useEuro, useNow } from "@/components/reise-street-ui";
+import { BranchSection } from "@/components/reise-city";
 
 /**
  * Ein Restaurant der Straße (Phase 9): die Ladenfront, die Kasse, die man leert, was gerade bremst, das Team mit den
@@ -187,6 +188,7 @@ export function RestaurantView({ id, origin, hireFirst, onClose, onChanged, onCo
                             <Michelin detail={detail} />
                             <PressSection detail={detail} now={now} busy={busy === "critic"} onInvite={inviteCritic} />
                             <Upgrade detail={detail} now={now} busy={busy === "upgrade"} onUpgrade={upgrade} />
+                            {!detail.branch_of && !detail.flagship && <BranchSection restaurantId={detail.id} level={detail.level} notify={notify} onOpened={load} />}
                             <Reviews detail={detail} />
                         </>}
                         {tab === "menu" && <MenuTab detail={detail} onEdit={() => { tick(); setSheet("menu"); }} />}
@@ -222,6 +224,7 @@ function Hero({ detail, levelUp }: { detail: RestaurantDetail; levelUp: number }
         {detail.michelin > 0 && <MichelinStars count={detail.michelin} size={22} className="-mt-2 mb-1" />}
         <h1 className="-mt-1 text-center font-display text-[2.2rem] leading-[1.05] font-semibold text-r-ink">{ready ? detail.name : "Wird gebaut …"}</h1>
         <p className="mt-1.5 text-center text-sm text-r-muted">{ready && detail.style ? `${detail.style} · ` : ""}nur {detail.dish}</p>
+        {(detail.branch_of || detail.flagship) && <p className="mt-1 text-center text-sm font-semibold text-r-gold">{detail.flagship ? "Dein Flaggschiff – nur Goldkarten auf der Karte" : "Filiale – ein Probekochen am Original hebt auch sie"}</p>}
         {ready && detail.slogan && <p className="mt-2 max-w-xs text-center font-display text-lg leading-snug text-r-ink/80 italic">„{detail.slogan}“</p>}
         {/* Zentriert und umbrechend: Symbole statt Punkten trennen die Angaben, so steht nie ein Punkt am Zeilenanfang. */}
         {ready && <p className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm text-r-muted">

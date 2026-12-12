@@ -315,6 +315,93 @@ Gebaut am 12.12.2026. Ein Haus fest am Anfang der Straße, sobald sie offen ist:
 - **Technik:** `backend/app/kochschule.py` (`/reise/kochschule`, Kauf, Planung, `after_judged` aus der Jury), der Zustand in `learn_profiles.school`, die Goldkarten in `restaurant.py` (`gold_of`, `blessings`), Frontend `components/reise-school.tsx`.
 - **Bilder:** `backend/scripts/reise_meister.py` malt die neuen Meister, die 50 Ausrüstungsteile und das Haus. Länder-Meister liegen in `reise/visitors`, Handwerker in `reise/meister`, Ausrüstung in `reise/meister/gear`; die Figuren werden mit `reise_cutouts.py` freigestellt. Gemessen am 12.12.2026: **0,034 $ pro Bild** (`google/gemini-3.1-flash-lite-image` über den eigenen Google-Schlüssel); die 87 Bilder dieser Runde kosteten 2,99 $.
 
+## Das Imperium (Phase 11)
+
+Gebaut am 12.12.2026, nachts in einem Rutsch nach den Antworten des Nutzers. Aus der Straße wird eine Stadt: das Endspiel, das dem Geld der Straße einen langen Sinn gibt. Die Regel bleibt: Jedes große Ziel schickt dich an den echten Herd. Mit „mein Vorschlag“ markiert ist, was ich ohne Rückfrage entschieden habe.
+
+- **Freischaltung über Geld:** Viertel kauft man mit Euro, sobald die Straße offen ist. Den Foodtruck gibt es schon mit dem ersten Restaurant.
+- **Die Stadt (`backend/app/stadt.py`):** zehn Viertel, jedes mit eigener Straße, eigenen Gästen und einem Ton-Diorama auf dem Stadtplan. Gesperrte Viertel liegen im Nebel.
+
+  | Viertel | Preis | Plätze | Gäste |
+  |---|---|---|---|
+  | Altstadt | – | nach Rang | gemischt (deine bisherige Straße) |
+  | Uni-Viertel | 15.000 € | 3 | viele, zahlen wenig, mögen Vegetarisches und Snacks |
+  | Hafen | 25.000 € | 3 | lieben Fisch und Deftiges |
+  | Klein-Italien | 35.000 € | 2 | wollen echte italienische Küche (stark ab-/aufgewertet) |
+  | Basarviertel | 50.000 € | 2 | Orient, Levante, Indien |
+  | Fernost-Viertel | 70.000 € | 2 | Japan, China, Korea, Vietnam, Thailand |
+  | Barrio Latino | 90.000 € | 2 | Lateinamerika und Spanien, Drinks |
+  | Szeneviertel | 120.000 € | 3 | kreativ, Bar und Desserts, Chemie der Karte zählt mehr |
+  | Bankenviertel | 180.000 € | 3 | zahlen viel, warten nie (doppelt so ungeduldig) |
+  | Villenviertel | 300.000 € + Rang „Ein Stern“ | 2 + Flaggschiff | wenige, zahlen sehr viel, nur Gourmet lohnt |
+
+  Die vier Viertel nach Küchen (Klein-Italien, Basar, Fernost, Latino) sind mein Vorschlag zur Antwort „noch ein paar wären nice“.
+  - **Wie ein Viertel rechnet:** Es verändert in der Simulation, wie viele Gäste kommen, wie sie auf die Preisstufe reagieren und wie sie auf Küche und Gerichte der Karte ansprechen. Gezählt wird der Anteil passender Gerichte, das Signature-Gericht doppelt; Küche und Gang werden beim Eröffnen einmal einsortiert. Dazu kommen Vorlieben (Vegetarisches, Desserts, Bar, Chemie, Gourmet) und die Geduld beim Warten.
+  - **Neue Lokale in einem Viertel** kommen weiter nur aus Drei-Sterne-Gerichten. Sie kosten 4.000 € statt Safran.
+- **Filialen:** Ein laufendes Original lässt sich in ein anderes Viertel kopieren (2.500 € + 1.500 € pro Stufe über dem Imbiss).
+  - Die Filiale hat dasselbe Gericht, denselben Namen und dieselbe Ladenfront, ist eine Stufe kleiner, hat ein eigenes Team und startet mit 80 % des Rufs.
+  - Ein Probekochen hebt Original und alle Filialen.
+  - Pro Viertel gibt es eine Filiale je Original. Der eindeutige Index auf das Gericht gilt nur noch für Originale.
+- **Geschäftsführung:** Pro Viertel wird jemand aus dem Team befördert und verlässt dafür sein Lokal.
+  - Sie leert bei jedem Blick auf die Straße die Kassen des Viertels und behält 8 % (sparsame Leute 5 %).
+  - Sie entscheidet das Ereignis des Tages nach einer Haltung: sicher, mutig oder sparsam. Fehlt das Geld, nimmt sie die kostenlose Antwort.
+  - Sie stellt die Bewerbung des Tages ein, wenn eine Rolle leer ist.
+  - Ihre Meldungen stehen in der Zentrale. Nach dem Finale kann auch Günther ein Viertel führen.
+- **Aushilfen:** Wenn alle 30 Leute der Straße angestellt sind, bewerben sich Aushilfen („hilfe-<rolle>-<n>“). Sie haben einen eigenen Namen und eine Eigenschaft; statt eines Bildes zeigt die App ihre Initialen.
+- **Wünsche der Viertel:** Jedes eigene Viertel wünscht sich pro Woche etwas („ein richtig gutes Fischgericht“). Daraus wird eine echte Station. Ab 70 Punkten bekommt das ganze Viertel eine Woche lang 20 % mehr Gäste, dazu gibt es +25 Ruhm.
+- **Foodtrucks (bis zu 3, 2.000 €):**
+  - Jeder Truck fährt 2–4 Gerichte aus der Sammlung, je nach Ausbau: kleiner Truck, Truck mit Grill (6.000 €), großer Truck mit Bar (18.000 €).
+  - Die Wochenroute legt pro Wochentag einen Stopp fest: Wochenmarkt, Uni-Campus, Bürohöfe, Stadion, Stadtpark, Hafenpromenade, Feierabendmarkt, im Advent der Weihnachtsmarkt. Jeder Stopp hat eigene Tage, Menschenmengen und Vorlieben.
+  - Ein Fahrer (60 € am Tag) wählt stattdessen jeden Tag den besten Stopp und bringt das Geld direkt in die Kasse.
+  - Abgerechnet wird pro abgeschlossenem Tag. Die Kasse des Trucks fasst eine Woche.
+- **Street-Food-Festival:** einmal im Monat, mit einem Thema pro Monat, als echte Station.
+  - Drei Trucks treten an: die Taco-Brüder, Wok'n'Roll und Günthers Grillmobil (deine Form + 2).
+  - Der Platz bringt Preisgeld (3.000 / 1.500 / 800 / 200 €), Ruhm und einen Pokal in Gold, Silber oder Bronze. Nachkochen verbessert den Platz.
+- **Große Projekte:** Sie brauchen echte Stunden zum Bauen und wirken danach in jedem Lokal (`learn_restaurants.perks`, von `sync_perks` frisch gehalten).
+
+  | Projekt | Preis | Bauzeit | Wirkung |
+  |---|---|---|---|
+  | Markthalle | 40.000 € | 24 Std. | 5 Prozentpunkte weniger Wareneinsatz |
+  | Zentralküche | 60.000 € | 36 Std. | Küchen schaffen 15 % mehr |
+  | Manufaktur | 50.000 € | 24 Std. | 6 % mehr Umsatz |
+  | Akademie | 80.000 € | 48 Std. | Neue Leute starten eine Stufe höher, Kochschule −20 % |
+  | Fernsehstudio | 100.000 € | 48 Std. | die Kochshow |
+  | Flaggschiff | 750.000 € | 96 Std. | ein Lokal nur für Goldkarten im Villenviertel |
+
+- **Ruhm:**
+  - Quellen: Wünsche, Festival, Kochshow (Zuschauer × 0,02), jede neu gewonnene Krone (+50) und das Finale (+300).
+  - Stufen: Unbekannt → Lokal bekannt (100) → Stadtgespräch (300) → Überregional (700) → Berühmt (1.500) → Legende der Stadt (3.000).
+  - Jede Stufe bringt 4 % mehr Gäste in allen Lokalen.
+- **Die Kochshow (Fernsehstudio):** Jede Woche gibt es eine Folge. Du nennst eine Idee, und daraus wird eine echte Station.
+  - **Live-Chat:** Beim Kochen läuft ein Chat im Stil von Twitch mit Zuschauerzahl, Nachrichten zu den Schritten, Abos und Spenden. Das schnelle Modell schreibt ihn einmal pro Folge, sobald das Rezept steht.
+  - **Nach der Verkostung:** Zuschauer (aus Followern, Ruhm und Punkten), neue Follower, Spenden in Euro und Reaktionen des Chats passend zum Ergebnis. Danach kommen zwei Tage lang 10 % mehr Gäste in alle Lokale.
+- **Das Kochbuch:** für 2.500 € eine Auflage mit den 20 besten Gerichten der ganzen Reise.
+  - Es gibt ein Titelblatt, ein Inhaltsverzeichnis und pro Rezept eine Seite mit Foto, Punkten, Zutaten, Schritten, Lernkarten-Tipps und dem Lob der Jury.
+  - Die Seite liegt unter `/reise/kochbuch/<id>`, in Papier-Optik. „Als PDF speichern“ öffnet den Druckdialog, und jedes Rezept beginnt auf einer neuen Seite.
+- **Günther Gastro GmbH:**
+  - **Seine Kette** wächst mit deiner Stadt: bis zu 3 Läden plus einen pro eigenem Viertel, höchstens 8.
+  - **Kronen:** Jedes Viertel hat eine Krone für den Marktführer, gerechnet als deine Gäste pro Stunde gegen das, was seine Läden dort wegnehmen und selbst verkaufen.
+  - **Finale:** Mit 4 Kronen und dem Villenviertel fordert er dich zum großen Menü-Duell. Es sind drei echte Stationen (Vorspeise, Hauptgang, Dessert), und seine Punkte stehen von Anfang an fest (deine Form + 4, 86–95). Ein Unentschieden reicht ihm, und jeden Gang darfst du nachkochen.
+  - **Nach dem Sieg** verkauft er dir seine Kette: Seine Läden schließen, es gibt 10 % mehr Gäste überall und +300 Ruhm, und Günther kann ein Viertel führen.
+- **Titel nach den Sterne-Rängen:**
+  - Gastronom: ein zweites Viertel
+  - Gastro-Baron: in jedem Viertel ein Lokal
+  - Bezwinger Günthers: das Finale gewonnen
+  - König der Stadt: alle Kronen
+  - Legende: das Flaggschiff mit drei Sternen
+- **Safran-Meilensteine:** neu bei 1 Mio. € (150) und 10 Mio. € Umsatz (200).
+- **In der App:**
+  - **Straße:** Ein schwebender Knopf „Stadtplan“ sitzt im Himmel der Straße, und die Straße zeigt immer ein Viertel. Freie Plätze eröffnen dort, im Villenviertel gibt es den Platz fürs Flaggschiff.
+  - **Stadtplan:** oben Ruhm und Titel, darunter die Viertel als versetzte Dioramen mit Kronen. Antippen öffnet ein Blatt mit Gästen, Kauf, „Zur Straße im Viertel“, dem Wunsch der Woche und der Geschäftsführung.
+  - **Zentrale** mit allen Kassen auf einmal und den Meldungen, dazu Projekte, Foodtrucks mit Festival, Kochshow, Kochbuch und Günther Gastro GmbH.
+  - **Restaurant:** Es zeigt „Filiale eröffnen“, Filialen und das Flaggschiff sind gekennzeichnet.
+  - **Verkostung:** Sie zeigt eine eigene Karte für Wunsch, Festival-Podium, Kochshow mit Chat-Reaktionen und Finale.
+- **Technik:**
+  - Code: `backend/app/imperium.py` (`/reise/imperium`), `stadt.py` (Daten und Rechnung der Viertel), Zustand in `learn_profiles.empire`, neue Spalten an `learn_restaurants` (`district`, `branch_of`, `perks`, `flagship`).
+  - Echtes Kochen liegt in einer versteckten Welt „imperium“ mit je einem Weg für Wünsche, Festival, Show und Finale; die Jury ruft `imperium.after_judged`.
+  - Frontend: `components/reise-city.tsx`, `reise-cookbook.tsx`, `app/reise/kochbuch/[id]`.
+- **Bilder:** 21 Ton-Dioramen (Viertel, Zentrale, drei Trucks, Projekte, Günthers Palast) von `backend/scripts/reise_stadt.py` in `reise/stadt/`. Sie kosteten 0,72 $ (0,034 $ pro Bild).
+
 ## Safran und Laden
 
 Safran ist die Währung der Reise (Phase 7). Die Preise sind bewusst hoch, damit sich nichts stapelt und Safran nie wertlos wird; später kommt das Restaurant (Phase 9) als großer Verbraucher dazu. Werte: `SAFFRON_*`, `PRICES` und `SKINS` in `backend/app/reise.py`, gleich in `frontend/src/lib/reise.ts`.
@@ -366,7 +453,8 @@ Bewusst nicht im Laden: Prüfungen überspringen oder Sterne kaufen.
 7. **Safran & Laden** (gebaut, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Safran als Währung mit Flug in die Leiste, Laden mit Kartenstilen, Gästen, Trainings- und Extra-Wunsch-Stationen, Neu malen, dazu unterwegs 50:50-Joker, Einspruch, Zeitungskritik und Station tauschen; kostenloser Chat pro Station. Details unter „Safran und Laden“.
 8. **Der Rivale** (gebaut am 11.12.2026, mit Fake-KI im Browser durchgespielt, Prompts und ein Teller-Bild einmal mit den echten Modellen): Günther taucht bei etwa jeder fünften Station unangekündigt auf und kocht dasselbe Gericht; Duell in der Verkostung mit Sprüchen, beiden Tellern und Bilanz, er wächst mit dir. Details unter „Der Rivale“. Duelle mit Freunden sind bewusst weggelassen.
 9. **Dein Restaurant:** ein Spiel im Spiel – „Deine Straße“ mit Restaurants aus deinen Drei-Sterne-Gerichten, eigener Euro-Kasse, Personal, Ausbau und Probekochen; danach Ereignisse, Günthers Laden gegenüber und die Sterne-Ränge über die Restaurants. Details unter „Dein Restaurant“.
-10. **Die Kochschule** (gebaut am 12.12.2026, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Meisterkurse in einem Haus am Anfang der Straße, Meisterbriefe, Goldkarten mit Segen auf der Speisekarte, die Ausrüstung der Meister, der Straßenplan. Details unter „Die Kochschule (Meisterkurse)“. Noch offen: das Imperium (Bezirke, Foodtruck, große Projekte).
+10. **Die Kochschule** (gebaut am 12.12.2026, mit Fake-KI im Browser durchgespielt, Prompts einmal mit den echten Modellen): Meisterkurse in einem Haus am Anfang der Straße, Meisterbriefe, Goldkarten mit Segen auf der Speisekarte, die Ausrüstung der Meister, der Straßenplan. Details unter „Die Kochschule (Meisterkurse)“. Das Imperium folgt als Phase 11.
+11. **Das Imperium** (gebaut am 12.12.2026, mit Fake-KI im Browser durchgespielt): Viertel, Filialen, Geschäftsführung, Foodtrucks und Festival, große Projekte, Ruhm, Kochshow mit Live-Chat, Kochbuch, Günther Gastro GmbH mit Kronen und Finale, Titel. Details unter „Das Imperium (Phase 11)“.
 
 Zwischendurch, unabhängig von den Phasen (beide gebaut am 11.12.2026):
 

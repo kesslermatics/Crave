@@ -128,6 +128,15 @@ async def initialize_database() -> None:
         await connection.execute(text("ALTER TABLE learn_restaurants ADD COLUMN IF NOT EXISTS notices JSONB NOT NULL DEFAULT '[]'::jsonb"))
         await connection.execute(text("ALTER TABLE learn_restaurants ADD COLUMN IF NOT EXISTS menu JSONB NOT NULL DEFAULT '[]'::jsonb"))
         await connection.execute(text("ALTER TABLE learn_restaurants ADD COLUMN IF NOT EXISTS menu_review JSONB"))
+        # Phase 11, the empire: districts, branches (one restaurant per dish only for originals), perks, the flagship.
+        await connection.execute(text("ALTER TABLE learn_profiles ADD COLUMN IF NOT EXISTS empire JSONB NOT NULL DEFAULT '{}'::jsonb"))
+        await connection.execute(text("ALTER TABLE learn_restaurants ADD COLUMN IF NOT EXISTS district VARCHAR(16) NOT NULL DEFAULT 'altstadt'"))
+        await connection.execute(text("ALTER TABLE learn_restaurants ADD COLUMN IF NOT EXISTS branch_of UUID"))
+        await connection.execute(text("ALTER TABLE learn_restaurants ADD COLUMN IF NOT EXISTS perks JSONB NOT NULL DEFAULT '{}'::jsonb"))
+        await connection.execute(text("ALTER TABLE learn_restaurants ADD COLUMN IF NOT EXISTS flagship BOOLEAN NOT NULL DEFAULT false"))
+        await connection.execute(text("DROP INDEX IF EXISTS ix_learn_restaurants_user_stage"))
+        await connection.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_learn_restaurants_user_stage_main ON learn_restaurants (user_id, stage_id) WHERE branch_of IS NULL"))
         # The Kochschule (Meisterkurse).
         await connection.execute(text("ALTER TABLE learn_profiles ADD COLUMN IF NOT EXISTS school JSONB NOT NULL DEFAULT '{}'::jsonb"))
         # Reise phase 8: the rival.

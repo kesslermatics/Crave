@@ -163,12 +163,15 @@ export type WorldSummary = {
 export type WorldTheme = { label: string; emoji: string; note: string };
 /** Wofür eine Station gekocht wurde: das Welt-Thema oder ein Feiertag (je Welt ein Gericht pro Feiertag). */
 export type StationSpecial = {
-    kind: "theme" | "holiday" | "kurs"; key: string | null; label: string; emoji: string; occasion?: string | null;
+    kind: "theme" | "holiday" | "kurs" | "imperium"; key?: string | null; label: string; emoji: string; occasion?: string | null;
+    /** Nur Imperium: wofür gekocht wird (Wunsch eines Viertels, Festival, Kochshow, Finale). */
+    type?: "wunsch" | "festival" | "show" | "finale";
     /** Nur Kochschule (kind „kurs“): der Meister, die wievielte Station des Kurses (die letzte ist das Meisterstück) und sein Satz davor. */
     master?: string; name?: string; part?: number; parts?: number; quote?: string;
 };
 /** Wofür die Station gekocht wurde, als kurzer Text: „Gericht zum Nikolaus“ oder „Thema: Advent“. occasion bringt die richtige Präposition mit. */
-export const specialLabel = (special: StationSpecial) => special.kind === "kurs" ? `Meisterkurs${special.name ? ` · ${special.name}` : ""}`
+export const specialLabel = (special: StationSpecial) => special.kind === "imperium" ? special.label
+    : special.kind === "kurs" ? `Meisterkurs${special.name ? ` · ${special.name}` : ""}`
     : special.kind === "holiday" ? `Gericht ${special.occasion ?? `zu ${special.label}`}` : `Thema: ${special.label}`;
 /** Ein Feiertag, dessen Fenster gerade offen ist und für den diese Welt noch kein Gericht hatte: Das nächste neue Gericht wird festlich. */
 export type OpenHoliday = { key: string; label: string; emoji: string; until: string; occasion: string };
@@ -347,6 +350,8 @@ export type TastingResult = {
     scout?: ScoutOffer | null;
     /** Kochschule: Fortschritt im Kurs; beim Meisterstück Meisterbrief, Goldkarte und vielleicht das Ausrüstungsteil des Meisters. */
     school?: SchoolResult | null;
+    /** Imperium: ein Wunsch, das Festival, die Kochshow oder ein Gang des Finales. */
+    empire?: EmpireResult | null;
 };
 
 /* ---------------------------------------------------------------- Der Rivale (Phase 8) */
@@ -413,6 +418,7 @@ export const examPassed = (station: Station) => station.attempts.some((attempt) 
 /** Beschriftung einer Station auf Karte und in der Station. */
 export const stationLabel = (station: Station) =>
     station.role === "meisterwerk" ? "Meisterstück" : station.special?.kind === "kurs" ? `Lektion ${station.special.part ?? 1}`
+    : station.special?.kind === "imperium" ? station.special.label
     : station.kind === "exam" ? station.retake ? "Nachprüfung" : EXAM_TITLES[examType(station.role)]
         : station.role === "nachhilfe" ? "Nachhilfe" : station.role === "wunsch" ? "Wunsch-Station" : station.role === "training" ? "Training" : `Station ${station.number}`;
 
@@ -585,6 +591,8 @@ export type Press = { headline: string | null; line: string | null; text: string
 export type Restaurant = {
     id: string; slot: number; phase: "pending" | "ready" | "failed"; name: string; style: string; slogan: string; emoji: string; dish: string;
     stage_id: string; world_id: string; image: string | null; image_pending: boolean;
+    /** Phase 11: das Viertel, das Original (bei einer Filiale), das Flaggschiff und was das Imperium dazugibt. */
+    district: DistrictKey; branch_of: string | null; flagship: boolean; perks: { demand?: number; kitchen?: number; ingredients?: number; revenue?: number; academy?: number };
     level: number; level_name: string; seats: number; price: 0 | 1 | 2;
     /** Kasse in Euro; sie füllt sich höchstens bis cap (acht Stunden Gewinn). */
     cash: number; cap: number; full: boolean; full_in_hours: number;
@@ -687,6 +695,8 @@ export type Street = {
     opened?: string;
     event: StreetEvent | null; guenther: GuentherShop[];
     star_ranks: StarRank[]; new_ranks: number[];
+    /** Phase 11: die Viertel der Stadt und der kurze Stand des Imperiums. */
+    districts: StreetDistrict[]; empire: EmpireSummary;
 };
 export type ProbeResult = { id: string; name: string; emoji: string; before: number; standard: number; boost_hours: number; guenther?: GuentherDuel };
 export type ScoutOffer = { stage_id: string; price: number; free: number };
@@ -731,3 +741,73 @@ export type SchoolResult = {
     letter?: boolean; improved?: boolean; gold?: boolean; skills?: string[]; skill_bonus?: number;
     gear?: { name: string; picture: string } | null; left?: string[];
 };
+
+/* ---------------------------------------------------------------- Das Imperium (Phase 11) */
+
+export type DistrictKey = "altstadt" | "uni" | "hafen" | "italien" | "basar" | "fernost" | "latino" | "szene" | "banken" | "villen";
+export const stadtSrc = (key: string) => `/reise/stadt/${key}.webp`;
+export type StreetDistrict = {
+    key: DistrictKey; name: string; short: string; color: string; unlocked: boolean; lots: number; used: number; price: number;
+    /** Rang, ab dem es zu kaufen ist (nur Villenviertel), solange er fehlt. */
+    needs: string | null; manager: { key: string; name: string } | null; crown: "du" | "guenther" | null; flagship_lot: boolean;
+};
+export type EmpireSummary = {
+    name: string; fame: number; fame_level: number; fame_name: string; districts: number;
+    new_titles: { key: string; name: string }[]; finished: string[];
+};
+export type EmpireManager = { key: string; name: string; policy: "sicher" | "mutig" | "sparsam"; policy_text?: string; trait?: string; from?: string; since?: string };
+export type DistrictWish = { week: string; text: string; stage_id: string | null; done: string | null };
+export type EmpireDistrict = Omit<StreetDistrict, "manager"> & {
+    guests: string; tip: string; profit: number; since: string | null; can_buy: boolean;
+    restaurants: { id: string; name: string; emoji: string; level: string; cash: number; branch: boolean; flagship: boolean }[];
+    manager: EmpireManager | null; today: { day: string; euro: number; fees: number } | null; wish: DistrictWish | null;
+};
+export type TruckDish = { stage_id: string; title: string; emoji: string; course: CourseKey; best: number; veggie?: boolean; cuisine?: string };
+export type Truck = {
+    id: string; name: string; level: number; level_name: string; max_dishes: number; dishes: TruckDish[]; route: (string | null)[]; driver: boolean;
+    cash: number; log: { day: string; stop: string | null; euro: number }[]; today: { stop: string | null };
+    next_level: { name: string; dishes: number; guests: number; cost: number; level: number } | null;
+};
+export type TruckStop = { key: string; name: string; days: number[]; months?: number[]; crowd: number; likes: string[]; text: string };
+export type FestivalRival = { name: string; emoji: string; score: number; guenther?: boolean };
+export type EmpireProject = { key: string; name: string; text: string; price: number; hours: number; state: "open" | "building" | "done"; ready_at: string | null; locked: string | null };
+export type EmpireTitle = { key: string; name: string; text: string; earned: string | null };
+export type Empire = {
+    open: boolean; name: string; euro: number; total: number; rank: number; world_id: string | null;
+    fame: { value: number; level: number; name: string; next: number | null; demand: number };
+    titles: EmpireTitle[]; new_titles: { key: string; name: string }[]; finished: string[];
+    districts: EmpireDistrict[]; district_open_price: number; branch_price: number; manager_fee: number; policies: Record<string, string>;
+    staff: { key: string; name: string; role: string; trait: string; level: number; restaurant: string; aushilfe: boolean }[]; can_promote_guenther: boolean;
+    waiting: number; trucks: Truck[]; truck_price: number; truck_max: number; driver_wage: number; stops: TruckStop[]; weekdays: string[];
+    festival: { month: string; theme: string; entered: boolean; stage_id?: string; best?: number | null; place?: number | null; rivals?: FestivalRival[] };
+    trophies: { month: string; trophy: "gold" | "silber" | "bronze"; theme: string; score: number }[];
+    projects: EmpireProject[];
+    show: { available: boolean; episodes: number; followers: number; peak: number; this_week: boolean; stage_id: string | null };
+    cookbooks: { id: string; title: string; date: string; count: number }[]; cookbook_price: number; cookbook_recipes: number;
+    guenther: {
+        shops: { name: string; against: string; district: string | null }[]; crowns: number; needed: number; beaten: string | null; finale_open: boolean;
+        finale: { stages: Record<string, string>; targets: Record<string, number>; scores: Record<string, number>; started: string } | null;
+    };
+    reports: { date: string; district: string | null; text: string }[];
+};
+export type EmpireStation = { world_id: string; stage_id: string };
+export type ShowChat = { messages: { step: number; user: string; text: string; kind: "msg" | "sub" | "donation" }[]; viewers: number; followers: number };
+export type EmpireResult = {
+    type: "wunsch" | "festival" | "show" | "finale"; label: string;
+    // Wunsch
+    district?: string; district_name?: string; text?: string; passed?: boolean; pass_score?: number; rewarded?: boolean; days?: number;
+    // Festival
+    theme?: string; score?: number; best?: number; place?: number; rivals?: FestivalRival[]; euro?: number; trophy?: "gold" | "silber" | "bronze" | null;
+    // Kochshow
+    episode?: number; viewers?: number; followers?: number; donations?: number; reactions?: string[]; total_followers?: number;
+    // Finale
+    course?: string; course_name?: string; target?: number; scores?: Record<string, number>; targets?: Record<string, number>; complete?: boolean; won?: boolean;
+    total?: number; his_total?: number; beaten?: boolean; closed?: number;
+    fame?: number;
+};
+export type Cookbook = {
+    title: string; date: string; group: string;
+    recipes: { title: string; emoji: string; description: string; servings: number | null; minutes: number | null; kcal: number | null; ingredients: string[]; steps: string[];
+        score: number | null; stars: number; photo: string | null; world: string; praise: string | null; date: string | null; tips: string[] }[];
+};
+export const FINALE_COURSES: [string, string][] = [["vorspeise", "Vorspeise"], ["hauptgang", "Hauptgang"], ["dessert", "Dessert"]];

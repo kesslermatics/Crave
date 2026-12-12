@@ -21,7 +21,7 @@ const tabs: Tab[] = [
 ];
 
 /** Seiten ohne Navigation (vor dem Anmelden). */
-const bareRoutes = ["/login", "/signup"];
+const bareRoutes = ["/login", "/signup", "/reise/kochbuch"];
 
 const pillSpring = { type: "spring", stiffness: 500, damping: 38, mass: 0.9 } as const;
 

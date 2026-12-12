@@ -2121,10 +2121,17 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
             scout: dict[str, Any] | None = None
             if not is_exam:
                 from app import restaurant as street  # the street builds on this module
-                own = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.user_id == user_id, LearnRestaurant.stage_id == stage.id)
-                                             .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+                # The dish's restaurant and its branches (phase 11): one Probekochen raises them all.
+                owns = list((await session.execute(select(LearnRestaurant).where(LearnRestaurant.user_id == user_id, LearnRestaurant.stage_id == stage.id)
+                                                   .with_for_update().execution_options(populate_existing=True))).scalars().all())
+                own = next((item for item in owns if item.branch_of is None), owns[0] if owns else None)
                 if own is not None and own.phase == "ready":
                     restaurant_data = street.probekochen(own, score, datetime.now(UTC))
+                    branches = [item for item in owns if item is not own and item.phase == "ready"]
+                    for branch in branches:
+                        street.probekochen(branch, score, datetime.now(UTC))
+                    if branches:
+                        restaurant_data["branches"] = len(branches)
                     duel = await street.guenther_duel(session, profile, stage.id, score, datetime.now(UTC))
                     if duel:
                         restaurant_data["guenther"] = duel
@@ -2135,6 +2142,10 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
             if is_school(world):
                 from app import kochschule  # the Kochschule builds on this module
                 school_data = kochschule.after_judged(profile, stage, attempt, score)
+            empire_data: dict[str, Any] | None = None
+            if is_empire(world):
+                from app import imperium  # the empire builds on this module
+                empire_data = await imperium.after_judged(session, profile, stage, attempt, score)
             attempt.phase, attempt.error, attempt.score, attempt.xp = "judged", None, score, awarded
             await session.flush()
             # A region becomes perfect with the last missing third star or the gold seal.
@@ -2155,7 +2166,7 @@ async def run_jury(attempt_id: UUID) -> tuple[UUID, dict[str, Any] | None, bool,
                 "score": score, "jury_score": jury_score, "stars": stars_for(score), "xp": awarded, "xp_before": xp_before,
                 "best_before": max(scored) if scored else None, "step_photos": step_photos, "skills": skill_rows, "exam": exam_result,
                 "gear": new_gear, "perfect_region": perfect_region, "visit": visit_data, "rival": rival_data,
-                "restaurant": restaurant_data, "scout": scout, "school": school_data,
+                "restaurant": restaurant_data, "scout": scout, "school": school_data, "empire": empire_data,
                 "saffron": {"items": earned, "total": attempt.saffron, "before": saffron_before},
             }
             await session.commit()
@@ -2376,9 +2387,12 @@ def pick_special(world: LearnWorld, stage: LearnStage) -> dict[str, Any] | None:
 
 
 def special_note(special: dict[str, Any] | None) -> str:
-    """What a theme or holiday changes in the recipe (a Kochschule course says it in course_note)."""
+    """What a theme or holiday changes in the recipe (a Kochschule course says it in course_note, an empire station
+    brings its own note)."""
     if not special or special.get("kind") == "kurs":
         return ""
+    if special.get("kind") == "imperium":
+        return f"{special.get('note', '')}\n"
     # Tested with the real models: a soft note only got a festive name and a pinch of spice on the planned dish, so the
     # note asks to replace the dish and to carry the learning goal over to the new one.
     if special.get("kind") == "holiday":
@@ -2447,9 +2461,17 @@ def is_school(world: LearnWorld | None) -> bool:
     return world is not None and world.icon_motif == SCHOOL_MARK
 
 
+# Phase 11, the empire: a hidden world for its real cooking – district wishes, the festival, the show, the finale.
+EMPIRE_MARK = "imperium"
+
+
+def is_empire(world: LearnWorld | None) -> bool:
+    return world is not None and world.icon_motif == EMPIRE_MARK
+
+
 def hidden_world(world: LearnWorld | None) -> bool:
-    """Worlds outside the world list (Testküche, Kochschule): no visits, no rival, no holidays, no Safran for stars."""
-    return is_lab(world) or is_school(world)
+    """Worlds outside the world list (Testküche, Kochschule, Imperium): no visits, no rival, no holidays, no Safran for stars."""
+    return is_lab(world) or is_school(world) or is_empire(world)
 
 
 def course_master(stage: LearnStage) -> tuple[dict[str, Any], dict[str, Any]] | None:
@@ -3476,7 +3498,8 @@ def stage_view(stage: LearnStage, attempts: list[LearnAttempt], photos: bool = F
         "id": str(stage.id), "kind": stage.kind, "number": stage.number, "title": stage.title, "teaser": stage.teaser, "emoji": stage.emoji,
         "state": stage.state, "phase": stage.phase, "skills": stage.skills, "float": stage.floating, "image": stage.thumbnail_data,
         "role": role, "retake": stage.retake, "attempts": [attempt_view(attempt, photos) for attempt in attempts], "visit": visit_view(stage),
-        "special": {key: stage.special.get(key) for key in ("kind", "key", "label", "occasion", "emoji", "master", "name", "part", "parts", "quote") if key in stage.special} if stage.special else None,
+        "special": {key: stage.special.get(key) for key in ("kind", "key", "label", "occasion", "emoji", "master", "name", "part", "parts", "quote", "type", "district", "episode", "course")
+                    if key in stage.special} if stage.special else None,
         "swapped": stage.swapped is not None,
         # The rival only shows on the map once he was there (before that nobody may know).
         "rival": {"best": stage.rival["best"]} if stage.rival and stage.rival.get("best") else None,
@@ -4346,8 +4369,8 @@ async def commission_review(attempt_id: UUID, session: AsyncSession = Depends(ge
     }
     # Phase 9: is the dish one of the person's restaurants, the article hangs there and moves the guests.
     from app import restaurant as street  # the street builds on this module
-    own = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.user_id == user.id, LearnRestaurant.stage_id == attempt.stage_id, LearnRestaurant.phase == "ready")
-                                 .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+    own = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.user_id == user.id, LearnRestaurant.stage_id == attempt.stage_id, LearnRestaurant.phase == "ready",
+                                                               LearnRestaurant.branch_of.is_(None)).with_for_update().execution_options(populate_existing=True))).scalars().first()
     press = street.attach_press(own, attempt.review, attempt.id, datetime.now(UTC)) if own else None
     if press:
         attempt.review = {**attempt.review, "restaurant": {"name": press["name"], "effect": press["effect"]}}

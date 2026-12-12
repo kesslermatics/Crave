@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import reise
+from app import reise, stadt
 from app import restaurant as street
 from app.auth import get_current_user
 from app.db import get_session, get_session_factory
@@ -51,6 +51,12 @@ def course_level(profile: LearnProfile, master: dict[str, Any]) -> int:
     rank = reise.rank_index(profile.xp, profile.cleared_ranks)
     level = max(3, min(8, rank))
     return max(level, 7) if master["floor"] == "profi" else level
+
+
+def price_of(profile: LearnProfile, course: dict[str, Any]) -> int:
+    """The Akademie of the empire (phase 11) makes every course cheaper."""
+    built = bool((((profile.empire or {}).get("projects") or {}).get("akademie") or {}).get("done"))
+    return round(course["price"] * (stadt.SCHOOL_DISCOUNT if built else 1))
 
 
 def school_open(profile: LearnProfile) -> bool:
@@ -248,7 +254,7 @@ async def school_view(session: AsyncSession, user: User) -> dict[str, Any]:
         own = by_course.get(course["key"], [])
         status_ = "open" if entry is None else "done" if entry.get("done") else entry.get("phase", "planning") if entry.get("phase") != "ready" else "active"
         view: dict[str, Any] = {
-            "key": course["key"], "title": course["title"], "pitch": course["pitch"], "price": course["price"], "dish": bool(course.get("dish")),
+            "key": course["key"], "title": course["title"], "pitch": course["pitch"], "price": price_of(profile, course), "dish": bool(course.get("dish")),
             "format": course.get("format"), "skills": [reise.SKILLS[key] for key in course["skills"] if key in reise.SKILLS], "status": status_,
             "error": (entry or {}).get("error") if status_ == "failed" else None, "score": (entry or {}).get("score"),
         }
@@ -305,7 +311,8 @@ async def buy_course(key: str, background: BackgroundTasks, session: AsyncSessio
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Die Kochschule öffnet mit deiner Straße.")
     if key in ((profile.school or {}).get("courses") or {}):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Diesen Kurs hast du schon gebucht.")
-    street.pay_euro(profile, course["price"])
+    price = price_of(profile, course)
+    street.pay_euro(profile, price)
     master = MASTERS_BY_KEY[course["master"]]
     world = await school_world(session, user.id)
     region = LearnRegion(world_id=world.id, number=course_level(profile, master), branch=f"kurs:{key}"[:40], name=course["title"][:80], emoji="🎓",
@@ -315,7 +322,7 @@ async def buy_course(key: str, background: BackgroundTasks, session: AsyncSessio
     set_course(profile, key, bought=datetime.now(UTC).isoformat(), phase="planning", error=None, region_id=str(region.id))
     await session.commit()
     background.add_task(plan_course, user.id, key)
-    return {**await school_view(session, user), "spent": course["price"]}
+    return {**await school_view(session, user), "spent": price}
 
 
 @router.post("/courses/{key}/plan")

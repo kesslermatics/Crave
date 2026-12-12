@@ -1,5 +1,5 @@
 import { eventApi as api } from "@/lib/events";
-import { AttemptDetail, ChatMessage, DishCard, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, RestaurantDetail, School, SkillKey, SkinKey, StageDetail, Street, VisitKey, VisitResult, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
+import { AttemptDetail, ChatMessage, Cookbook, DishCard, Empire, EmpireStation, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, RestaurantDetail, School, ShowChat, SkillKey, SkinKey, StageDetail, Street, VisitKey, VisitResult, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
 
 export type WorldAnswer = { id: string; question: string; answer: string | string[]; profile: "equipment" | null; options: string[] };
 export type ProfileInput = Pick<KitchenProfile, "allergies" | "dislikes" | "equipment" | "missing_equipment" | "chef">;
@@ -83,7 +83,7 @@ export const reiseApi = {
 
     /* Phase 9: Deine Straße (backend/app/restaurant.py). Jeder Aufruf bucht vorher die Stunden seit dem letzten. */
     street: () => api<Street>("/reise/restaurants"),
-    openRestaurant: (stageId: string) => api<Street>("/reise/restaurants", { method: "POST", body: { stage_id: stageId } }),
+    openRestaurant: (stageId: string, district = "altstadt", flagship = false) => api<Street>("/reise/restaurants", { method: "POST", body: { stage_id: stageId, district, flagship } }),
     restaurant: (id: string) => api<RestaurantDetail>(`/reise/restaurants/${id}`),
     collect: (id: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/collect`, { method: "POST" }),
     hire: (id: string, key: string) => api<RestaurantDetail>(`/reise/restaurants/${id}/hire`, { method: "POST", body: { key } }),
@@ -95,4 +95,27 @@ export const reiseApi = {
     school: () => api<School>("/reise/kochschule"),
     buyCourse: (key: string) => api<School & { spent: number }>(`/reise/kochschule/courses/${key}`, { method: "POST" }),
     replanCourse: (key: string) => api<School>(`/reise/kochschule/courses/${key}/plan`, { method: "POST" }),
+
+    /* Phase 11: das Imperium (backend/app/imperium.py). spent: was es aus der Kasse der Straße gekostet hat. */
+    empire: () => api<Empire>("/reise/imperium"),
+    empireName: (name: string) => api<Empire>("/reise/imperium/name", { method: "PUT", body: { name } }),
+    buyDistrict: (key: string) => api<Empire & { spent: number }>(`/reise/imperium/districts/${key}`, { method: "POST" }),
+    promote: (district: string, key: string, policy: string) => api<Empire>(`/reise/imperium/districts/${district}/manager`, { method: "POST", body: { key, policy } }),
+    setPolicy: (district: string, policy: string) => api<Empire>(`/reise/imperium/districts/${district}/manager`, { method: "PUT", body: { policy } }),
+    dismiss: (district: string) => api<Empire>(`/reise/imperium/districts/${district}/manager`, { method: "DELETE" }),
+    takeWish: (district: string) => api<Empire & { station: EmpireStation }>(`/reise/imperium/districts/${district}/wish`, { method: "POST" }),
+    openFiliale: (restaurantId: string, district: string) => api<Empire & { spent: number; branch: string }>(`/reise/imperium/restaurants/${restaurantId}/branch`, { method: "POST", body: { district } }),
+    collectAll: () => api<Empire & { collected: number; saffron_reward: number; saffron: number }>("/reise/imperium/collect", { method: "POST" }),
+    buyTruck: () => api<Empire & { spent: number }>("/reise/imperium/trucks", { method: "POST" }),
+    editTruck: (id: string, body: { name?: string; dishes?: string[]; route?: (string | null)[]; driver?: boolean }) => api<Empire>(`/reise/imperium/trucks/${id}`, { method: "PUT", body }),
+    upgradeTruck: (id: string) => api<Empire & { spent: number }>(`/reise/imperium/trucks/${id}/upgrade`, { method: "POST" }),
+    collectTruck: (id: string) => api<Empire & { collected: number; saffron_reward: number; saffron: number }>(`/reise/imperium/trucks/${id}/collect`, { method: "POST" }),
+    enterFestival: () => api<Empire & { station: EmpireStation }>("/reise/imperium/festival", { method: "POST" }),
+    buildProject: (key: string) => api<Empire & { spent: number }>(`/reise/imperium/projects/${key}`, { method: "POST" }),
+    recordShow: (idea: string) => api<Empire & { station: EmpireStation }>("/reise/imperium/show", { method: "POST", body: { idea } }),
+    showChat: (stageId: string) => api<ShowChat>(`/reise/imperium/show/${stageId}/chat`),
+    printCookbook: (title: string) => api<Empire & { spent: number; book: string }>("/reise/imperium/cookbooks", { method: "POST", body: { title } }),
+    cookbook: (id: string) => api<Cookbook>(`/reise/imperium/cookbooks/${id}`),
+    startFinale: () => api<Empire & { station: EmpireStation }>("/reise/imperium/finale", { method: "POST" }),
+    empireCards: () => api<{ cards: DishCard[] }>("/reise/imperium/cards"),
 };

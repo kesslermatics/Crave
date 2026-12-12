@@ -13,6 +13,7 @@ import { InspectionCard, ShoutBurst, VisitCard, VisitEntrance } from "@/componen
 import { RivalBattle, RivalCard } from "@/components/reise-rival";
 import { ProbeCard, ScoutCard } from "@/components/reise-street";
 import { SchoolCard } from "@/components/reise-school";
+import { EmpireCard } from "@/components/reise-city";
 import { TastingExtras } from "@/components/reise-objection";
 import { SaffronBar, SaffronIcon, useSaffron } from "@/components/reise-saffron";
 
@@ -430,6 +431,8 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
             {shown(idx.xp) && result.restaurant && <ProbeCard result={result.restaurant} />}
 
             {shown(idx.xp) && result.school && <SchoolCard result={result.school} replay={replay} />}
+
+            {shown(idx.xp) && result.empire && <EmpireCard result={result.empire} replay={replay} />}
 
             {shown(idx.xp) && !replay && <Rewards gear={result.gear ?? []} perfectRegion={result.perfect_region ?? null} />}
 

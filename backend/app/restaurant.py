@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import reise
+from app import reise, stadt
 from app.auth import get_current_user
 from app.config import get_settings
 from app.db import get_session, get_session_factory
@@ -52,7 +52,7 @@ PRESS_EFFECTS = [(9.0, 1.3, 5, 0.3), (7.0, 1.15, 3, 0.15), (5.0, 1.0, 0, 0.0), (
 # Street slots by rank index: one from the Gesellenprüfung (Jungkoch), then Chef de Partie, Küchenchef, Meister, stars.
 SLOTS_BY_RANK = [0, 0, 0, 0, 1, 1, 2, 2, 3, 4, 5, 5, 5]
 # Euro ever collected → Safran, once each.
-MILESTONES = [(1_000, 30), (10_000, 60), (100_000, 100)]
+MILESTONES = [(1_000, 30), (10_000, 60), (100_000, 100), *stadt.EXTRA_MILESTONES]
 
 LEVELS: list[dict[str, Any]] = [
     {"name": "Imbiss", "seats": 4, "base": 6, "price": 8, "cost": 0, "hours": 0, "slots": {"koch": 1, "service": 1, "spueler": 1},
@@ -130,6 +130,28 @@ STAFF: list[dict[str, Any]] = [
     {"key": "nina", "name": "Nina Sato", "role": "spueler", "trait": "sorgfaeltig", "level": 2, "bio": "Bei ihr glänzt jedes Glas. Das merken auch die Gäste.", "look": "a neat young Japanese-German woman with a short black bob, a white headscarf and a light blue apron, polishing a glass"},
 ]
 STAFF_BY_KEY = {person["key"]: person for person in STAFF}
+# Phase 11: with many restaurants the 30 people of the street are soon all hired. Then Aushilfen apply – people without a
+# picture (the app shows their initials), made from their key "hilfe-<role>-<n>", always the same person for the same key.
+AUSHILFEN = {
+    "koch": ["Maja", "Tobias", "Selin", "Arne", "Lucia", "Kemal", "Ida", "Mateo", "Frieda", "Noah", "Zeynep", "Jannik"],
+    "service": ["Lea", "Can", "Romy", "Elias", "Nora", "Bilal", "Clara", "Luis", "Ronja", "Milan", "Aylin", "Fiete"],
+    "spueler": ["Jule", "Hakan", "Pia", "Bruno", "Leni", "Dario", "Merle", "Samir", "Ella", "Oskar", "Lina", "Jaro"],
+}
+
+
+def person_of(key: str) -> dict[str, Any] | None:
+    """A person of the team by key: one of the 30, or an Aushilfe (Phase 11)."""
+    if key in STAFF_BY_KEY:
+        return STAFF_BY_KEY[key]
+    parts = key.split("-")
+    if len(parts) != 3 or parts[0] != "hilfe" or parts[1] not in AUSHILFEN or not parts[2].isdigit():
+        return None
+    role, number = parts[1], int(parts[2])
+    names = AUSHILFEN[role]
+    name = f"{names[number % len(names)]} {chr(65 + (number * 7 + len(role)) % 26)}."
+    trait = list(TRAITS)[(number * 5 + len(role)) % len(TRAITS)]
+    return {"key": key, "name": name, "role": role, "trait": trait, "level": 1 + number % 2, "aushilfe": True,
+            "bio": "Kam über die Zeitarbeit, als dein Team zu klein wurde – und will bleiben.", "look": ""}
 
 
 # ---------------------------------------------------------------- the economy
@@ -155,10 +177,11 @@ def next_slot_rank(profile: LearnProfile) -> int | None:
 
 
 def staff_level(entry: dict[str, Any], moment: datetime) -> int:
-    person = STAFF_BY_KEY[entry["key"]]
+    person = person_of(entry["key"]) or STAFF[0]
     hours = max(0.0, (moment - datetime.fromisoformat(entry["hired_at"])).total_seconds() / 3600)
     hours *= TRAITS[person["trait"]].get("learn", 1)
-    return min(5, person["level"] + sum(1 for threshold in LEVEL_HOURS if hours >= threshold))
+    # The Akademie (phase 11): people hired after it stands start a level higher.
+    return min(5, person["level"] + int(entry.get("academy", 0)) + sum(1 for threshold in LEVEL_HOURS if hours >= threshold))
 
 
 def wage(person: dict[str, Any], level: int, raises: int = 0) -> float:
@@ -170,12 +193,12 @@ def hire_fee(person: dict[str, Any]) -> int:
 
 
 def team(restaurant: LearnRestaurant, moment: datetime) -> list[tuple[dict[str, Any], int]]:
-    return [(STAFF_BY_KEY[entry["key"]], staff_level(entry, moment)) for entry in restaurant.staff or [] if entry.get("key") in STAFF_BY_KEY]
+    return [(person, staff_level(entry, moment)) for entry in restaurant.staff or [] if (person := person_of(str(entry.get("key"))))]
 
 
 def crew(restaurant: LearnRestaurant, moment: datetime) -> list[tuple[dict[str, Any], int, dict[str, Any]]]:
     """The team with each one's entry (mood, raises, day off)."""
-    return [(STAFF_BY_KEY[entry["key"]], staff_level(entry, moment), entry) for entry in restaurant.staff or [] if entry.get("key") in STAFF_BY_KEY]
+    return [(person, staff_level(entry, moment), entry) for entry in restaurant.staff or [] if (person := person_of(str(entry.get("key"))))]
 
 
 def on_duty(entry: dict[str, Any], moment: datetime) -> bool:
@@ -267,10 +290,12 @@ def rates(restaurant: LearnRestaurant, moment: datetime, reputation: float | Non
     reputation = restaurant.reputation if reputation is None else reputation
     quality = quality_at(restaurant, members, moment)
 
+    perks = restaurant.perks or {}
+
     def capacity(role: str) -> float:
         info = ROLES[role]
         sick = effect_factor(restaurant, moment, {"koch": "kueche", "service": "service"}.get(role, role))
-        stove = 1 + 0.2 * owned(restaurant, "herd") if role == "koch" else 1
+        stove = (1 + 0.2 * owned(restaurant, "herd")) * float(perks.get("kitchen", 1)) if role == "koch" else 1
         return sick * stove * sum((info["base"] + info["per_level"] * (level_ - 1)) * TRAITS[person["trait"]].get("speed", 1) * mood_speed(entry)
                                   for person, level_, entry in crew(restaurant, moment) if person["role"] == role and on_duty(entry, moment))
 
@@ -281,6 +306,9 @@ def rates(restaurant: LearnRestaurant, moment: datetime, reputation: float | Non
     if press_active(restaurant, moment):
         demand *= float(restaurant.press.get("factor", 1))
     demand *= effect_factor(restaurant, moment, "demand") * menu_demand(restaurant)
+    # Phase 11: the district's guests (volume, price, cuisine, what they like) and what the empire adds (fame, the finale).
+    district = restaurant.district or stadt.ALTSTADT
+    demand *= stadt.district_demand(district, restaurant.price, restaurant.level, menu_dishes(restaurant), chemistry(restaurant)) * float(perks.get("demand", 1))
     limits = {
         "nachfrage": demand, "plaetze": seats_of(restaurant) * TURNOVER, "kueche": capacity("koch") * menu_pace(restaurant),
         "service": SERVE_ON_THE_SIDE + capacity("service"), "spuelen": WASH_ON_THE_SIDE + DISHWASHER[owned(restaurant, "spuelmaschine")] + capacity("spueler"),
@@ -290,15 +318,15 @@ def rates(restaurant: LearnRestaurant, moment: datetime, reputation: float | Non
     plate = level["price"] * tier["factor"]
     tips = TIPS + sum(TRAITS[person["trait"]].get("tips", 0) for person, _ in members if person["role"] == "service")
     savings = math.prod(TRAITS[person["trait"]].get("ingredients", 1) for person, _ in members)
-    revenue = guests * plate * (1 + tips)
-    ingredients = guests * plate * SUPPLIERS[restaurant.supplier]["share"] * savings
+    revenue = guests * plate * (1 + tips) * float(perks.get("revenue", 1))
+    ingredients = guests * plate * max(0.1, SUPPLIERS[restaurant.supplier]["share"] - float(perks.get("ingredients", 0))) * savings
     wages = sum(wage(person, level_, int(entry.get("raises", 0))) for person, level_, entry in crew(restaurant, moment))
     # What an average guest would give: the plate, the service, the wait, the price – and the chef when he is there.
     servers = [(person, level_) for person, level_ in members if person["role"] == "service"]
     overloaded = bottleneck == "service"
     mood = sum(server_mood(person, level_, overloaded) for person, level_ in servers) / len(servers) if servers else NO_SERVICE_MOOD
     wait = wait_minutes(guests, demand)
-    target = (plate_stars(quality) + mood - wait_penalty(wait) + value_for_money(restaurant.price, quality)[0] + (0.25 if boosted else 0)
+    target = (plate_stars(quality) + mood - wait_penalty(wait) * stadt.district_patience(district) + value_for_money(restaurant.price, quality)[0] + (0.25 if boosted else 0)
               + ambience(restaurant) + menu_reputation(restaurant))
     return {
         "guests": guests, "demand": demand, "limits": limits, "bottleneck": bottleneck, "plate": plate, "quality": quality,
@@ -360,7 +388,7 @@ def bottleneck_text(hour: dict[str, Any], restaurant: LearnRestaurant) -> str:
     limits = hour["limits"]
     if hour["quality"] <= 0:
         return "Ohne Koch bleibt die Küche kalt – stell jemanden ein."
-    roles = {STAFF_BY_KEY[entry["key"]]["role"] for entry in restaurant.staff or [] if entry.get("key") in STAFF_BY_KEY}
+    roles = {person["role"] for entry in restaurant.staff or [] if (person := person_of(str(entry.get("key"))))}
     if hour["bottleneck"] == "service" and "service" not in roles:
         return f"Ohne Service bringt die Küche die Teller selbst raus – höchstens {SERVE_ON_THE_SIDE} pro Stunde. Eine Servicekraft bringt mehr."
     if hour["bottleneck"] == "spuelen" and "spueler" not in roles:
@@ -459,12 +487,16 @@ async def write_concept(restaurant_id: UUID) -> None:
     except Exception:
         logger.exception("Restaurant concept failed, it opens with a plain name")
         values = {"name": f"Zum {restaurant.dish[:60]}", "style": "Restaurant", "slogan": "Hier gibt es nur eins – und das richtig.", "emoji": "🍽️", "motif": ""}
+    # The signature's course and cuisine, once: the districts' guests (phase 11) and the menu need them.
+    sorted_dish = (await classify([{"id": str(restaurant.stage_id), "gericht": restaurant.dish, "beschreibung": dish["description"][:200], "welt": world.name if world else ""}])).get(str(restaurant.stage_id), {})
     async with factory() as session:
         restaurant = (await session.execute(select(LearnRestaurant).where(LearnRestaurant.id == restaurant_id).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
         if restaurant is None:
             return
         for key, value in values.items():
             setattr(restaurant, key, value)
+        if sorted_dish:
+            restaurant.menu_review = {**(restaurant.menu_review or {}), "signature_course": sorted_dish.get("course", "hauptgang"), "signature_cuisine": sorted_dish.get("cuisine", "")}
         restaurant.phase, restaurant.computed_at, restaurant.image_phase = "ready", now_utc(), "pending"
         await session.commit()
     await paint_storefront(restaurant_id)
@@ -690,6 +722,8 @@ def restaurant_view(restaurant: LearnRestaurant, moment: datetime, detail: bool 
     grace_end = restaurant.standard_at + timedelta(days=GRACE_DAYS)
     view = {
         "id": str(restaurant.id), "slot": restaurant.slot, "phase": restaurant.phase, "name": restaurant.name, "style": restaurant.style,
+        "district": restaurant.district or stadt.ALTSTADT, "branch_of": str(restaurant.branch_of) if restaurant.branch_of else None, "flagship": restaurant.flagship,
+        "perks": restaurant.perks or {},
         "slogan": restaurant.slogan, "emoji": restaurant.emoji, "dish": restaurant.dish, "stage_id": str(restaurant.stage_id), "world_id": str(restaurant.world_id),
         "image": restaurant.image_data, "image_pending": restaurant.image_phase == "pending",
         "level": restaurant.level, "level_name": level["name"], "seats": seats_of(restaurant), "price": restaurant.price,
@@ -756,9 +790,10 @@ def candidates(state: dict[str, Any], user_id: str, hired: set[str], restaurant_
         keys = []
         for role in ROLES:
             pool = [person["key"] for person in STAFF if person["role"] == role and person["key"] not in taken]
-            if pool:
-                keys.append(rng.choice(pool))
-                taken.add(keys[-1])
+            # Phase 11: when all of a role are hired, an Aushilfe applies (the next free number, starting somewhere new each day).
+            key = rng.choice(pool) if pool else next(f"hilfe-{role}-{number}" for number in range(rng.randrange(40), 10_000) if f"hilfe-{role}-{number}" not in taken)
+            keys.append(key)
+            taken.add(key)
         by[restaurant_id] = keys
     return {**state, "candidates": {"day": day, "by": by}}
 
@@ -775,16 +810,21 @@ async def street_view(session: AsyncSession, user: User, background: BackgroundT
         if "upgraded" in settle(restaurant, moment) and background is not None:
             restaurant.image_phase, restaurant.reviews_day = "pending", None
             background.add_task(paint_storefront, restaurant.id)
-    hired = {entry["key"] for restaurant in restaurants for entry in restaurant.staff or []}
+    from app import imperium  # the empire builds on this module
+    hired = {entry["key"] for restaurant in restaurants for entry in restaurant.staff or []} | imperium.manager_keys(profile)
     state = candidates(dict(profile.restaurant or {}), user.id, hired, [str(restaurant.id) for restaurant in restaurants], moment)
     profile.restaurant = state
     if background is not None:
         state = roll_event(state, user.id, restaurants, moment)
-        state = await maybe_guenther(state, user.id, restaurants, moment, background)
+        cap, retired = imperium.guenther_cap(profile)
+        state = await maybe_guenther(state, user.id, restaurants, moment, background, cap, retired)
         for restaurant in restaurants:
             visit_inspector(restaurant, user.id, moment)
     new_ranks = earn_star_ranks(profile, restaurants, moment)
     profile.restaurant = state
+    # Phase 11: the managers empty registers, decide events and hire; perks, crowns and titles follow the city.
+    city = imperium.run_city(profile, restaurants, moment)
+    state = dict(profile.restaurant or {})
     slots = slots_for(profile)
     following = next_slot_rank(profile)
     view = {
@@ -796,6 +836,7 @@ async def street_view(session: AsyncSession, user: User, background: BackgroundT
         "total": int(state.get("total", 0)),
         "event": event_view(state.get("event"), restaurants), "guenther": guenther_view(state),
         "star_ranks": star_rank_progress(profile, restaurants, moment), "new_ranks": new_ranks,
+        "districts": city["districts"], "empire": city["summary"],
     }
     await session.commit()
     return view
@@ -839,7 +880,7 @@ def event_cost(restaurant: LearnRestaurant, share: float) -> int:
 
 def event_person(restaurant: LearnRestaurant, key: str, rng: random.Random) -> dict[str, Any] | None:
     roles = ("koch", "service") if key == "krank" else ("koch",)
-    people = [STAFF_BY_KEY[entry["key"]] for entry in restaurant.staff or [] if STAFF_BY_KEY.get(entry["key"], {}).get("role") in roles]
+    people = [person for entry in restaurant.staff or [] if (person := person_of(str(entry.get("key")))) and person["role"] in roles]
     return rng.choice(people) if people else None
 
 
@@ -849,7 +890,7 @@ def roll_event(state: dict[str, Any], user_id: str, restaurants: list[LearnResta
     if (state.get("event") or {}).get("day") == day:
         return state
     rng = random.Random(f"{user_id}-event-{day}")
-    open_ones = [restaurant for restaurant in restaurants if restaurant.phase == "ready" and any(STAFF_BY_KEY.get(e["key"], {}).get("role") == "koch" for e in restaurant.staff or [])]
+    open_ones = [restaurant for restaurant in restaurants if restaurant.phase == "ready" and any((person_of(str(e.get("key"))) or {}).get("role") == "koch" for e in restaurant.staff or [])]
     if not open_ones or rng.random() > EVENT_CHANCE:
         return {**state, "event": {"day": day, "key": None}}
     restaurant = rng.choice(open_ones)
@@ -865,7 +906,7 @@ def event_view(event: dict[str, Any] | None, restaurants: list[LearnRestaurant])
     if restaurant is None:
         return None
     spec = EVENTS[event["key"]]
-    person = STAFF_BY_KEY.get(event.get("person") or "")
+    person = person_of(event.get("person") or "")
     words = {"name": restaurant.name, "dish": restaurant.dish, "person": person["name"].split()[0] if person else "deinem Koch"}
     options = [{"label": option["label"], "hint": option["hint"].format(cost=event_cost(restaurant, option.get("cost", 0))), "cost": event_cost(restaurant, option["cost"]) if option.get("cost") else 0}
                for option in spec["options"]]
@@ -882,7 +923,7 @@ def add_effect(restaurant: LearnRestaurant, moment: datetime, key: str, kind: st
 def apply_event(event: dict[str, Any], choice: int, restaurant: LearnRestaurant, rng: random.Random, moment: datetime) -> str:
     """The consequence of a choice, as a sentence for the app."""
     key = event["key"]
-    person = STAFF_BY_KEY.get(event.get("person") or "")
+    person = person_of(event.get("person") or "")
     first = person["name"].split()[0] if person else "Dein Koch"
     settle(restaurant, moment)
     if key == "bus":
@@ -989,13 +1030,15 @@ def guenther_effects(restaurant: LearnRestaurant, shops: list[dict[str, Any]]) -
     return kept
 
 
-async def maybe_guenther(state: dict[str, Any], user_id: str, restaurants: list[LearnRestaurant], moment: datetime, background: BackgroundTasks) -> dict[str, Any]:
+async def maybe_guenther(state: dict[str, Any], user_id: str, restaurants: list[LearnRestaurant], moment: datetime, background: BackgroundTasks,
+                        cap: int = GUENTHER_SHOPS, retired: bool = False) -> dict[str, Any]:
     """Günther opens another shop: the first when your first restaurant is a few days old, more later (one a week at
     most, unannounced), each next to the best-running restaurant of yours he isn't competing with yet."""
     guenther = guenther_state(state)
     shops = list(guenther["shops"])
-    ready = [restaurant for restaurant in restaurants if restaurant.phase == "ready" and restaurant.staff]
-    if not ready or len(shops) >= min(GUENTHER_SHOPS, len(ready)):
+    ready = [restaurant for restaurant in restaurants if restaurant.phase == "ready" and restaurant.staff and not restaurant.flagship]
+    # Phase 11: his chain grows with your empire (cap), and after the finale he has given up (retired).
+    if retired or not ready or len(shops) >= min(cap, len(ready)):
         return state
     if not guenther.get("opened_at"):
         if moment - min(restaurant.created_at for restaurant in ready) < timedelta(days=GUENTHER_FIRST_DAYS):
@@ -1118,7 +1161,7 @@ def michelin_needs(stars: int) -> dict[str, Any]:
 
 def qualifies(restaurant: LearnRestaurant) -> bool:
     return (restaurant.phase == "ready" and restaurant.michelin < 3 and restaurant.level >= MICHELIN_LEVEL[restaurant.michelin]
-            and restaurant.reputation >= MICHELIN_REPUTATION and any(STAFF_BY_KEY.get(e["key"], {}).get("role") == "koch" for e in restaurant.staff or []))
+            and restaurant.reputation >= MICHELIN_REPUTATION and any((person_of(str(e.get("key"))) or {}).get("role") == "koch" for e in restaurant.staff or []))
 
 
 def visit_inspector(restaurant: LearnRestaurant, user_id: str, moment: datetime) -> None:
@@ -1308,7 +1351,7 @@ def settle_moods(restaurant: LearnRestaurant, start: datetime, moment: datetime)
     hour = rates(restaurant, moment)
     events, staff, notices = [], [], list(restaurant.notices or [])
     for entry in restaurant.staff:
-        person = STAFF_BY_KEY.get(entry.get("key"))
+        person = person_of(str(entry.get("key")))
         if person is None:
             continue
         mood = mood_of(entry) + (mood_target(restaurant, person, entry, hour, moment) - mood_of(entry)) * (1 - math.exp(-hours / MOOD_HOURS))
@@ -1583,6 +1626,8 @@ async def menu_cooked(session: AsyncSession, user_id: str, stage_id: UUID, score
 
 class OpenRequest(BaseModel):
     stage_id: UUID
+    district: str = Field(default=stadt.ALTSTADT, max_length=16)
+    flagship: bool = False
 
 
 class HireRequest(BaseModel):
@@ -1617,12 +1662,13 @@ async def detail_view(session: AsyncSession, restaurant: LearnRestaurant, user: 
         restaurant.reviews_day = today_key(moment)  # once a day; failing quietly leaves yesterday's
         background.add_task(write_reviews, restaurant.id)
     others = await user_restaurants(session, user.id)
-    hired = {entry["key"] for other in others for entry in other.staff or []} | {entry["key"] for entry in restaurant.staff or []}
+    from app import imperium  # the empire builds on this module
+    hired = {entry["key"] for other in others for entry in other.staff or []} | {entry["key"] for entry in restaurant.staff or []} | imperium.manager_keys(profile)
     state = candidates(dict(profile.restaurant or {}), user.id, hired, [str(other.id) for other in others], moment)
     profile.restaurant = state
     critic = await critic_attempt(session, restaurant.stage_id) if restaurant.phase == "ready" else None
     view = {**restaurant_view(restaurant, moment, detail=True), "euro": int(state.get("euro", 0)), "lab_cost": lab_cost(restaurant),
-            "candidates": [staff_view(STAFF_BY_KEY[key]) for key in applicants(state, str(restaurant.id), hired)],
+            "candidates": [staff_view(person) for key in applicants(state, str(restaurant.id), hired) if (person := person_of(key))],
             "critic": {"price": reise.PRICES["kritik"], "ready": critic is not None}, **(extra or {})}
     await session.commit()
     return view
@@ -1641,28 +1687,42 @@ async def open_restaurant(request: OpenRequest, background: BackgroundTasks, ses
     if not slots:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Restaurants gibt es ab der Gesellenprüfung.")
     restaurants = await user_restaurants(session, user.id, lock=True)
-    if len(restaurants) >= slots:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="In deiner Straße ist gerade kein Platz frei.")
+    district = request.district if request.district in stadt.DISTRICT_BY_KEY else stadt.ALTSTADT
+    from app import imperium  # the empire builds on this module
+    if district == stadt.ALTSTADT:
+        if sum(1 for restaurant in restaurants if (restaurant.district or stadt.ALTSTADT) == stadt.ALTSTADT) >= slots:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="In deiner Straße ist gerade kein Platz frei.")
+    else:
+        imperium.check_lot(profile, restaurants, district, request.flagship)
     stage = await session.get(LearnStage, request.stage_id)
     world = await session.get(LearnWorld, stage.world_id) if stage else None
     if stage is None or world is None or world.user_id != user.id or stage.kind != "station":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Station nicht gefunden")
-    if any(restaurant.stage_id == stage.id for restaurant in restaurants):
+    if any(restaurant.stage_id == stage.id and restaurant.branch_of is None for restaurant in restaurants):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Mit diesem Gericht gibt es schon ein Restaurant.")
     best = await session.scalar(select(func.max(LearnAttempt.score)).where(LearnAttempt.stage_id == stage.id, LearnAttempt.phase == "judged")) or 0
-    if best < THREE_STARS:
+    if request.flagship:
+        if gold_of(stage, int(best)) is None:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Das Flaggschiff eröffnet nur mit einer Goldkarte aus der Kochschule.")
+    elif best < THREE_STARS:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Ein Restaurant gibt es nur mit einem Drei-Sterne-Gericht.")
-    reise.short_of(profile, OPEN_PRICE)
-    profile.saffron -= OPEN_PRICE
     state = dict(profile.restaurant or {})
-    if not state.get("started"):
-        state.update(started=True, euro=int(state.get("euro", 0)) + START_CAPITAL)
-    profile.restaurant = state
+    if district == stadt.ALTSTADT:
+        reise.short_of(profile, OPEN_PRICE)
+        profile.saffron -= OPEN_PRICE
+        if not state.get("started"):
+            state.update(started=True, euro=int(state.get("euro", 0)) + START_CAPITAL)
+        profile.restaurant = state
+    else:
+        pay_euro(profile, stadt.DISTRICT_OPEN_PRICE)
     moment = now_utc()
-    free = next(slot for slot in range(len(SLOTS_BY_RANK)) if slot not in {restaurant.slot for restaurant in restaurants})
+    used = {restaurant.slot for restaurant in restaurants}
+    base = 0 if district == stadt.ALTSTADT else 100 * (1 + [item["key"] for item in stadt.DISTRICTS].index(district))
+    free = next(slot for slot in range(base, base + 100) if slot not in used)
     restaurant = LearnRestaurant(
         user_id=user.id, stage_id=stage.id, world_id=world.id, slot=free, dish=((stage.recipe or {}).get("title") or stage.title)[:200],
         emoji=stage.emoji, best=int(best), standard=int(best), standard_at=moment, computed_at=moment, phase="pending",
+        district=district, flagship=request.flagship, perks=imperium.perks_for(profile),
     )
     session.add(restaurant)
     await session.commit()
@@ -1675,14 +1735,8 @@ async def get_restaurant(restaurant_id: UUID, background: BackgroundTasks, sessi
     return await detail_view(session, await own_restaurant(session, restaurant_id, user), user, background)
 
 
-@router.post("/{restaurant_id}/collect")
-async def collect(restaurant_id: UUID, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
-    """Empties the register into the street's money; milestones of everything ever collected pay Safran."""
-    restaurant = await own_restaurant(session, restaurant_id, user)
-    profile = await reise.locked_profile(session, user.id)
-    settle(restaurant, now_utc())
-    amount = math.floor(restaurant.cash)
-    restaurant.cash -= amount
+def book_cash(profile: LearnProfile, amount: int) -> int:
+    """Puts money into the street's register: milestones of everything ever collected pay Safran. Returns that Safran."""
     state = dict(profile.restaurant or {})
     total = int(state.get("total", 0)) + amount
     reached = list(state.get("milestones") or [])
@@ -1693,6 +1747,18 @@ async def collect(restaurant_id: UUID, background: BackgroundTasks, session: Asy
             saffron += reward
     profile.saffron += saffron
     profile.restaurant = {**state, "euro": int(state.get("euro", 0)) + amount, "total": total, "milestones": reached}
+    return saffron
+
+
+@router.post("/{restaurant_id}/collect")
+async def collect(restaurant_id: UUID, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Empties the register into the street's money; milestones of everything ever collected pay Safran."""
+    restaurant = await own_restaurant(session, restaurant_id, user)
+    profile = await reise.locked_profile(session, user.id)
+    settle(restaurant, now_utc())
+    amount = math.floor(restaurant.cash)
+    restaurant.cash -= amount
+    saffron = book_cash(profile, amount)
     return await detail_view(session, restaurant, user, background, {"collected": amount, "saffron_reward": saffron, "saffron": profile.saffron})
 
 
@@ -1701,19 +1767,20 @@ async def hire(restaurant_id: UUID, request: HireRequest, background: Background
     """Hires one of today's applicants (each person works in one restaurant only); the first cook is free."""
     restaurant = await own_restaurant(session, restaurant_id, user)
     profile = await reise.locked_profile(session, user.id)
-    person = STAFF_BY_KEY.get(request.key)
+    person = person_of(request.key)
     if person is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Diese Person gibt es nicht.")
     moment = now_utc()
     others = await user_restaurants(session, user.id)
-    hired = {entry["key"] for other in others for entry in other.staff or []} | {entry["key"] for entry in restaurant.staff or []}
+    from app import imperium  # the empire builds on this module
+    hired = {entry["key"] for other in others for entry in other.staff or []} | {entry["key"] for entry in restaurant.staff or []} | imperium.manager_keys(profile)
     state = candidates(dict(profile.restaurant or {}), user.id, hired, [str(other.id) for other in others], moment)
     keys = applicants(state, str(restaurant.id), hired)
     if request.key in hired:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"{person['name']} arbeitet schon bei dir.")
     if request.key not in keys:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"{person['name']} hat sich heute nicht vorgestellt.")
-    role_count = sum(1 for entry in restaurant.staff or [] if STAFF_BY_KEY.get(entry["key"], {}).get("role") == person["role"])
+    role_count = sum(1 for entry in restaurant.staff or [] if (person_of(str(entry.get("key"))) or {}).get("role") == person["role"])
     if role_count >= LEVELS[restaurant.level - 1]["slots"][person["role"]]:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Mehr {ROLES[person['role']]['plural']} passen erst nach einem Ausbau hinein.")
     free = person["role"] == "koch" and restaurant.hires == 0
@@ -1721,7 +1788,7 @@ async def hire(restaurant_id: UUID, request: HireRequest, background: Background
     if int(state.get("euro", 0)) < fee:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Dafür fehlen dir noch {fee - int(state.get('euro', 0))} €.")
     settle(restaurant, moment)
-    restaurant.staff = [*(restaurant.staff or []), {"key": person["key"], "hired_at": moment.isoformat()}]
+    restaurant.staff = [*(restaurant.staff or []), {"key": person["key"], "hired_at": moment.isoformat(), **({"academy": 1} if (restaurant.perks or {}).get("academy") else {})}]
     restaurant.hires += 1
     profile.restaurant = {**state, "euro": int(state.get("euro", 0)) - fee}
     return await detail_view(session, restaurant, user, background, {"hired": person["key"], "fee": fee})
@@ -1816,7 +1883,7 @@ async def care(restaurant_id: UUID, key: str, request: CareRequest, background: 
     entry = next((item for item in restaurant.staff or [] if item.get("key") == key), None)
     if entry is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Diese Person arbeitet hier nicht.")
-    person = STAFF_BY_KEY[key]
+    person = person_of(key) or STAFF[0]
     spent = 0
     if request.action == "raise":
         spent = raise_cost(person, staff_level(entry, moment), entry) or 0
@@ -1893,6 +1960,8 @@ async def set_menu(restaurant_id: UUID, request: MenuRequest, background: Backgr
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Auf die Karte kommen nur Gerichte, die du schon gekocht hast.")
     if len(wanted) + 1 > MENU_SIZE[restaurant.level - 1]:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Auf die Karte eines {LEVELS[restaurant.level - 1]['name']}s passen {MENU_SIZE[restaurant.level - 1]} Gerichte – ein Ausbau bringt mehr.")
+    if restaurant.flagship and any(not cards[stage_id].get("gold") for stage_id in wanted):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Auf die Karte des Flaggschiffs kommen nur Goldkarten.")
     for stage_id in wanted:
         need = COURSE_NEEDS.get(cards[stage_id]["course"])
         if need and not owned(restaurant, need):

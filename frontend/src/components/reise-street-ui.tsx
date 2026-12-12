@@ -274,7 +274,8 @@ function Scaffold() {
 
 /** Porträt einer der 30 Leute. Fehlt das Bild, stehen die Initialen auf der Farbe ihrer Rolle. cut: freigestellt. */
 export function StaffPortrait({ person, size, cut = false, className = "" }: { person: Pick<StaffMember, "key" | "name" | "role">; size: number; cut?: boolean; className?: string }) {
-    const [stage, setStage] = useState<"cut" | "plain" | "none">(cut ? "cut" : "plain");
+    // Aushilfen (Phase 11) haben kein Bild: gleich die Initialen.
+    const [stage, setStage] = useState<"cut" | "plain" | "none">(person.key.startsWith("hilfe-") ? "none" : cut ? "cut" : "plain");
     if (stage === "none") {
         const initials = person.name.split(" ").map((part) => part[0]).join("").slice(0, 2);
         return <span className={`grid shrink-0 place-items-center rounded-full font-display font-semibold text-white ${className}`}

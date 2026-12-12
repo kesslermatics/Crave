@@ -19,6 +19,7 @@ import { RivalRematch } from "@/components/reise-rival";
 import { Attempts, BackButton, CyclingLine, DiveLayer, IngredientList, MetaLine, Point, Stars, ease, tint } from "@/components/reise-ui";
 import { ChatButton, ChatSheet } from "@/components/reise-chat";
 import { Price, useSaffron } from "@/components/reise-saffron";
+import { ShowChatOverlay } from "@/components/reise-city";
 
 /** Was die Station von der Reise-Ansicht braucht, um Abgabe und Verkostung zu zeigen. */
 export type StationContext = {
@@ -263,7 +264,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
     return <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto w-full max-w-2xl">
         <div className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 transition-[background-color,border-color,backdrop-filter] duration-300 ${scrolled ? "border-r-line bg-r-bg/85 backdrop-blur-xl" : "border-transparent"}`}>
             <BackButton onClose={onClose} />
-            <span className="truncate text-sm font-semibold text-r-muted">{station.special?.kind === "kurs" ? `${station.special.label} · ${stationLabel(station)}`
+            <span className="truncate text-sm font-semibold text-r-muted">{station.special?.kind === "imperium" ? station.special.label : station.special?.kind === "kurs" ? `${station.special.label} · ${stationLabel(station)}`
                 : region.name === "Testküche" ? "Testküche" : `Region ${region.number} · ${stationLabel(station)}`}</span>
             <button type="button" onClick={() => { tick(); setCardsOn((on) => !on); }} aria-pressed={cardsOn}
                 className={`flex h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold backdrop-blur transition active:scale-95 ${cardsOn ? "border-transparent bg-r-accent text-r-on-accent" : "border-r-line bg-r-raised/80 text-r-muted"}`}>
@@ -392,6 +393,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
         </div>
 
         <AnimatePresence>
+            {stage.special?.kind === "imperium" && stage.special.type === "show" && stage.phase === "ready" && <ShowChatOverlay key="show-chat" stageId={stage.id} />}
             {chatOpen && <ChatSheet key="chat" stageId={stage.id} jury={station.special?.kind === "kurs" && station.special.name ? station.special.name : juryName(context.cleared)} master={station.special?.kind === "kurs" ? station.special.master ?? null : null} dish={lesson.title} messages={stage.chat ?? []} onMessages={onChat} onClose={() => setChatOpen(false)} />}
         </AnimatePresence>
 
