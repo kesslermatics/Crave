@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr | None = Field(default=None, alias="JWT_SECRET")
     # The single account allowed to create cooking events.
     admin_email: str = Field(default="robby9903@gmail.com", alias="ADMIN_EMAIL")
+    # Forge (the training and nutrition app): its backend URL and the secret both backends share
+    # (Forge: CRAVE_SHARED_SECRET). Without them "An Forge senden" stays hidden.
+    forge_api_url: str = Field(default="", alias="FORGE_API_URL")
+    forge_shared_secret: SecretStr | None = Field(default=None, alias="FORGE_SHARED_SECRET")
     # Comma-separated list of exact origins, e.g. https://crave.example.com
     cors_origins: str = "http://localhost:3000"
     # Comma-separated list of accepted Host headers; "*" only for local development.

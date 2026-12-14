@@ -16,6 +16,7 @@ from app.db import get_engine, initialize_database
 from app.handicaps import router as handicaps_router
 from app.handicap_icons import fill_missing_icons, router as handicap_icons_router
 from app.events import admin_router as events_admin_router, fail_stale_generations, router as events_router
+from app.forge import router as forge_router
 from app.recipes import router as recipes_router
 from app.reise import fail_stale_reise, router as reise_router
 from app.imperium import router as imperium_router
@@ -82,6 +83,7 @@ app.include_router(reise_router)
 app.include_router(restaurant_router)
 app.include_router(kochschule_router)
 app.include_router(imperium_router)
+app.include_router(forge_router)
 
 
 @app.middleware("http")

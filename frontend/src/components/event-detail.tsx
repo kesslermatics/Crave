@@ -406,7 +406,7 @@ function DishCard({ event, recipe, index, embargo, onChange }: { event: EventDat
             {recipe.ingredients.length > 0 && <CookIngredients items={recipe.ingredients} />}
             {/* Not while "Memory" runs: copying the list would undo the handicap. */}
             {recipe.ingredients.some((item) => item.name && item.mask !== "memory") && !(event.effects.includes("memory") && event.phase !== "finished") && <CopyIngredients className="mt-5"
-                ingredients={recipe.ingredients.filter((item) => item.name && item.mask !== "memory").map((item) => ({ name: item.name, amount: item.amount, unit: item.unit }))} baseServings={recipe.servings} />}
+                ingredients={recipe.ingredients.filter((item) => item.name && item.mask !== "memory").map((item) => ({ name: item.name, amount: item.amount, unit: item.unit }))} baseServings={recipe.servings} title={recipe.title} />}
             {recipe.instructions.length > 0
                 ? <OriginalSteps steps={recipe.instructions} />
                 : <p className="mt-5 rounded-2xl bg-saffron/15 px-4 py-3 text-sm text-espresso">Keine Schritte, keine Reihenfolge – jetzt seid ihr dran.</p>}
