@@ -3,11 +3,12 @@
 
 import { CSSProperties, KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
-import { Check, ChevronLeft, ChevronRight, Crown, LoaderCircle, RotateCcw, ShoppingBasket, Star } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Crown, LoaderCircle, RotateCcw, Send, ShoppingBasket, Star } from "lucide-react";
 
 import { useIngredientCart } from "@/components/ingredient-cart";
 import { IngredientChecklist } from "@/components/recipe-cooking";
 import { tick } from "@/lib/haptics";
+import { forgeAvailable, sendToForge } from "@/lib/forge";
 import { parseAmountText } from "@/lib/shopping-list";
 import { Attempt, Chef, avatarSrc, shortDate, starsFor } from "@/lib/reise";
 
@@ -277,9 +278,51 @@ export function Seal({ emoji, gold, size }: { emoji: string; gold: boolean; size
 
 /** Die Zutaten einer Station oder Prüfung im Kochmodus der Reise: abhaken (wenn onToggle), neue Zutaten (note) tragen „neu“
  *  und klappen ihre Erklärung auf, der Wagen pro Zutat und „Alle auf die Einkaufsliste“. source: Name des Gerichts auf der Liste. */
-export function IngredientList({ items, source, notify, checked, onToggle }: {
+/**
+ * "An Forge": the dish waits on Forge's Home, where the portions eaten and the meal are picked and the
+ * ingredients become the list to track. Shown only with a Forge account under the same e-mail.
+ */
+function ForgeButton({ dish, items, notify }: { dish: { title: string; servings?: number | null }; items: { name: string; amount: string }[]; notify: (message: string) => void }) {
+    const [available, setAvailable] = useState(false);
+    const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
+    useEffect(() => {
+        let active = true;
+        void forgeAvailable().then((value) => { if (active) setAvailable(value); });
+        return () => { active = false; };
+    }, []);
+    if (!available) return <span />;
+
+    const send = async () => {
+        tick();
+        setState("busy");
+        // "200 g" → 200 + "g"; "etwas" or "nach Geschmack" stays as it is.
+        const ingredients = items.map((item) => {
+            const parsed = parseAmountText(item.amount);
+            return { name: item.name, amount: parsed.amount, unit: parsed.amount === null ? item.amount.trim() : parsed.unit };
+        });
+        const servings = dish.servings && dish.servings > 0 ? dish.servings : 1;
+        try {
+            await sendToForge({ title: dish.title, servings, portions: Math.min(1, servings), ingredients });
+            setState("sent");
+            notify("Wartet in Forge oben auf Home. Dort wählst du Portionen und Mahlzeit.");
+        } catch (caught) {
+            setState("idle");
+            notify(caught instanceof Error ? caught.message : "Senden an Forge hat nicht geklappt.");
+        }
+    };
+
+    return <button type="button" onClick={() => void send()} disabled={state !== "idle"}
+        className="-ml-1 flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-r-accent transition active:scale-95 active:bg-r-accent/10">
+        {state === "sent" ? <Check size={14} aria-hidden="true" /> : state === "busy" ? <LoaderCircle size={14} className="animate-spin" aria-hidden="true" /> : <Send size={13} aria-hidden="true" />}
+        {state === "sent" ? "In Forge" : state === "busy" ? "Sende…" : "An Forge"}
+    </button>;
+}
+
+export function IngredientList({ items, source, notify, checked, onToggle, forge }: {
     items: { name: string; amount: string; note?: string | null }[]; source: string; notify: (message: string, action?: ReactNode) => void;
     checked?: Set<number>; onToggle?: (index: number) => void;
+    /** The dish is eaten (a station): "An Forge" sends it to Forge's Home to track. */
+    forge?: { title: string; servings?: number | null };
 }) {
     const cart = useIngredientCart(source, notify);
     const draft = (item: { name: string; amount: string }) => ({ name: item.name, ...parseAmountText(item.amount) });
@@ -288,11 +331,12 @@ export function IngredientList({ items, source, notify, checked, onToggle }: {
         <IngredientChecklist tone="dark" className="mt-2" ingredients={items.map((item) => ({ name: item.name, amount: item.amount, note: item.note }))}
             checked={checked} onToggle={onToggle}
             cart={{ has: (index) => cart.has(items[index]?.name ?? ""), add: (index) => { const item = items[index]; if (item) cart.add([draft(item)]); } }} />
-        {items.length > 1 && <div className="mt-1.5 flex justify-end">
-            <button type="button" onClick={() => cart.add(items.map(draft))}
+        {(items.length > 1 || forge) && <div className="mt-1.5 flex items-center justify-between gap-2">
+            {forge ? <ForgeButton dish={forge} items={items} notify={notify} /> : <span />}
+            {items.length > 1 && <button type="button" onClick={() => cart.add(items.map(draft))}
                 className="-mr-1 flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-r-accent transition active:scale-95 active:bg-r-accent/10">
                 {all ? <Check size={14} aria-hidden="true" /> : <ShoppingBasket size={14} aria-hidden="true" />}{all ? "Alles auf der Einkaufsliste" : "Alle auf die Einkaufsliste"}
-            </button>
+            </button>}
         </div>}
     </>;
 }

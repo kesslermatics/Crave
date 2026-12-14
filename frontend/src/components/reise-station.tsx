@@ -320,7 +320,8 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
             <>
                 <section className="mt-8" data-tut="zutaten">
                     <h2 className="flex items-baseline justify-between gap-3 font-display text-2xl font-semibold text-r-ink">Zutaten{lesson.servings && <span className="font-sans text-xs font-semibold text-r-muted">{lesson.servings === 1 ? "1 Portion" : `${lesson.servings} Portionen`}</span>}</h2>
-                    <IngredientList items={lesson.ingredients} source={lesson.title} notify={context.notify} checked={cooking.checkedIngredients} onToggle={cooking.toggleIngredient} />
+                    <IngredientList items={lesson.ingredients} source={lesson.title} notify={context.notify} checked={cooking.checkedIngredients} onToggle={cooking.toggleIngredient}
+                        forge={{ title: lesson.title, servings: lesson.servings }} />
                 </section>
 
                 {tip && <section className="mt-8"><LessonCardView card={{ kind: "letztes", text: tip }} /></section>}

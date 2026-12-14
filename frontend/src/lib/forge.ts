@@ -21,7 +21,9 @@ export async function sendToForge(recipe: { title: string; servings: number; por
         headers: authHeaders(),
         body: JSON.stringify({
             title: recipe.title, servings: recipe.servings, portions: recipe.portions, recipe_id: recipe.recipeId ?? null,
-            ingredients: recipe.ingredients.filter((item) => item.name.trim()).map((item) => ({ name: item.name, amount: item.amount, unit: item.unit })),
+            // The limits of the backend: longer texts are cut, not refused.
+            ingredients: recipe.ingredients.filter((item) => item.name.trim()).slice(0, 60)
+                .map((item) => ({ name: item.name.trim().slice(0, 200), amount: item.amount, unit: item.unit.trim().slice(0, 30) })),
         }),
     });
     if (!response.ok) {
