@@ -395,12 +395,14 @@ class RegionPlan(BaseModel):
 class CurriculumStage(BaseModel):
     title: str = Field(min_length=1, max_length=80)
     focus: str = Field(min_length=1, max_length=400)
-    techniques: list[str] = Field(default_factory=list, max_length=5)
+    techniques: list[str] = Field(default_factory=list, max_length=6)
     angle: str = Field(default="", max_length=400)
+    cuisine: str = Field(default="", max_length=80)
 
 
 class CurriculumOut(BaseModel):
     idea: str = Field(min_length=1, max_length=600)
+    core: list[str] = Field(default_factory=list, max_length=5)
     stages: list[CurriculumStage] = Field(min_length=3, max_length=10)
 
 
@@ -1046,8 +1048,10 @@ def merge_curriculum(curriculum: dict[str, Any], out: "CurriculumOut", start: in
     """Adds the new stages of a path from region `start` on; the other paths stay as they are."""
     stages = [step for step in curriculum.get("stages", []) if step.get("branch") != branch or step.get("region", 0) < start]
     stages += [{"region": start + index, "branch": branch, "part": part, "title": " ".join(step.title.split())[:80], "focus": step.focus.strip(),
-                "techniques": clean_list(step.techniques, 5), "angle": step.angle.strip()} for index, step in enumerate(out.stages)]
-    merged = {**curriculum, "idea": curriculum.get("idea") or out.idea.strip(), "stages": stages}
+                "techniques": clean_list(step.techniques, 6), "angle": step.angle.strip(), "cuisine": " ".join(step.cuisine.split())[:80]}
+               for index, step in enumerate(out.stages)]
+    merged = {**curriculum, "idea": curriculum.get("idea") or out.idea.strip(), "stages": stages,
+              "core": curriculum.get("core") or clean_list(out.core, 5)}
     # The curriculum ran out without its finish being recorded (an outage): the main path is free now, branches may start.
     if part == "frei" and merged.get("fork") is None:
         merged["fork"] = start - 1
@@ -1117,8 +1121,10 @@ def curriculum_prompt(world: LearnWorld, profile: LearnProfile, previous: list[d
     basics = ("  - Jede Etappe ist eine Schwierigkeitsstufe, kein Thema: keine Etappe heißt nach einer Zutat, Garmethode oder Küche (nicht „Fisch“, „Wok“, "
               "„Saucen“ oder „Pflanzliche Proteine“). Jede Etappe übt eine Mischung von Fähigkeiten an verschiedenen Gerichten und Hauptzutaten, und "
               "die wichtigsten Fähigkeiten des Formats kommen in jeder Etappe wieder, jedes Mal anspruchsvoller – eine Spirale statt Schubladen. "
-              "Die Etappen unterscheiden sich durch das Niveau, nicht durch Zutat oder Technik. Eine Etappe darf eine kulinarische Richtung haben "
-              f"(z. B. Hausmannskost, Mittelmeer, Asia), muss aber nicht. Fähigkeiten der Reise: {data(list(SKILLS.values()))}.\n")
+              "Die Etappen unterscheiden sich durch das Niveau, nicht durch Zutat oder Technik. 3–4 Kern-Fähigkeiten, passend zum Ziel der Welt, "
+              "kommen in jeder Etappe vor; dazu kommen pro Etappe 1–2 wechselnde, sodass über zwei Etappen alles Wichtige einmal dran ist. "
+              "Jede Etappe hat eine eigene kulinarische Richtung (z. B. Hausmannskost, Mittelmeer, Asia, Orient, Lateinamerika, Skandinavien), "
+              f"keine zwei hintereinander gleich: Dieselbe Fähigkeit landet so in einer anderen Küche. Fähigkeiten der Reise: {data(list(SKILLS.values()))}.\n")
     known = path_steps(curriculum, branch)
     count = CURRICULUM_STAGES if part == "basis" else SPECIALIZATION_STAGES if part == "spezial" else MORE_STAGES
     so_far = (f"\nBisherige Regionen auf diesem Weg (Daten): {data(previous)}" if previous else "") + \
@@ -1159,11 +1165,11 @@ Küchenprofil:
 
 So entsteht der Lehrplan:
 - idea, die Leitidee: 1–2 Sätze, was die Person in dieser Welt lernt – nicht Kochen im Allgemeinen, sondern genau ihr Ziel. Beispiel für eine Welt „Cut & Diät“: satt und zufrieden essen mit wenig Kalorien und viel Protein – Volumen, magere Proteinquellen, Saucen und Dressings ohne viel Fett, kluge Ersatzprodukte, Aroma statt Kalorien.{" Behalte die bisherige Leitidee bei." if curriculum.get("idea") else ""}
-- stages: genau {count} Etappen, {goal}.
+{"- core: die 3–4 Kern-Fähigkeiten dieser Welt als Stichworte aus den Fähigkeiten der Reise." + chr(10) if part == "basis" else ""}- stages: genau {count} Etappen, {goal}.
 {basics if part == "basis" else ""}  - Jede Etappe verbindet ihre Stufe mit dem Ziel der Welt: in einer Cut-Welt z. B. satt werden mit Volumen, Saucen aus Joghurt und Gemüse statt Sahne, magere Proteinquellen aller Art.
   - Die Schwierigkeit steigt: frühe Etappen mit Alltagszutaten und einfachen Techniken, später neue Techniken, weniger bekannte Zutaten und Küchen der Welt.
   - Halte dich an die Regeln der Welt und das Küchenprofil (Allergien sind hart, fehlende Geräte gibt es nicht).
-- Pro Etappe: title (2–4 Wörter, der Name der Stufe, z. B. „Sicher im Alltag“ oder „Mehr Tiefe im Geschmack“{"; kein Zutaten- oder Technikname" if part == "basis" else ""}), focus (1–2 Sätze: was die Person am Ende dieser Etappe kann), techniques (die 4–5 Fähigkeiten dieser Etappe, jede mit dem, was auf dieser Stufe neu ist, z. B. „Hitze: Kruste ohne Anbrennen“), angle (1 Satz: wie die Etappe auf das Ziel der Welt einzahlt).
+- Pro Etappe: title (2–4 Wörter, der Name der Stufe, z. B. „Sicher im Alltag“ oder „Mehr Tiefe im Geschmack“{"; kein Zutaten- oder Technikname" if part == "basis" else ""}), focus (1–2 Sätze: was die Person am Ende dieser Etappe kann), techniques (die Fähigkeiten dieser Etappe, höchstens 6 – die Kern-Fähigkeiten und die wechselnden –, jede mit dem, was auf dieser Stufe neu ist, z. B. „Hitze: Kruste ohne Anbrennen“), angle (1 Satz: wie die Etappe auf das Ziel der Welt einzahlt), cuisine (die kulinarische Richtung der Etappe, 1–3 Wörter{"" if part in ("basis", "frei") else "; leer lassen, wenn das Spezialgebiet selbst eine Küche ist"}).
 Alle Texte auf Deutsch, keine Markdown-Formatierung.
 {json_format_instruction(CurriculumOut)}"""
 
@@ -1181,8 +1187,10 @@ def region_plan_prompt(world: LearnWorld, number: int, profile: LearnProfile, pr
             "vertiefung": f"Die Person hat ihre Spezialisierung {data(title)} abgeschlossen und geht in diesem Zweig tiefer: Jede Station gehört zum Spezialgebiet. ",
         }.get(part, "")
         spread = ("Die Region ist eine Stufe und hängt nicht an einer Zutat oder einer einzelnen Technik: Verteile die Fähigkeiten auf die Stationen, "
-                  "jede Station ein anderes echtes Gericht mit eigenem Lernziel." if part in ("basis", "frei") else
+                  "jede Station ein anderes echtes Gericht mit eigenem Lernziel; Station 1 ist die leichteste, die letzte die anspruchsvollste." if part in ("basis", "frei") else
                   "Jede Station ist ein anderes echtes Gericht aus dem Spezialgebiet mit eigenem Lernziel.")
+        if step.get("cuisine"):
+            spread += f" Kulinarische Richtung dieser Region: {data(step['cuisine'])} – die Gerichte stammen aus dieser Küche oder sind von ihr inspiriert."
         course = (f"- Der Lehrplan dieser Welt. Leitidee: {data((curriculum or {}).get('idea', ''))}. {track}Diese Region ist die Etappe {data(step['title'])}: {data(step['focus'])} "
                   f"Fähigkeiten dieser Etappe: {data(step.get('techniques', []))}. Bezug zum Ziel der Welt: {data(step.get('angle', ''))} "
                   f"{spread} Jede Station zahlt auch auf die Leitidee ein.")
