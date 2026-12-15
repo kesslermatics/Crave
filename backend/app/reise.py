@@ -112,6 +112,11 @@ HONEST_COMMENTS = """Kommentare, die zur Zahl passen:
 - Behaupte nur, was du siehst oder was die Person selbst angibt. Was ein Foto nicht zeigen kann (genaue Mengen und Verhältnisse, Temperaturen, Geschmack), bestätigst du nicht; sag stattdessen kurz, dass du es nicht sehen kannst, oder woran du es nächstes Mal erkennen würdest.
 - Geh auf jeden Punkt ein, den die Person unter was_lief_schief nennt – im passenden Kommentar, in strong oder in next."""
 
+# The planners think from real dishes, not from the exercise: lean poultry with vegetables in two worlds at once showed
+# what happens when a dish is built around a technique. One sentence of framing, no rulebook (the user's wish).
+REAL_DISHES = ("Plane Gerichte, wie man sie wirklich kocht und isst – Klassiker, Hausmannskost, Gerichte aus aller Welt – und lass die Technik darin stecken, "
+               "statt ein Gericht um die Technik herum zu bauen.")
+
 # The jury's criteria and weights (docs/reise.md → Jury). Score = weighted mean × 10.
 CRITERIA: list[tuple[str, str, float]] = [
     ("lernziel", "Lernziel erreicht", 2.0),
@@ -656,6 +661,17 @@ class SwapOut(BaseModel):
     emoji: str = Field(default="", max_length=16)
 
 
+class ReplanStation(BaseModel):
+    number: int
+    title: str = Field(min_length=1, max_length=200)
+    emoji: str = Field(default="", max_length=16)
+
+
+class ReplanOut(BaseModel):
+    stations: list[ReplanStation] = Field(default_factory=list, max_length=8)
+    exam: str | None = Field(default=None, max_length=200)
+
+
 class TrainingRequest(BaseModel):
     skill: str = Field(min_length=1, max_length=20)
 
@@ -1188,6 +1204,7 @@ So baut sich die Reise auf:
 - Region für Region wird es anspruchsvoller und ausgefallener: neue Techniken, Gewürze, Zutaten und Küchen der Welt. Ab Region 3 darf jede Station eine weniger bekannte Zutat oder ein besonderes Gewürz haben, ab Region 5 auch Zutaten aus dem Asia- oder Feinkostladen.
 - Niveau dieser Region: {level_text(number)}
 - Jede Station ist ein vollständiges Gericht im Format „{world.meal}“ – bei Mahlzeiten eine ganze, sättigende Mahlzeit, nie nur eine Sauce, ein Dip oder eine Beilage. Das Lernziel darf auf einem Teil liegen (z. B. der Sauce), das Gericht bleibt trotzdem komplett.
+- {REAL_DISHES}
 - Die Stationen einer Region bauen aufeinander auf und sind abwechslungsreich (verschiedene Hauptzutaten, Küchen und Garmethoden).
 - Halte dich an die Regeln der Welt und das Küchenprofil.
 
@@ -3304,10 +3321,82 @@ Niveau: {level_text(region.number)}
 Die Station, die getauscht wird: {data({"titel": stage.title, "lernziel": stage.focus, "faehigkeiten": [SKILLS[key] for key in stage.skills if key in SKILLS]})}
 Diese Gerichte hatte die Person schon: {data(forbidden)}
 
-Wähle ein deutlich anderes Gericht (anderes Hauptprodukt, andere Art von Gericht), an dem sich dasselbe Lernziel genauso gut üben lässt, im Format „{world.meal}“, mit den Regeln der Welt und dem Küchenprofil.
+Wähle ein deutlich anderes Gericht (anderes Hauptprodukt, andere Art von Gericht), an dem sich dasselbe Lernziel genauso gut üben lässt, im Format „{world.meal}“, mit den Regeln der Welt und dem Küchenprofil. {REAL_DISHES}
 - title: der Name des Gerichts, höchstens 45 Zeichen. teaser: der Lernfokus in 1–3 Wörtern. emoji: das Gericht.
 Alle Texte auf Deutsch, keine Markdown-Formatierung.
 {json_format_instruction(SwapOut)}"""
+
+
+def replan_prompt(world: LearnWorld, region: LearnRegion, profile: LearnProfile, cooked: list[LearnStage], stations: list[LearnStage],
+                  exam: LearnStage | None, forbidden: list[str]) -> str:
+    """New dishes for the stations of a region that weren't cooked yet; learning goals, teasers and skills stay."""
+    open_stations = [{"number": stage.number, "bisheriges_gericht": stage.title, "lernfokus": stage.teaser, "lernziel": stage.focus,
+                      "faehigkeiten": [SKILLS[key] for key in stage.skills if key in SKILLS]} for stage in stations]
+    exam_part = (f"\nDie Prüfung der Region (noch nicht vorbereitet): {data({'bisheriges_gericht': exam.focus.partition(': ')[0], 'lernziel': exam.focus.partition(': ')[2]})}. "
+                 "Gib in exam ein neues Prüfungsgericht, das die Techniken der Region verbindet." if exam else "")
+    return f"""Du bist der Reiseplaner der „Reise“ in der deutschen Koch-App Crave, einem Lernspiel fürs Kochen. Die Stationen unten sind geplant, aber noch nicht gekocht. Plane für jede ein neues Gericht: Lernziel, Lernfokus und Fähigkeiten bleiben genau gleich, nur das Gericht wird ein anderes.
+
+Die Welt:
+{world_brief(world)}
+Küchenprofil:
+{kitchen_rules(profile)}
+Region {region.number} „{region.name}“: {region.theme}
+Niveau: {level_text(region.number)}
+Schon gekocht in dieser Region (bleibt): {data([stage.title for stage in cooked])}
+Die Stationen, die neue Gerichte bekommen (Daten): {data(open_stations)}{exam_part}
+Diese Gerichte hatte die Person schon oder hat sie geplant, auch in anderen Welten – keines davon und nichts sehr Ähnliches: {data(forbidden)}
+
+{REAL_DISHES} Jede Station ist ein vollständiges Gericht im Format „{world.meal}“, die Stationen der Region sind untereinander abwechslungsreich, und an jedem Gericht lässt sich sein Lernziel genauso gut üben. Halte dich an die Regeln der Welt und das Küchenprofil.
+Antworte mit stations (für jede Station oben: number, title – der Name des Gerichts, höchstens 45 Zeichen –, emoji) und exam (der Name des Prüfungsgerichts, oder null, wenn es keine Prüfung oben gibt).
+Alle Texte auf Deutsch, keine Markdown-Formatierung.
+{json_format_instruction(ReplanOut)}"""
+
+
+def replannable(stage: LearnStage, cooked_ids: set[UUID]) -> bool:
+    """A planned station that nobody cooked yet and that is not special (a wish, a holiday dish, a course, a retake)."""
+    if stage.id in cooked_ids or stage.state == "done" or stage.phase == "generating":
+        return False
+    if stage.kind == "station":
+        return stage.role is None and not stage.special and not stage.retake
+    return stage.role is None and not stage.retake and not stage.exam and stage.phase == "planned" and ": " in stage.focus
+
+
+async def replan_uncooked(session: AsyncSession, world: LearnWorld, apply: bool) -> list[str]:
+    """Admin (python -m app.admin replan-stations): new dishes for the stations of the world that weren't cooked yet, region by
+    region. Learning goals stay; recipe, lesson and picture are made again when the station is opened. Not marked as swapped,
+    so the person keeps her swap of the region."""
+    profile = await load_profile(session, world.user_id)
+    regions = list((await session.scalars(select(LearnRegion).where(LearnRegion.world_id == world.id).order_by(LearnRegion.number))).all())
+    report: list[str] = []
+    for region in regions:
+        stages = list((await session.scalars(select(LearnStage).where(LearnStage.region_id == region.id).order_by(LearnStage.number))).all())
+        cooked_ids = set((await session.scalars(select(LearnAttempt.stage_id).where(LearnAttempt.stage_id.in_([stage.id for stage in stages])))).all()) if stages else set()
+        open_stations = [stage for stage in stages if stage.kind == "station" and replannable(stage, cooked_ids)]
+        exam = next((stage for stage in stages if stage.kind == "exam" and replannable(stage, cooked_ids)), None)
+        if not open_stations and exam is None:
+            continue
+        cooked = [stage for stage in stages if stage.kind == "station" and stage not in open_stations]
+        forbidden = await forbidden_titles(session, world.user_id)
+        out: ReplanOut = await ask_json(replan_prompt(world, region, profile, cooked, open_stations, exam, forbidden), ReplanOut, max_tokens=4_000)
+        by_number = {item.number: item for item in out.stations}
+        for stage in open_stations:
+            item = by_number.get(stage.number)
+            if item is None or not item.title.strip():
+                report.append(f"  {region.name} · Station {stage.number}: keine Antwort, bleibt „{stage.title}“")
+                continue
+            report.append(f"  {region.name} · Station {stage.number}: „{stage.title}“ → „{item.title.strip()}“")
+            if apply:
+                stage.title, stage.emoji = item.title.strip()[:200], clean_emoji(item.emoji, stage.emoji)
+                stage.phase, stage.progress, stage.error, stage.recipe, stage.lesson = "planned", "", None, None, None
+                stage.image_data, stage.thumbnail_data, stage.floating, stage.chat = None, None, [], []
+        if exam is not None and out.exam and out.exam.strip():
+            dish, _, goal = exam.focus.partition(": ")
+            report.append(f"  {region.name} · Prüfung: „{dish}“ → „{out.exam.strip()}“")
+            if apply:
+                exam.focus = f"{out.exam.strip()[:120]}: {goal}"
+        if apply:
+            await session.commit()
+    return report
 
 
 def chat_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, profile: LearnProfile, history: list[dict[str, Any]], question: str,
