@@ -262,7 +262,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
     return <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto w-full max-w-2xl">
         <div className={`sticky top-0 z-10 flex items-center justify-between gap-3 border-b px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 transition-[background-color,border-color,backdrop-filter] duration-300 ${scrolled ? "border-r-line bg-r-bg/85 backdrop-blur-xl" : "border-transparent"}`}>
             <BackButton onClose={onClose} />
-            <span className="truncate text-sm font-semibold text-r-muted">{station.special?.kind === "imperium" ? station.special.label : station.special?.kind === "kurs" ? `${station.special.label} · ${stationLabel(station)}`
+            <span className="truncate text-sm font-semibold text-r-muted">{station.special?.kind === "imperium" || station.special?.kind === "extra" ? station.special.label : station.special?.kind === "kurs" ? `${station.special.label} · ${stationLabel(station)}`
                 : region.name === "Testküche" ? "Testküche" : `Region ${region.number} · ${stationLabel(station)}`}</span>
             <button type="button" data-tut="lernkarten" onClick={() => { tick(); setCardsOn((on) => !on); }} aria-pressed={cardsOn}
                 className={`flex h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold backdrop-blur transition active:scale-95 ${cardsOn ? "border-transparent bg-r-accent text-r-on-accent" : "border-r-line bg-r-raised/80 text-r-muted"}`}>

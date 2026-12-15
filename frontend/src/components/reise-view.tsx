@@ -3,7 +3,7 @@
 
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { Archive, ArchiveRestore, BookOpen, Check, ChevronDown, LoaderCircle, Palette, Plus, RotateCcw, Sparkles, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, Check, ChevronDown, Compass, LoaderCircle, Palette, Plus, RotateCcw, Sparkles, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
 
 import { dive, success, tick, warn } from "@/lib/haptics";
 import { Chef, EXAM_JURY, KitchenProfile, Region, SkillInfo, StageDetail, Station, Street, World, WorldSummary, examType, juryName, rankLabel, stationLabel, streetSlots, worldStars, xpProgress } from "@/lib/reise";
@@ -16,6 +16,7 @@ import { StationContext, StationView } from "@/components/reise-station";
 import { TastingLoader } from "@/components/reise-tasting";
 import { Guestbook } from "@/components/reise-visit";
 import { ThemeForm } from "@/components/reise-theme";
+import { CircumstancesForm, ExtraForm } from "@/components/reise-extra";
 import { SaffronBar, SaffronIcon, SaffronProvider, useSaffron } from "@/components/reise-saffron";
 import { Shop } from "@/components/reise-shop";
 import { ForkCard, Milestones, NewBranch, PathBar } from "@/components/reise-course";
@@ -77,7 +78,7 @@ function ReiseApp() {
     const [arrivedFrom, setArrivedFrom] = useState<string | null>(null);
     const [shaking, setShaking] = useState<string | null>(null);
     const [layer, setLayer] = useState<Layer | null>(null);
-    const [sheet, setSheet] = useState<"worlds" | "profile" | "lexicon" | "wish" | "theme" | "shop" | "branch" | null>(null);
+    const [sheet, setSheet] = useState<"worlds" | "profile" | "lexicon" | "wish" | "theme" | "shop" | "branch" | "circumstances" | "extra" | null>(null);
     // Zweige: der Vorschlag, mit dem das Blatt aufgeht, und der Weg, auf den gerade umgeschaltet wird (undefined: keiner).
     const [branchPick, setBranchPick] = useState<number | null>(null);
     const [switching, setSwitching] = useState<string | null | undefined>(undefined);
@@ -426,8 +427,10 @@ function ReiseApp() {
     }
 
     const labStations = labWorld ? labWorld.regions.flatMap((region) => region.stations.map((station) => ({ station, region }))) : [];
+    const extraStations = shownWorld?.extras ?? [];
     const open = layer && (layer.kind === "station" || layer.kind === "exam")
-        ? allStations.find((item) => item.station.id === layer.stationId) ?? labStations.find((item) => item.station.id === layer.stationId) ?? null : null;
+        ? allStations.find((item) => item.station.id === layer.stationId) ?? extraStations.find((item) => item.station.id === layer.stationId)
+            ?? labStations.find((item) => item.station.id === layer.stationId) ?? null : null;
     const chef = profile?.chef ?? "m";
     const stationContext: StationContext = {
         recipeType: shownWorld?.recipe_type ?? "meal", cleared, chef, rank: progress.index, onSubmit: submit, onJudged: judged, notify: show,
@@ -513,11 +516,27 @@ function ReiseApp() {
                                         {shownWorld.theme ? <><span aria-hidden="true">{shownWorld.theme.emoji}</span>Thema: {shownWorld.theme.label}</> : <><Palette size={15} aria-hidden="true" />Thema wählen</>}
                                         <ChevronDown size={15} className="-rotate-90 opacity-70" aria-hidden="true" />
                                     </button>
+                                    {/* Die Umstände (Cut, Aufbau, Comfort Food …): wirken auf die Gerichte, Lernstand und Pfad bleiben. */}
+                                    <button type="button" data-tut="umstaende" onClick={() => { tick(); setSheet("circumstances"); }} aria-label={shownWorld.circumstances ? `Umstände: ${shownWorld.circumstances}. Ändern` : "Umstände festlegen"}
+                                        className={`-ml-0.5 flex min-h-9 max-w-full items-center gap-1.5 text-sm font-semibold transition active:opacity-60 ${shownWorld.circumstances ? "text-r-ink/85" : "text-r-muted"}`}>
+                                        <Compass size={15} className="shrink-0 text-r-accent" aria-hidden="true" />
+                                        <span className="truncate">{shownWorld.circumstances ? `Umstände: ${shownWorld.circumstances}` : "Umstände festlegen"}</span>
+                                        <ChevronDown size={15} className="shrink-0 -rotate-90 opacity-70" aria-hidden="true" />
+                                    </button>
                                     {shownWorld.course?.fork != null && <div data-tut="wege"><PathBar course={shownWorld.course} switching={switching} onSwitch={switchPath} onNew={() => openBranchSheet(null)} /></div>}
                                     <AnimatePresence initial={false}>
                                         {shownWorld.course?.fork != null && shownWorld.course.paths.length === 1 && !forkLater.includes(shownWorld.id)
                                             && <ForkCard key="fork" course={shownWorld.course} onOpen={openBranchSheet} onLater={() => forkLaterFor(shownWorld.id)} />}
                                     </AnimatePresence>
+                                    {/* Extra-Stationen: ein Wunsch neben dem Pfad, kostenlos; offene stehen darunter und öffnen sich direkt. */}
+                                    <div className="mt-4 space-y-2">
+                                        <div data-tut="extra-wunsch"><Notice color="var(--r-accent)" icon={<Sparkles size={20} aria-hidden="true" />} title="Extra-Station wünschen"
+                                            text="Reste, Lust oder ein Anlass – eine eigene Station neben dem Pfad." onClick={() => setSheet("extra")} /></div>
+                                        {extraStations.map((item) => <Notice key={item.station.id} color="var(--r-accent)"
+                                            icon={<span className="block text-2xl leading-none" aria-hidden="true">{item.station.emoji}</span>}
+                                            title={item.station.title} text={`Extra-Station · ${item.station.teaser}`}
+                                            onClick={() => { dive(); openLayer({ kind: "station", stationId: item.station.id, origin: screenCenter(), radius: coverRadius(screenCenter()) }); }} />)}
+                                    </div>
                                     {(shownWorld.holiday || wishTarget) && <div className="mt-4 space-y-2">
                                         {shownWorld.holiday && <div data-tut="feiertag"><Notice color="var(--r-gold)"
                                             icon={<motion.span animate={{ rotate: [0, -10, 10, -6, 0] }} transition={{ duration: 1.2, repeat: Infinity, repeatDelay: 2.4 }} className="block text-2xl" aria-hidden="true">{shownWorld.holiday.emoji}</motion.span>}
@@ -664,6 +683,12 @@ function ReiseApp() {
                         setSheet(null);
                         show(`Zweig „${title}“ geöffnet – seine erste Region wird geplant.`);
                     }} />
+                </Sheet>}
+                {sheet === "circumstances" && shownWorld && <Sheet key="circumstances" title="Umstände der Welt" onClose={() => setSheet(null)}>
+                    <CircumstancesForm world={shownWorld} onChanged={themed} />
+                </Sheet>}
+                {sheet === "extra" && shownWorld && <Sheet key="extra" title="Extra-Station" onClose={() => setSheet(null)}>
+                    <ExtraForm world={shownWorld} onAdded={(next) => themed(next, "Deine Extra-Station ist da – sie steht oben bei deiner Welt.")} />
                 </Sheet>}
                 {sheet === "theme" && shownWorld && <Sheet key="theme" title="Thema der Welt" onClose={() => setSheet(null)}>
                     <ThemeForm world={shownWorld} onChanged={themed} />

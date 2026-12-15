@@ -166,6 +166,31 @@ async def reset_worlds(world_names: list[str], apply: bool) -> None:
         print("\nDone." if apply else "\nDry run, nothing changed (pass --apply).")
 
 
+async def reset_reise(owner_of: str, apply: bool) -> None:
+    """Reise: a complete new start for the person who owns this world: every world (with regions, stations, attempts and
+    restaurants) and the Reise profile (XP, rank, skills, Safran, street, school, empire, tutorials) go. Recipes saved to the
+    cookbook stay. Back up the database first."""
+    from sqlalchemy import delete, func
+
+    from app.models import LearnProfile, LearnWorld
+
+    async with get_session_factory()() as session:
+        owners = (await session.scalars(select(LearnWorld.user_id).where(LearnWorld.name == owner_of))).all()
+        if len(set(owners)) != 1:
+            raise SystemExit(f"World {owner_of!r}: {len(set(owners))} owners, need exactly one.")
+        user_id = owners[0]
+        worlds = await session.scalar(select(func.count()).select_from(LearnWorld).where(LearnWorld.user_id == user_id))
+        profile = await session.get(LearnProfile, user_id)
+        print(f"Person {user_id[:8]}…: {worlds} worlds (hidden ones included), profile with {profile.xp if profile else 0} XP")
+        if apply:
+            await session.execute(delete(LearnWorld).where(LearnWorld.user_id == user_id))
+            await session.execute(delete(LearnProfile).where(LearnProfile.user_id == user_id))
+            await session.commit()
+            left = await session.scalar(select(func.count()).select_from(LearnWorld).where(LearnWorld.user_id == user_id))
+            print(f"Deleted. Worlds left: {left}, profile left: {await session.get(LearnProfile, user_id) is not None}")
+        print("Done." if apply else "Dry run, nothing deleted (pass --apply).")
+
+
 async def replan_stations(world_names: list[str], apply: bool) -> None:
     """Reise: new dishes for the stations that weren't cooked yet, in the named worlds of one person (learning goals stay)."""
     from app.reise import replan_uncooked
@@ -199,6 +224,9 @@ def main() -> None:
     reset = subparsers.add_parser("reset-worlds", help="Reise: start the named worlds of one person over (back up the database first)")
     reset.add_argument("worlds", nargs="+", help="World names (each must be unique)")
     reset.add_argument("--apply", action="store_true", help="Really reset (default: dry run that only counts)")
+    fresh = subparsers.add_parser("reset-reise", help="Reise: complete new start for the owner of a world (back up the database first)")
+    fresh.add_argument("--owner-of", required=True, help="Name of one of the person's worlds (must have a single owner)")
+    fresh.add_argument("--apply", action="store_true", help="Really delete (default: dry run that only counts)")
     args = parser.parse_args()
     if args.command == "activate-user":
         asyncio.run(activate_user(args.email))
@@ -210,6 +238,8 @@ def main() -> None:
         asyncio.run(replan_stations(args.worlds, args.apply))
     elif args.command == "reset-worlds":
         asyncio.run(reset_worlds(args.worlds, args.apply))
+    elif args.command == "reset-reise":
+        asyncio.run(reset_reise(args.owner_of, args.apply))
 
 
 if __name__ == "__main__":

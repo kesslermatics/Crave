@@ -355,6 +355,9 @@ class LearnWorld(Base):
     # "completed": [...], "fork": last region of the curriculum, "branches": [{"key", "title", "emoji", "text", "start"}],
     # "active": the branch on the map (None: the main path), "suggestions": [...], "planning_for": paths being planned}.
     curriculum: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    # The person's circumstances in their own words (e.g. "viel Protein, wenig Kalorien" or "Comfort Food"): they shape the
+    # dishes through rules and limits and can change any time; the curriculum does not depend on them.
+    circumstances: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

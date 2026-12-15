@@ -9,13 +9,14 @@ import { MouseEvent, useEffect, useState } from "react";
 import { tick } from "@/lib/haptics";
 import { useShoppingList } from "@/lib/shopping-list";
 
-type Tab = { href: string; icon: LucideIcon; label: string; matches: (path: string) => boolean };
+type Tab = { href: string; icon: LucideIcon; label: string; matches: (path: string) => boolean; emblem?: boolean };
 
 const tabs: Tab[] = [
     // Verlauf und Vorschläge gehören thematisch zur Startseite.
     { href: "/", icon: House, label: "Start", matches: (path) => path === "/" || path.startsWith("/history") || path.startsWith("/suggestions") },
     { href: "/recipes", icon: BookOpen, label: "Rezepte", matches: (path) => path.startsWith("/recipes") },
-    { href: "/reise", icon: MapIcon, label: "Reise", matches: (path) => path.startsWith("/reise") },
+    // Die Reise ist ein Spiel in der App: in der Mitte als leicht erhobenes Emblem, damit sie als eigener Ort erkennbar ist.
+    { href: "/reise", icon: MapIcon, label: "Reise", matches: (path) => path.startsWith("/reise"), emblem: true },
     { href: "/einkaufsliste", icon: ShoppingBasket, label: "Einkauf", matches: (path) => path.startsWith("/einkaufsliste") },
     { href: "/events", icon: Gift, label: "Events", matches: (path) => path.startsWith("/events") || path.startsWith("/handicaps") || path.startsWith("/admin") },
 ];
@@ -87,6 +88,7 @@ export function MobileNav() {
                     {tabs.map((tab) => {
                         const active = tab.matches(pathname);
                         const badge = tab.href === "/einkaufsliste" && shoppingCount > 0 ? (shoppingCount > 99 ? "99+" : String(shoppingCount)) : null;
+                        if (tab.emblem) return <li key={tab.href}><Emblem tab={tab} active={active} dark={dark} onClick={(event) => onTabClick(event, tab)} /></li>;
                         return <li key={tab.href}>
                             <Link href={tab.href} onClick={(event) => onTabClick(event, tab)} aria-current={active ? "page" : undefined}
                                 aria-label={badge ? `${tab.label}, ${badge} offen` : undefined}
@@ -111,4 +113,33 @@ export function MobileNav() {
             </div>
         </nav>
     </MotionConfig>;
+}
+
+/**
+ * Die Reise als Emblem: ein runder, leicht angehobener Knopf im dunklen Reise-Look mit Safran-Rand. Ruhend glimmt er
+ * sanft, aktiv leuchtet er warm. Bewusst zurückhaltender als ein Spiel-Emblem: Er sticht heraus, ohne die Leiste zu dominieren.
+ */
+function Emblem({ tab, active, dark, onClick }: { tab: Tab; active: boolean; dark: boolean; onClick: (event: MouseEvent<HTMLAnchorElement>) => void }) {
+    return <Link href={tab.href} onClick={onClick} aria-current={active ? "page" : undefined}
+        className="group relative flex flex-col items-center gap-1 pt-2 pb-1.5 select-none [-webkit-touch-callout:none] focus-visible:outline-none">
+        <span className="relative grid h-8 w-12 place-items-center">
+            <motion.span aria-hidden="true" className="absolute top-[-11px] left-1/2 grid h-[46px] w-[46px] -translate-x-1/2 place-items-center rounded-full transition-[box-shadow,border-color] duration-300 group-active:scale-[0.9] group-focus-visible:ring-2 group-focus-visible:ring-[#f0b429]/60"
+                style={{
+                    background: "radial-gradient(circle at 50% 32%, #3a2a1a 0%, #1a130d 72%)",
+                    border: `1.5px solid ${active ? "rgba(240,180,41,0.85)" : "rgba(240,180,41,0.38)"}`,
+                    boxShadow: active
+                        ? `0 0 0 3px ${dark ? "rgba(21,17,13,0.95)" : "rgba(247,241,230,0.95)"}, 0 0 18px rgba(240,180,41,0.5), inset 0 0 12px rgba(240,180,41,0.22)`
+                        : `0 0 0 3px ${dark ? "rgba(21,17,13,0.95)" : "rgba(247,241,230,0.95)"}, 0 5px 14px rgba(0,0,0,0.28), inset 0 0 8px rgba(240,180,41,0.1)`,
+                }}
+                animate={active ? undefined : { boxShadow: [
+                    `0 0 0 3px ${dark ? "rgba(21,17,13,0.95)" : "rgba(247,241,230,0.95)"}, 0 5px 14px rgba(0,0,0,0.28), 0 0 0px rgba(240,180,41,0), inset 0 0 8px rgba(240,180,41,0.1)`,
+                    `0 0 0 3px ${dark ? "rgba(21,17,13,0.95)" : "rgba(247,241,230,0.95)"}, 0 5px 14px rgba(0,0,0,0.28), 0 0 14px rgba(240,180,41,0.28), inset 0 0 8px rgba(240,180,41,0.18)`,
+                    `0 0 0 3px ${dark ? "rgba(21,17,13,0.95)" : "rgba(247,241,230,0.95)"}, 0 5px 14px rgba(0,0,0,0.28), 0 0 0px rgba(240,180,41,0), inset 0 0 8px rgba(240,180,41,0.1)`,
+                ] }}
+                transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}>
+                <tab.icon size={21} strokeWidth={active ? 2.3 : 2} className={active ? "text-[#f6c445]" : "text-[#f0d9a8]"} />
+            </motion.span>
+        </span>
+        <span className={`text-[11px] leading-none transition-colors duration-200 ${active ? "font-semibold text-[#d99a1e]" : `font-medium ${dark ? "text-[#f8f1e3]/65" : "text-bark/80"}`}`}>{tab.label}</span>
+    </Link>;
 }

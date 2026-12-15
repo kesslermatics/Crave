@@ -147,6 +147,8 @@ export type WorldSummary = {
     id: string; name: string; emoji: string; icon: string | null; icon_pending: boolean;
     /** Was jede Station liefert, z. B. „Mittagessen“: immer eine ganze Mahlzeit, nie nur eine Sauce. */
     meal: string; tagline: string; rules: string[];
+    /** Die Umstände in eigenen Worten (Cut, Aufbau, Comfort Food …): wirken auf die Gerichte, nicht auf den Lehrplan. */
+    circumstances?: string;
     /** meal, bowl, baking, cafe, drink oder cocktail – bestimmt die Skalen der Selbsteinschätzung. */
     recipe_type: string;
     /** Akzentfarbe aus der warmen Crave-Palette (WORLD_ACCENTS). */
@@ -163,14 +165,14 @@ export type WorldSummary = {
 export type WorldTheme = { label: string; emoji: string; note: string };
 /** Wofür eine Station gekocht wurde: das Welt-Thema oder ein Feiertag (je Welt ein Gericht pro Feiertag). */
 export type StationSpecial = {
-    kind: "theme" | "holiday" | "kurs" | "imperium"; key?: string | null; label: string; emoji: string; occasion?: string | null;
+    kind: "theme" | "holiday" | "kurs" | "imperium" | "extra"; key?: string | null; label: string; emoji: string; occasion?: string | null;
     /** Nur Imperium: wofür gekocht wird (Wunsch eines Viertels, Festival, Kochshow, Finale). */
     type?: "wunsch" | "festival" | "show" | "finale";
     /** Nur Kochschule (kind „kurs“): der Meister, die wievielte Station des Kurses (die letzte ist das Meisterstück) und sein Satz davor. */
     master?: string; name?: string; part?: number; parts?: number; quote?: string;
 };
 /** Wofür die Station gekocht wurde, als kurzer Text: „Gericht zum Nikolaus“ oder „Thema: Advent“. occasion bringt die richtige Präposition mit. */
-export const specialLabel = (special: StationSpecial) => special.kind === "imperium" ? special.label
+export const specialLabel = (special: StationSpecial) => special.kind === "imperium" || special.kind === "extra" ? special.label
     : special.kind === "kurs" ? `Meisterkurs${special.name ? ` · ${special.name}` : ""}`
     : special.kind === "holiday" ? `Gericht ${special.occasion ?? `zu ${special.label}`}` : `Thema: ${special.label}`;
 /** Ein Feiertag, dessen Fenster gerade offen ist und für den diese Welt noch kein Gericht hatte: Das nächste neue Gericht wird festlich. */
@@ -186,6 +188,8 @@ export type World = WorldSummary & {
     /** Der Lehrplan der Welt, so weit er sichtbar ist: abgeschlossene Teile und nach dem Lehrplan die Wege (Hauptweg und
      *  Zweige) samt Vorschlägen für neue Zweige. Kommende Etappen bleiben im Nebel. Die Karte zeigt den Weg `active`. */
     course?: Course;
+    /** Offene Extra-Stationen neben dem Pfad, jede mit ihrer Neben-Region (für Farbe und Niveau). */
+    extras?: { region: Region; station: Station }[];
 };
 export type CourseOption = { title: string; emoji: string; text: string };
 /** Ein Weg der Welt nach dem Lehrplan: der Hauptweg (key null) oder ein Zweig mit eigenem Fortschritt ab der Abzweigung. */

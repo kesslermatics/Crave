@@ -42,6 +42,10 @@ export const reiseApi = {
     wish: (worldId: string, text: string, extra = false) => api<World>(`/reise/worlds/${worldId}/wish`, { method: "POST", body: { text, extra } }),
     /** Welt-Thema: Die KI prüft, ob es zur Welt passt (sonst Fehler mit Begründung), und gibt die Welt zurück. */
     setTheme: (worldId: string, text: string) => api<World>(`/reise/worlds/${worldId}/theme`, { method: "PUT", body: { text } }),
+    /** Umstände der Welt in eigenen Worten (leer: herausnehmen). */
+    setCircumstances: (worldId: string, text: string) => api<World>(`/reise/worlds/${worldId}/circumstances`, { method: "PUT", body: { text } }),
+    /** Extra-Station neben dem Pfad aus einem Wunsch (Reste, Lust, Anlass). */
+    addExtra: (worldId: string, text: string) => api<World>(`/reise/worlds/${worldId}/extra`, { method: "POST", body: { text } }),
     clearTheme: (worldId: string) => api<World>(`/reise/worlds/${worldId}/theme`, { method: "DELETE" }),
     archive: (worldId: string, archived: boolean) => api<{ id: string; archived: boolean }>(`/reise/worlds/${worldId}/archive`, { method: "POST", body: { archived } }),
     lexicon: () => api<Lexicon>("/reise/lexicon"),
