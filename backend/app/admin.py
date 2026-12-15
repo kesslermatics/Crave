@@ -129,20 +129,49 @@ async def add_step_amounts(apply: bool, title_contains: str | None, limit: int |
         print(f"\n{mode} {changed} of {len(recipes)} recipe(s); {failed} skipped.")
 
 
+async def find_worlds(session, world_names: list[str]) -> list:
+    """The named worlds, each unique, all of one person."""
+    from app.models import LearnWorld
+
+    worlds = []
+    for name in world_names:
+        found = (await session.scalars(select(LearnWorld).where(LearnWorld.name == name))).all()
+        if len(found) != 1:
+            raise SystemExit(f"World {name!r}: {len(found)} matches, need exactly one.")
+        worlds.append(found[0])
+    if len({world.user_id for world in worlds}) != 1:
+        raise SystemExit("The worlds belong to different people.")
+    return worlds
+
+
+async def reset_worlds(world_names: list[str], apply: bool) -> None:
+    """Reise: start the named worlds of one person over (regions, stations and attempts go; curriculum and region 1 anew)."""
+    from sqlalchemy import func
+
+    from app.models import LearnAttempt, LearnRegion, LearnStage
+    from app.reise import reset_world
+
+    async with get_session_factory()() as session:
+        worlds = await find_worlds(session, world_names)
+        for world in worlds:
+            regions = await session.scalar(select(func.count()).select_from(LearnRegion).where(LearnRegion.world_id == world.id))
+            stages = await session.scalar(select(func.count()).select_from(LearnStage).where(LearnStage.world_id == world.id))
+            attempts = await session.scalar(select(func.count()).select_from(LearnAttempt).join(LearnStage).where(LearnStage.world_id == world.id))
+            print(f"=== {world.name} ({world.meal}): {regions} regions, {stages} stages, {attempts} attempts")
+            if apply:
+                await reset_world(session, world)
+                await session.refresh(world)
+                count = await session.scalar(select(func.count()).select_from(LearnRegion).where(LearnRegion.world_id == world.id))
+                print(f"    reset; planned regions now: {count}, error: {world.plan_error}")
+        print("\nDone." if apply else "\nDry run, nothing changed (pass --apply).")
+
+
 async def replan_stations(world_names: list[str], apply: bool) -> None:
     """Reise: new dishes for the stations that weren't cooked yet, in the named worlds of one person (learning goals stay)."""
-    from app.models import LearnWorld
     from app.reise import replan_uncooked
 
     async with get_session_factory()() as session:
-        worlds = []
-        for name in world_names:
-            found = (await session.scalars(select(LearnWorld).where(LearnWorld.name == name))).all()
-            if len(found) != 1:
-                raise SystemExit(f"World {name!r}: {len(found)} matches, need exactly one.")
-            worlds.append(found[0])
-        if len({world.user_id for world in worlds}) != 1:
-            raise SystemExit("The worlds belong to different people.")
+        worlds = await find_worlds(session, world_names)
         for world in worlds:
             print(f"\n=== {world.name} ({world.meal})")
             for line in await replan_uncooked(session, world, apply):
@@ -167,6 +196,9 @@ def main() -> None:
     replan = subparsers.add_parser("replan-stations", help="Reise: new dishes for the uncooked stations of the named worlds of one person")
     replan.add_argument("worlds", nargs="+", help="World names (each must be unique)")
     replan.add_argument("--apply", action="store_true", help="Save the changes (default: dry run that only prints them)")
+    reset = subparsers.add_parser("reset-worlds", help="Reise: start the named worlds of one person over (back up the database first)")
+    reset.add_argument("worlds", nargs="+", help="World names (each must be unique)")
+    reset.add_argument("--apply", action="store_true", help="Really reset (default: dry run that only counts)")
     args = parser.parse_args()
     if args.command == "activate-user":
         asyncio.run(activate_user(args.email))
@@ -176,6 +208,8 @@ def main() -> None:
         asyncio.run(add_step_amounts(args.apply, args.title_contains, args.limit, args.concurrency))
     elif args.command == "replan-stations":
         asyncio.run(replan_stations(args.worlds, args.apply))
+    elif args.command == "reset-worlds":
+        asyncio.run(reset_worlds(args.worlds, args.apply))
 
 
 if __name__ == "__main__":

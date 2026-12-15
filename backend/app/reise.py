@@ -1114,9 +1114,11 @@ def curriculum_prompt(world: LearnWorld, profile: LearnProfile, previous: list[d
                       branch: str | None, part: str) -> str:
     """The world's own curriculum: a learning idea and stages from the basics of its format to mastery, all serving the
     person's goal; after it the next stages of the free main path or of a branch. Each stage becomes one region."""
-    basics = ("  - Die Grundlagen richten sich nach dem Format der Welt: bei Mahlzeiten z. B. Hitze lesen, Messer führen, würzen; beim Backen Abwiegen, "
-              "Teigarten, der Ofen; bei Bowls Getreide und Flocken richtig quellen und garen, Texturen; bei Kaffee Mahlgrad und Extraktion; bei Drinks "
-              "die Balance von süß, sauer und bitter.\n")
+    basics = ("  - Jede Etappe ist eine Schwierigkeitsstufe, kein Thema: keine Etappe heißt nach einer Zutat, Garmethode oder Küche (nicht „Fisch“, „Wok“, "
+              "„Saucen“ oder „Pflanzliche Proteine“). Jede Etappe übt eine Mischung von Fähigkeiten an verschiedenen Gerichten und Hauptzutaten, und "
+              "die wichtigsten Fähigkeiten des Formats kommen in jeder Etappe wieder, jedes Mal anspruchsvoller – eine Spirale statt Schubladen. "
+              "Die Etappen unterscheiden sich durch das Niveau, nicht durch Zutat oder Technik. Eine Etappe darf eine kulinarische Richtung haben "
+              f"(z. B. Hausmannskost, Mittelmeer, Asia), muss aber nicht. Fähigkeiten der Reise: {data(list(SKILLS.values()))}.\n")
     known = path_steps(curriculum, branch)
     count = CURRICULUM_STAGES if part == "basis" else SPECIALIZATION_STAGES if part == "spezial" else MORE_STAGES
     so_far = (f"\nBisherige Regionen auf diesem Weg (Daten): {data(previous)}" if previous else "") + \
@@ -1158,10 +1160,10 @@ Küchenprofil:
 So entsteht der Lehrplan:
 - idea, die Leitidee: 1–2 Sätze, was die Person in dieser Welt lernt – nicht Kochen im Allgemeinen, sondern genau ihr Ziel. Beispiel für eine Welt „Cut & Diät“: satt und zufrieden essen mit wenig Kalorien und viel Protein – Volumen, magere Proteinquellen, Saucen und Dressings ohne viel Fett, kluge Ersatzprodukte, Aroma statt Kalorien.{" Behalte die bisherige Leitidee bei." if curriculum.get("idea") else ""}
 - stages: genau {count} Etappen, {goal}.
-{basics if part == "basis" else ""}  - Jede Etappe verbindet Technik mit dem Ziel der Welt: in einer Cut-Welt z. B. Schmoren mit magerem Fleisch und viel Gemüse, Saucen aus Joghurt und Gemüse statt Sahne, Braten mit wenig Fett ohne Geschmacksverlust.
+{basics if part == "basis" else ""}  - Jede Etappe verbindet ihre Stufe mit dem Ziel der Welt: in einer Cut-Welt z. B. satt werden mit Volumen, Saucen aus Joghurt und Gemüse statt Sahne, magere Proteinquellen aller Art.
   - Die Schwierigkeit steigt: frühe Etappen mit Alltagszutaten und einfachen Techniken, später neue Techniken, weniger bekannte Zutaten und Küchen der Welt.
   - Halte dich an die Regeln der Welt und das Küchenprofil (Allergien sind hart, fehlende Geräte gibt es nicht).
-- Pro Etappe: title (2–4 Wörter, z. B. „Satt mit Volumen“), focus (1–2 Sätze: was die Person in dieser Etappe lernt), techniques (2–4 Kerntechniken als kurze Stichworte), angle (1 Satz: wie die Etappe auf das Ziel der Welt einzahlt).
+- Pro Etappe: title (2–4 Wörter, der Name der Stufe, z. B. „Sicher im Alltag“ oder „Mehr Tiefe im Geschmack“{"; kein Zutaten- oder Technikname" if part == "basis" else ""}), focus (1–2 Sätze: was die Person am Ende dieser Etappe kann), techniques (die 4–5 Fähigkeiten dieser Etappe, jede mit dem, was auf dieser Stufe neu ist, z. B. „Hitze: Kruste ohne Anbrennen“), angle (1 Satz: wie die Etappe auf das Ziel der Welt einzahlt).
 Alle Texte auf Deutsch, keine Markdown-Formatierung.
 {json_format_instruction(CurriculumOut)}"""
 
@@ -1178,13 +1180,17 @@ def region_plan_prompt(world: LearnWorld, number: int, profile: LearnProfile, pr
             "spezial": f"Die Person hat den Lehrplan abgeschlossen und spezialisiert sich in diesem Zweig auf {data(title)}: Jede Station gehört zum Spezialgebiet. ",
             "vertiefung": f"Die Person hat ihre Spezialisierung {data(title)} abgeschlossen und geht in diesem Zweig tiefer: Jede Station gehört zum Spezialgebiet. ",
         }.get(part, "")
+        spread = ("Die Region ist eine Stufe und hängt nicht an einer Zutat oder einer einzelnen Technik: Verteile die Fähigkeiten auf die Stationen, "
+                  "jede Station ein anderes echtes Gericht mit eigenem Lernziel." if part in ("basis", "frei") else
+                  "Jede Station ist ein anderes echtes Gericht aus dem Spezialgebiet mit eigenem Lernziel.")
         course = (f"- Der Lehrplan dieser Welt. Leitidee: {data((curriculum or {}).get('idea', ''))}. {track}Diese Region ist die Etappe {data(step['title'])}: {data(step['focus'])} "
-                  f"Kerntechniken: {data(step.get('techniques', []))}. Bezug zum Ziel der Welt: {data(step.get('angle', ''))} "
-                  "Baue Thema, Stationen und Prüfung genau auf diese Etappe auf; jede Station zahlt auch auf die Leitidee ein.")
+                  f"Fähigkeiten dieser Etappe: {data(step.get('techniques', []))}. Bezug zum Ziel der Welt: {data(step.get('angle', ''))} "
+                  f"{spread} Jede Station zahlt auch auf die Leitidee ein.")
     else:
-        course = ("- Region 1 legt die Grundlagen dieses Formats (bei Mahlzeiten z. B. Hitze lesen, Messer führen, würzen; beim Backen Abwiegen und Teigarten; "
-                  "bei Bowls Getreide und Flocken richtig quellen und garen; bei Kaffee Mahlgrad und Extraktion) – mit Alltagszutaten aus jedem Supermarkt. "
-                  "Das Ziel der Person aus der Beschreibung zieht sich durch jede Region.")
+        course = ("- Eine Region ist eine Schwierigkeitsstufe, keine Zutat und keine einzelne Technik: Ihre Stationen üben verschiedene Grundfähigkeiten des "
+                  "Formats (bei Mahlzeiten z. B. Hitze, Messer, Würzen, Saucen, Garen in Flüssigkeit; beim Backen Abwiegen und Teige; bei Bowls Quellen und Garen; "
+                  "bei Kaffee Mahlgrad und Extraktion), jede an einem anderen echten Gericht, und die nächste Region greift sie anspruchsvoller wieder auf. "
+                  "Region 1 ist die Einsteigerstufe mit Alltagszutaten aus jedem Supermarkt. Das Ziel der Person aus der Beschreibung zieht sich durch jede Region.")
     weak = weak_skills(profile)
     repeat = (f"\nDiese Fähigkeiten sitzen bei der Person noch nicht (die Jury hat sie zuletzt schwach bewertet): {data(weak)}. "
               "Plane in dieser Region mindestens eine Station, die eine davon mit einem neuen Gericht wiederholt, und nenne die Fähigkeit in skills."
@@ -1199,7 +1205,7 @@ Bisherige Regionen auf diesem Weg: {data(previous)}
 Diese Gerichte hatte die Person schon (auch in anderen Welten) – keines davon und nichts sehr Ähnliches: {data(forbidden)}{repeat}
 
 So baut sich die Reise auf:
-- Jede Region hat ein Thema mit 1–3 Kerntechniken, genau {STATIONS_PER_REGION} Stationen und danach eine Prüfung.
+- Jede Region ist eine Stufe mit genau {STATIONS_PER_REGION} Stationen und danach einer Prüfung.
 {course}
 - Region für Region wird es anspruchsvoller und ausgefallener: neue Techniken, Gewürze, Zutaten und Küchen der Welt. Ab Region 3 darf jede Station eine weniger bekannte Zutat oder ein besonderes Gewürz haben, ab Region 5 auch Zutaten aus dem Asia- oder Feinkostladen.
 - Niveau dieser Region: {level_text(number)}
@@ -1212,7 +1218,7 @@ Antworte mit:
 - name: Ortsname mit Artikel, höchstens 3 Wörter, der das Thema als Ort zeigt (z. B. „Die Markthalle“, „Die Röststraße“, „Der Gewürzbasar“).
 - emoji, theme (ein Satz: was man hier lernt), tone (eine Farbe aus {data(list(REGION_TONES))}, passend zum Thema und anders als die vorige Region) und decor (6 Emojis von Zutaten und Werkzeugen dieser Region).
 - stations: genau {STATIONS_PER_REGION}, je mit title (der Name des ganzen Gerichts, höchstens 45 Zeichen), teaser (Lernfokus in 1–3 Wörtern, z. B. „Kerntemperatur“), emoji (das Gericht), skills (1–2 Schlüssel aus den Fähigkeiten unten) und focus (das Lernziel in einem Satz).
-- exam: das Prüfungsgericht, das die Techniken der Region verbindet, mit title, focus, skills (2–3) und quote (ein kurzer, strenger, aber fairer Satz des Prüfers an die Person, z. B. „Zeig mir, dass du Hitze lesen kannst – ohne dass ich dir sage, wann.“).
+- exam: das Prüfungsgericht, ein echtes Gericht, an dem mehrere Fähigkeiten der Region zusammenkommen, mit title, focus, skills (2–3) und quote (ein kurzer, strenger, aber fairer Satz des Prüfers an die Person, z. B. „Zeig mir, dass du Hitze lesen kannst – ohne dass ich dir sage, wann.“).
 - next_emoji: ein Emoji als Vorgeschmack auf die Region danach.
 - landmark: das Wahrzeichen der Region, ein Ort oder Gegenstand mit Artikel, höchstens 4 Wörter, der zum Namen passt (z. B. „Der alte Marktbrunnen“, „Die Kupferrösterei“).
 - landmark_motif: auf Englisch, wie das Wahrzeichen als kleines Diorama aussieht: ein klares, freistehendes Bauwerk oder Objekt mit 2–3 typischen Details (z. B. "a tiny old market hall with striped awnings and crates of vegetables in front").
@@ -1244,7 +1250,7 @@ def visit_note(visit: dict[str, Any] | None, fridge: bool) -> str:
 
 def recipe_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, profile: LearnProfile, forbidden: list[str], violations: list[str],
                   fridge: bool = False) -> str:
-    exam = ("Dies ist die Prüfung der Region: ein Abschlussgericht, das die Techniken der Region verbindet und etwas anspruchsvoller ist. "
+    exam = ("Dies ist die Prüfung der Region: ein Abschlussgericht, an dem mehrere Fähigkeiten der Region zusammenkommen, etwas anspruchsvoller. "
             "Die Person kocht es ohne Schritt-für-Schritt-Anleitung, nur mit Zutaten, Ziel und Hinweisen – die Schritte bleiben trotzdem vollständig (sie sind die Musterlösung). "
             if stage.kind == "exam" else "")
     if stage.retake:
@@ -3333,7 +3339,7 @@ def replan_prompt(world: LearnWorld, region: LearnRegion, profile: LearnProfile,
     open_stations = [{"number": stage.number, "bisheriges_gericht": stage.title, "lernfokus": stage.teaser, "lernziel": stage.focus,
                       "faehigkeiten": [SKILLS[key] for key in stage.skills if key in SKILLS]} for stage in stations]
     exam_part = (f"\nDie Prüfung der Region (noch nicht vorbereitet): {data({'bisheriges_gericht': exam.focus.partition(': ')[0], 'lernziel': exam.focus.partition(': ')[2]})}. "
-                 "Gib in exam ein neues Prüfungsgericht, das die Techniken der Region verbindet." if exam else "")
+                 "Gib in exam ein neues Prüfungsgericht, an dem mehrere Fähigkeiten der Region zusammenkommen." if exam else "")
     return f"""Du bist der Reiseplaner der „Reise“ in der deutschen Koch-App Crave, einem Lernspiel fürs Kochen. Die Stationen unten sind geplant, aber noch nicht gekocht. Plane für jede ein neues Gericht: Lernziel, Lernfokus und Fähigkeiten bleiben genau gleich, nur das Gericht wird ein anderes.
 
 Die Welt:
@@ -3350,6 +3356,17 @@ Diese Gerichte hatte die Person schon oder hat sie geplant, auch in anderen Welt
 Antworte mit stations (für jede Station oben: number, title – der Name des Gerichts, höchstens 45 Zeichen –, emoji) und exam (der Name des Prüfungsgerichts, oder null, wenn es keine Prüfung oben gibt).
 Alle Texte auf Deutsch, keine Markdown-Formatierung.
 {json_format_instruction(ReplanOut)}"""
+
+
+async def reset_world(session: AsyncSession, world: LearnWorld) -> None:
+    """Admin (python -m app.admin reset-worlds): the world starts over. Its regions go with their stations, attempts and
+    restaurants; the curriculum is written again and the first region planned, as after creating the world. Name, rules,
+    icon and theme stay, and so do XP, skills and Safran already earned."""
+    await session.execute(delete(LearnRegion).where(LearnRegion.world_id == world.id))
+    world.curriculum = None
+    mark_planning(world, None)
+    await session.commit()
+    await plan_region(world.id)
 
 
 def replannable(stage: LearnStage, cooked_ids: set[UUID]) -> bool:
