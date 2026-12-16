@@ -90,7 +90,7 @@ export const TUTORIALS: readonly Tutorial[] = [
     {
         key: "jury", title: "Die Jury", trigger: "verkostung-fertig", eager: true, steps: [
             { target: "jury-kriterien", text: "Die Jury bewertet jedes **Kriterium** von 0 bis 10. Manche zählen doppelt." },
-            { target: "jury-gesamt", text: "Daraus wird die **Gesamtnote**. Ab 50 Punkten gibt es einen Stern, ab 70 zwei, ab 88 drei." },
+            { target: "jury-gesamt", text: "Daraus wird die **Gesamtnote**. Ab 50 Punkten gibt es einen Stern, ab 70 zwei, ab 80 drei." },
             { target: "jury-feedback", text: "Das lohnt sich am meisten: was **stark** war und was du **nächstes Mal** anders machst.", pose: "erklaert" },
             { target: "jury-xp", text: "Dazu **XP** für deinen Rang und für deine **Fähigkeiten**. Nachkochen zählt, sobald du besser wirst." },
             { target: "einspruch", text: "Findest du die Note unfair? Mit **Einspruch** schaut die Jury nochmal hin – das kostet Safran.", optional: true, pose: "denkt" },
@@ -167,7 +167,7 @@ export const TUTORIALS: readonly Tutorial[] = [
         key: "strasse", title: "Deine Straße", trigger: "strasse-offen", steps: [
             { text: "Willkommen in **deiner Straße**! Hier verdienen deine besten Gerichte Geld.", pose: "hallo" },
             { target: "freier-platz", text: "Auf jedem **freien Platz** kann ein Restaurant stehen. Es verkauft genau ein Gericht.", optional: true },
-            { target: "neues-restaurant", text: "Dafür brauchst du ein Gericht mit **drei Sternen**. Ab 88 Punkten kommt ein Scout vorbei.", optional: true },
+            { target: "neues-restaurant", text: "Dafür brauchst du ein Gericht mit **drei Sternen**. Ab 80 Punkten kommt ein Scout vorbei.", optional: true },
             { target: "euro", text: "Restaurants verdienen **Euro**. Damit zahlst du Personal und Einrichtung – und irgendwann eine ganze Stadt." },
         ],
     },

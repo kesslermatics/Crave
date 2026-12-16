@@ -10,7 +10,7 @@ import { IngredientChecklist } from "@/components/recipe-cooking";
 import { tick } from "@/lib/haptics";
 import { forgeAvailable, sendToForge } from "@/lib/forge";
 import { parseAmountText } from "@/lib/shopping-list";
-import { Attempt, Chef, avatarSrc, shortDate, starsFor } from "@/lib/reise";
+import { Attempt, Chef, STAR_THRESHOLDS, avatarSrc, shortDate, starsFor } from "@/lib/reise";
 
 /** Punkt auf dem Bildschirm, von dem aus sich eine Ebene öffnet (z. B. die angetippte Station). */
 export type Point = { x: number; y: number };
@@ -232,7 +232,7 @@ export function Attempts({ attempts, tone, emoji, image, exam = false, onWatch }
         </div>
         {scored.length > 1 && <div className="relative mt-3 h-12" aria-hidden="true">
             <svg viewBox="0 0 100 48" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
-                {[50, 70, 88].map((threshold) => <line key={threshold} x1="0" x2="100" y1={44 - (threshold / 100) * 38} y2={44 - (threshold / 100) * 38} stroke="var(--r-line)" strokeWidth="1" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />)}
+                {STAR_THRESHOLDS.map((threshold) => <line key={threshold} x1="0" x2="100" y1={44 - (threshold / 100) * 38} y2={44 - (threshold / 100) * 38} stroke="var(--r-line)" strokeWidth="1" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />)}
                 <motion.polyline points={points.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="var(--r-accent)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round"
                     initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.3 }} />
             </svg>

@@ -94,7 +94,7 @@ Die Jury (ein Vision-Aufruf pro Abgabe) läuft im Hintergrund, die App fragt den
 | Optik & Anrichten | ×1 |
 | Rezepttreue & Sorgfalt | ×1 |
 
-Der Score (0–100) ergibt die Sterne: ab 50 ★, ab 70 ★★, ab 88 ★★★.
+Der Score (0–100) ergibt die Sterne: ab 50 ★, ab 70 ★★, ab 80 ★★★ (bis 16.12.2026 ab 88 – das verlangte ein fast perfektes Gericht). Jeder Fehler zählt nur in einem Kriterium; Zwischenfotos sind bei Stationen freiwillig und ziehen nichts ab.
 
 Wer bewertet: Bis zur Gesellenprüfung „Dein Ausbilder“, danach „Dein Küchenchef“ (strenger). Prüfungen bewertet „Der Prüfungsausschuss“ mit eigenen Kriterien und Bestehen statt Sternen (siehe „Prüfungen“).
 
@@ -265,7 +265,7 @@ Technisch: `learn_stages.rival` (Wurf, sein Gericht samt Bild, bestes Ergebnis) 
 Ein Spiel im Spiel (Phase 9): **„Deine Straße“** – eine kleine Straße am Abend, in der deine Restaurants nebeneinander stehen. Jedes entsteht aus einem deiner Lieblingsgerichte und verkauft nur dieses eine. Personal, Kasse und Ausbau laufen wie in einem Aufbauspiel; die Qualität aber kommt aus deinem echten Kochen. Gedacht für einmal am Tag: Kasse leeren, ein, zwei Entscheidungen.
 
 - **Freischaltung:** mit der Gesellenprüfung. Plätze in der Straße: 1 ab Jungkoch, 2 ab Chef de Partie, 3 ab Küchenchef, 4 ab der Meisterprüfung, 5 in der Sterne-Ära.
-- **Welches Gericht:** nur eine Station mit drei Sternen (88+). Holt ein Versuch die drei Sterne, taucht in der Verkostung ein Scout auf und bietet an, damit ein Restaurant zu eröffnen; sonst geht es über einen freien Platz in der Straße. **Eröffnen kostet 300 Safran.** Die KI entwirft das Konzept (Name, Stil, Slogan) und malt die Ladenfront als Ton-Diorama; mit jeder Ausbaustufe wird sie neu gemalt. Beim ersten Restaurant gibt es 300 € Startkapital; der erste Koch jedes Restaurants ist umsonst.
+- **Welches Gericht:** nur eine Station mit drei Sternen (80+). Holt ein Versuch die drei Sterne, taucht in der Verkostung ein Scout auf und bietet an, damit ein Restaurant zu eröffnen; sonst geht es über einen freien Platz in der Straße. **Eröffnen kostet 300 Safran.** Die KI entwirft das Konzept (Name, Stil, Slogan) und malt die Ladenfront als Ton-Diorama; mit jeder Ausbaustufe wird sie neu gemalt. Beim ersten Restaurant gibt es 300 € Startkapital; der erste Koch jedes Restaurants ist umsonst.
 - **Eigene Kasse in Euro:** Spielgeld nur für die Straße (Personal, Ausbau). Safran bleibt wertvoll und kommt nur über Meilensteine (1.000 / 10.000 / 100.000 € verdient: 30 / 60 / 100 Safran).
 - **Die Rechnung pro Stunde:** Gäste = das Kleinste aus Nachfrage (Ruf × Qualität × Preis), Plätzen, Küche, Service und Spülküche. Ohne Servicekraft bringt die Küche nebenbei bis zu 4 Teller pro Stunde selbst raus, ohne Spüler wird nebenbei für bis zu 6 Teller gespült – so verdient ein frisches Imbiss mit seinem Gratis-Koch schon ein wenig. Umsatz minus Wareneinsatz (30 %) minus Löhne landet in der Kasse des Restaurants. Sie füllt sich auch ohne dich, aber höchstens 8 Stunden lang („Die Kasse ist voll“); Leeren lässt die Münzen in die Leiste fliegen. Die App zeigt immer, was gerade bremst („Deine Küche schafft nur 5 Teller pro Stunde“).
 - **Preis:** günstig, fair oder gehoben – teurer bringt mehr pro Teller, aber weniger Gäste und lohnt sich nur bei hoher Qualität.

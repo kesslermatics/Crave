@@ -280,7 +280,8 @@ def recipe_image_prompt(recipe: dict[str, Any], lie: bool = False) -> str:
         style = ("an elegant sweet plated dessert (tart, mousse or layered patisserie)" if recipe.get("recipe_type") != "baking"
                  else "a hearty savoury main course (casserole, stew or pan dish)")
         recipe = {**recipe, "description": f"Shown as {style}, using roughly the same ingredients and colours."}
-    data = json.dumps({key: recipe.get(key) for key in ("title", "description", "recipe_type", "ingredients")}, ensure_ascii=False)
+    # The steps say how things are cut and plated (slices, not whole carrots); without them the picture guessed.
+    data = json.dumps({key: recipe.get(key) for key in ("title", "description", "recipe_type", "ingredients", "instructions")}, ensure_ascii=False)
     return (
         "Create a premium, photorealistic editorial food photograph for the recipe below, festive reveal moment. Square 1:1 composition, "
         "finished dish centred on a ceramic plate or in a bowl, warm saffron-gold, roasted caramel and espresso-brown accents, soft natural side light, "

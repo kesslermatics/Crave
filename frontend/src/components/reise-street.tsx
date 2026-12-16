@@ -199,7 +199,7 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
         }
         if (!street.eligible.length) {
             warn();
-            notify("Dafür brauchst du ein Gericht mit drei Sternen (88 Punkte).");
+            notify("Dafür brauchst du ein Gericht mit drei Sternen (80 Punkte).");
             return;
         }
         setPlace(district === "altstadt" || !here ? null : { key: district, name: here.name, price: 4000, free: Math.max(0, here.lots - here.used), flagship: false });
@@ -289,7 +289,7 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
                                     {street.eligible.length
                                         ? <ul className="mt-2">{street.eligible.map((dish) => <DishRow key={dish.stage_id} dish={dish} onPick={() => { tick(); setPlace(district === "altstadt" || !here ? null : { key: district, name: here.name, price: 4000, free, flagship: false }); setOpening({ stageId: dish.stage_id }); }} />)}</ul>
                                         : <Notice className="mt-3" icon={<ChefHat size={20} aria-hidden="true" />} title="Noch kein Gericht mit drei Sternen"
-                                            text="Ab 88 Punkten an einer Station kommt ein Scout vorbei – und das Gericht kann ein Restaurant werden." />}
+                                            text="Ab 80 Punkten an einer Station kommt ein Scout vorbei – und das Gericht kann ein Restaurant werden." />}
                                 </section>}
 
                                 {street.star_ranks.length > 0 && <StarRanks ranks={street.star_ranks} />}

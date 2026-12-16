@@ -79,7 +79,7 @@ export const SKILLS = {
 export type SkillKey = keyof typeof SKILLS;
 
 /** Score (0–100) → Sterne der Station. Jede Abgabe schaltet frei; Prüfungen brauchen „bestanden“. */
-export const STAR_THRESHOLDS = [50, 70, 88] as const;
+export const STAR_THRESHOLDS = [50, 70, 80] as const;
 export const starsFor = (score: number) => STAR_THRESHOLDS.filter((threshold) => score >= threshold).length;
 
 /** Ein Versuch: Abgabe → die Jury bewertet im Hintergrund (judging) → judged mit Score, oder failed. */
