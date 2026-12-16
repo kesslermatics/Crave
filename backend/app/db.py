@@ -46,6 +46,8 @@ async def initialize_database() -> None:
         await connection.execute(text("CREATE INDEX IF NOT EXISTS ix_recipes_owner_id ON recipes (owner_id)"))
         # Downscaled preview for list views; backfilled below for rows that predate it.
         await connection.execute(text("ALTER TABLE recipes ADD COLUMN IF NOT EXISTS thumbnail_data TEXT"))
+        # Calculated nutrition with its breakdown per ingredient (app.nutrition).
+        await connection.execute(text("ALTER TABLE recipes ADD COLUMN IF NOT EXISTS nutrition JSONB"))
         # Event jury + penalty bank (events table predates these columns).
         for column in (
             "phase VARCHAR(16) NOT NULL DEFAULT 'cooking'",

@@ -21,6 +21,8 @@ import { apiUrl } from "@/lib/api";
 import { addShoppingItems, parseShoppingInput, shareText, syncShoppingList, type ShoppingDraft } from "@/lib/shopping-list";
 import { recipeShareText } from "@/lib/recipe-text";
 import { CopyIngredients } from "@/components/copy-ingredients";
+import { NutritionPanel } from "@/components/nutrition-panel";
+import type { RecipeNutrition } from "@/lib/nutrition";
 import { useIngredientCart } from "@/components/ingredient-cart";
 import { formatDuration } from "@/lib/duration";
 import { recipeListHref } from "@/lib/recipe-filter";
@@ -33,7 +35,7 @@ type Recipe = {
     servings: number; total_time_minutes: number; difficulty: string;
     calories: number; protein_g: number; carbs_g: number; fat_g: number;
     ingredients: Ingredient[]; instructions: string[]; details: Record<string, unknown>;
-    tags: string[]; recipe_type: string; is_ai_generated: boolean; appliance?: string;
+    tags: string[]; recipe_type: string; is_ai_generated: boolean; appliance?: string; nutrition?: RecipeNutrition | null;
 };
 
 const pillGhost = "inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-bark transition hover:bg-espresso/[0.05] hover:text-espresso active:scale-95 active:bg-espresso/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40";
@@ -53,7 +55,7 @@ function RecipeHero({ recipe, proposal, servings }: { recipe: Recipe; proposal: 
         { icon: Clock3, label: "Zeit", value: formatDuration(recipe.total_time_minutes) },
         { icon: Users, label: "Portionen", value: <Roll value={servings} from="above" /> },
         { icon: Gauge, label: "Niveau", value: DIFFICULTY_LABELS[recipe.difficulty] ?? recipe.difficulty },
-        { icon: Flame, label: "Pro Portion", value: `${recipe.calories} kcal` },
+        { icon: Flame, label: "Pro Portion", value: <>{recipe.calories.toLocaleString("de-DE")} kcal<span className="block font-normal text-bark sm:ml-2 sm:inline">{Math.round(recipe.protein_g)} g Protein</span></> },
     ];
     return <header className="mt-6 sm:mt-10">
         <motion.div {...rise(0)} className="flex flex-wrap items-center gap-3">
@@ -105,9 +107,10 @@ function ServingStepper({ servings, original, onChange }: { servings: number; or
     </div>;
 }
 
-function RecipeBody({ recipe, servings, onServingsChange, ingredients, shoppingActions, cart }: {
+function RecipeBody({ recipe, servings, onServingsChange, ingredients, shoppingActions, cart, onCalculate }: {
     recipe: Recipe; servings: number; onServingsChange: (value: number) => void; ingredients: Ingredient[]; shoppingActions: ReactNode;
     cart: { has: (index: number) => boolean; add: (index: number) => void };
+    onCalculate?: () => Promise<void>;
 }) {
     const cooking = useCookingProgress(recipe.id ?? recipe.title, recipe.instructions.length);
     useWakeLock(cooking.started && !cooking.finished);
@@ -122,7 +125,8 @@ function RecipeBody({ recipe, servings, onServingsChange, ingredients, shoppingA
                 <IngredientChecklist ingredients={ingredients} checked={cooking.checkedIngredients} onToggle={cooking.toggleIngredient} cart={cart} />
                 {shoppingActions}
             </section>
-            <NutritionPanel recipe={recipe} servings={servings} />
+            <NutritionPanel values={{ kcal: recipe.calories, protein: recipe.protein_g, carbs: recipe.carbs_g, fat: recipe.fat_g }} nutrition={recipe.nutrition}
+                servings={servings} recipeServings={recipe.servings} onCalculate={onCalculate} />
         </aside>
 
         <div className="space-y-12">
@@ -137,64 +141,6 @@ function RecipeBody({ recipe, servings, onServingsChange, ingredients, shoppingA
             <RecipeFacts recipe={recipe} />
         </div>
     </div>;
-}
-
-/** Ganze Prozente, die zusammen genau 100 ergeben (größte Reste zuerst aufrunden). */
-function percentShares(values: number[]) {
-    const total = values.reduce((sum, value) => sum + value, 0);
-    if (total <= 0) return values.map(() => 0);
-    const exact = values.map((value) => (value / total) * 100);
-    const shares = exact.map(Math.floor);
-    const order = exact.map((value, index) => ({ index, rest: value - Math.floor(value) })).sort((a, b) => b.rest - a.rest);
-    let missing = 100 - shares.reduce((sum, value) => sum + value, 0);
-    for (const { index } of order) {
-        if (missing <= 0) break;
-        shares[index] += 1;
-        missing -= 1;
-    }
-    return shares;
-}
-
-/** Kalorien groß, darunter die Makros als Anteil an den Kalorien. */
-function NutritionPanel({ recipe, servings }: { recipe: Recipe; servings: number }) {
-    const [mode, setMode] = useState<"total" | "portion">("total");
-    // Nährwerte sind pro Portion gespeichert; „Gesamt“ rechnet sie auf die gewählte Portionenzahl hoch.
-    const multiplier = mode === "total" ? servings : 1;
-    const format = (value: number) => new Intl.NumberFormat("de-DE").format(Math.round(value));
-    const macros = [
-        { label: "Protein", grams: recipe.protein_g, kcal: recipe.protein_g * 4, color: "bg-caramel" },
-        { label: "Kohlenhydrate", grams: recipe.carbs_g, kcal: recipe.carbs_g * 4, color: "bg-saffron" },
-        { label: "Fett", grams: recipe.fat_g, kcal: recipe.fat_g * 9, color: "bg-espresso/70" },
-    ];
-    const macroKcal = macros.reduce((sum, macro) => sum + macro.kcal, 0);
-    const shares = percentShares(macros.map((macro) => macro.kcal));
-    const modeButton = (value: "total" | "portion", label: string) => <button type="button" onClick={() => { if (mode !== value) tick(); setMode(value); }} aria-pressed={mode === value}
-        className={`relative rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors active:scale-95 ${mode === value ? "text-espresso" : "text-bark hover:text-espresso"}`}>
-        {mode === value && <motion.span layoutId="nutrition-mode" className="absolute inset-0 rounded-full bg-white shadow-sm" transition={{ type: "spring", stiffness: 500, damping: 38 }} aria-hidden="true" />}
-        <span className="relative">{label}</span>
-    </button>;
-
-    return <section>
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            <h2 className="text-xl font-semibold tracking-[-0.03em] text-espresso sm:text-2xl">Nährwerte</h2>
-            <div className="inline-flex rounded-full bg-cream/70 p-0.5" role="group" aria-label="Nährwerte anzeigen">{modeButton("total", `Gesamt (${servings})`)}{modeButton("portion", "Pro Portion")}</div>
-        </div>
-        <p className="mt-5 flex items-baseline gap-1.5">
-            <span className="text-3xl font-semibold tracking-[-0.04em] text-espresso tabular-nums"><Roll value={format(recipe.calories * multiplier)} from="below" /></span>
-            <span className="text-sm font-medium text-bark">kcal</span>
-        </p>
-        {macroKcal > 0 && <div className="mt-4 flex h-2.5 gap-1" aria-hidden="true">
-            {macros.filter((macro) => macro.kcal > 0).map((macro, index) => <motion.span key={macro.label} className={`h-full origin-left rounded-full ${macro.color}`} style={{ flexGrow: macro.kcal }}
-                initial={{ scaleX: 0 }} whileInView={{ scaleX: 1 }} viewport={{ once: true }} transition={{ duration: 0.6, ease, delay: 0.1 + index * 0.1 }} />)}
-        </div>}
-        <dl className="mt-4 grid grid-cols-3 gap-3">
-            {macros.map((macro, index) => <div key={macro.label} className="min-w-0">
-                <dt className="flex items-center gap-1.5 text-[11px] text-bark/80"><span className={`h-2 w-2 shrink-0 rounded-full ${macro.color}`} aria-hidden="true" />{macro.label}</dt>
-                <dd className="mt-1 text-lg font-semibold tracking-[-0.02em] text-espresso tabular-nums"><Roll value={format(macro.grams * multiplier)} from="below" /><span className="ml-0.5 text-sm font-medium text-bark">g</span></dd>
-                {macroKcal > 0 && <dd className="text-[11px] text-bark/60 tabular-nums">{shares[index]} % der kcal</dd>}
-            </div>)}
-        </dl>
-    </section>;
 }
 
 type SavePhase = "idle" | "image" | "saving";
@@ -220,7 +166,7 @@ async function generateRecipeImage(recipe: Recipe, token: string | null): Promis
     }
 }
 
-function FullView({ recipe, proposal, children }: { recipe: Recipe; proposal: boolean; children?: ReactNode }) {
+function FullView({ recipe, proposal, onCalculate, children }: { recipe: Recipe; proposal: boolean; onCalculate?: () => Promise<void>; children?: ReactNode }) {
     const router = useRouter();
     const [savePhase, setSavePhase] = useState<SavePhase>("idle");
     const [error, setError] = useState("");
@@ -336,7 +282,7 @@ function FullView({ recipe, proposal, children }: { recipe: Recipe; proposal: bo
             </div>
 
             <RecipeHero recipe={recipe} proposal={proposal} servings={servings} />
-            <RecipeBody recipe={recipe} servings={servings} onServingsChange={changeServings} ingredients={scaledIngredients} shoppingActions={shoppingActions} cart={ingredientCart} />
+            <RecipeBody recipe={recipe} servings={servings} onServingsChange={changeServings} ingredients={scaledIngredients} shoppingActions={shoppingActions} cart={ingredientCart} onCalculate={onCalculate} />
 
             <AnimatePresence initial={false}>
                 {error && <motion.p key="error" role="alert" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25, ease }} className="mt-10 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{error}</motion.p>}
@@ -460,7 +406,15 @@ export function StoredRecipeDetail({ recipeId }: { recipeId: string }) {
         setRecipe(result);
     }
 
-    return <FullView recipe={recipe} proposal={false}>
+    async function calculateNutrition() {
+        const token = sessionStorage.getItem("crave_access_token");
+        const response = await fetch(`${apiUrl}/recipes/${recipeId}/nutrition`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+        const result: Recipe & { detail?: string } = await response.json().catch(() => ({}));
+        if (!response.ok || !result.id) throw new Error(result.detail ?? "Die Nährwerte konnten gerade nicht berechnet werden.");
+        setRecipe(result);
+    }
+
+    return <FullView recipe={recipe} proposal={false} onCalculate={calculateNutrition}>
         <RecipeEditChat buildRecipe={() => ({ ...recipe, appliance: recipe.appliance ?? "none" })} onApply={saveEdit} applyLabel="Übernehmen & speichern"
             intro="Frag nach Alternativen, Mengen oder einzelnen Schritten. Wenn du etwas ändern möchtest, sag es – Crave zeigt dir vorher genau, was sich ändert, und speichert erst nach deinem OK."
             appliedMessage="Gespeichert – das Rezept oben ist aktualisiert." />

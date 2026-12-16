@@ -14,11 +14,20 @@ from sqlalchemy.orm import load_only, selectinload
 from app.auth import get_current_user
 from app.db import get_session
 from app.models import Recipe, Tag, User
+from app.nutrition import apply_nutrition, calculate_nutrition, settle_nutrition
 from app.recipe_enums import Appliance, RecipeType
-from app.recipe_schemas import RecipeCreate, RecipeListItem, RecipeRead
+from app.recipe_schemas import RecipeCreate, RecipeListItem, RecipeNutrition, RecipeRead
 from app.thumbnails import make_thumbnail
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
+
+
+def stored_nutrition(recipe: Recipe) -> RecipeNutrition | None:
+    return RecipeNutrition.model_validate(recipe.nutrition) if recipe.nutrition else None
+
+
+def nutrition_json(payload: RecipeCreate) -> dict[str, object] | None:
+    return payload.nutrition.model_dump(mode="json") if payload.nutrition else None
 
 
 def serialise_recipe(recipe: Recipe) -> RecipeRead:
@@ -35,6 +44,7 @@ def serialise_recipe(recipe: Recipe) -> RecipeRead:
         protein_g=recipe.protein_g,
         carbs_g=recipe.carbs_g,
         fat_g=recipe.fat_g,
+        nutrition=stored_nutrition(recipe),
         ingredients=recipe.ingredients,
         instructions=recipe.instructions,
         details=recipe.details,
@@ -98,6 +108,7 @@ async def create_recipe(
     user: User = Depends(get_current_user),
 ) -> RecipeRead:
     """Persist a fully validated recipe and its normalized tags for the current user."""
+    payload = await settle_nutrition(payload)
     recipe = Recipe(
         owner_id=user.id,
         title=payload.title,
@@ -112,6 +123,7 @@ async def create_recipe(
         protein_g=payload.protein_g,
         carbs_g=payload.carbs_g,
         fat_g=payload.fat_g,
+        nutrition=nutrition_json(payload),
         ingredients=[ingredient.model_dump(mode="json") for ingredient in payload.ingredients],
         instructions=payload.instructions,
         details=payload.details,
@@ -200,6 +212,7 @@ async def update_recipe(
 ) -> RecipeRead:
     """Replace one of the current user's recipes with a fully validated edited draft."""
     recipe = await get_owned_recipe(session, recipe_id, user)
+    payload = await settle_nutrition(payload, stored_nutrition(recipe))
     recipe.title = payload.title
     recipe.description = payload.description
     recipe.recipe_type = payload.recipe_type
@@ -212,12 +225,33 @@ async def update_recipe(
     recipe.protein_g = payload.protein_g
     recipe.carbs_g = payload.carbs_g
     recipe.fat_g = payload.fat_g
+    recipe.nutrition = nutrition_json(payload)
     recipe.ingredients = [ingredient.model_dump(mode="json") for ingredient in payload.ingredients]
     recipe.instructions = payload.instructions
     recipe.details = payload.details
     recipe.is_ai_generated = payload.is_ai_generated
     recipe.appliance = payload.appliance.value
     recipe.tags = await resolve_tags(session, payload.tags)
+    await session.commit()
+    await session.refresh(recipe, attribute_names=["tags"])
+    return serialise_recipe(recipe)
+
+
+@router.post("/{recipe_id}/nutrition", response_model=RecipeRead)
+async def recalculate_nutrition(
+    recipe_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(get_current_user),
+) -> RecipeRead:
+    """Calculate a saved recipe whose numbers were guessed or typed; replaces them."""
+    recipe = await get_owned_recipe(session, recipe_id, user)
+    current = RecipeCreate.model_validate(serialise_recipe(recipe).model_dump(mode="json", exclude={"image_data"}))
+    nutrition = await calculate_nutrition(current)
+    if nutrition is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Die Nährwerte konnten gerade nicht berechnet werden.")
+    calculated = apply_nutrition(current, nutrition)
+    recipe.calories, recipe.protein_g, recipe.carbs_g, recipe.fat_g = calculated.calories, calculated.protein_g, calculated.carbs_g, calculated.fat_g
+    recipe.nutrition = nutrition_json(calculated)
     await session.commit()
     await session.refresh(recipe, attribute_names=["tags"])
     return serialise_recipe(recipe)

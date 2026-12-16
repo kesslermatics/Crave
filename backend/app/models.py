@@ -57,6 +57,8 @@ class Recipe(Base):
     protein_g: Mapped[float] = mapped_column(Float, nullable=False, index=True)
     carbs_g: Mapped[float] = mapped_column(Float, nullable=False, index=True)
     fat_g: Mapped[float] = mapped_column(Float, nullable=False, index=True)
+    # recipe_schemas.RecipeNutrition: the breakdown behind the numbers above; null when they are typed or guessed.
+    nutrition: Mapped[dict[str, object] | None] = mapped_column(JSONB(none_as_null=True))
     ingredients: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False)
     instructions: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     details: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)

@@ -10,6 +10,7 @@ import { ChevronDown, ChevronLeft, Copy, GripVertical, ImagePlus, Info, Link2, P
 import { apiUrl } from "@/lib/api";
 import { recipeListHref } from "@/lib/recipe-filter";
 import { RecipeDraft } from "@/lib/recipe-diff";
+import type { RecipeNutrition } from "@/lib/nutrition";
 import { LoadingIndicator } from "@/components/loading-indicator";
 import { RecipeEditChat } from "@/components/recipe-edit-chat";
 import { Toast, toastActionClass, useToast } from "@/components/toast";
@@ -343,7 +344,7 @@ export function RecipeEditor({ initialType, recipeId }: { initialType?: string; 
 	// Full snapshot of the live editor state for the AI edit chat (context + fields read from the form).
 	function currentRecipe(): RecipeDraft {
 		const form = new FormData(formRef.current!);
-		return { ...buildContext(), description, image_data: imageData || null, servings: number(form, "servings"), difficulty: value(form, "difficulty"), is_ai_generated: Boolean(prefillValues?.is_ai_generated), appliance: value(form, "appliance") || "none" };
+		return { ...buildContext(), description, image_data: imageData || null, servings: number(form, "servings"), difficulty: value(form, "difficulty"), is_ai_generated: Boolean(prefillValues?.is_ai_generated), appliance: value(form, "appliance") || "none", nutrition: (prefillValues?.nutrition ?? null) as RecipeNutrition | null };
 	}
 
 	async function generate(kind: "description" | "image") {
@@ -372,7 +373,7 @@ export function RecipeEditor({ initialType, recipeId }: { initialType?: string; 
 		if (!recipeSteps().length) { fail("Bitte füge mindestens einen Zubereitungsschritt hinzu.", `step-${steps[0]?.id}`); return; }
 		setError(""); setIsSaving(true);
 		const form = new FormData(event.currentTarget);
-		const payload = { ...buildContext(), description, image_data: imageData || null, servings: number(form, "servings"), difficulty: value(form, "difficulty"), is_ai_generated: Boolean(prefillValues?.is_ai_generated), appliance: value(form, "appliance") || "none" };
+		const payload = { ...buildContext(), description, image_data: imageData || null, servings: number(form, "servings"), difficulty: value(form, "difficulty"), is_ai_generated: Boolean(prefillValues?.is_ai_generated), appliance: value(form, "appliance") || "none", nutrition: (prefillValues?.nutrition ?? null) as RecipeNutrition | null };
 		try {
 			const token = sessionStorage.getItem("crave_access_token");
 			const shouldOverwrite = Boolean(editId) && !saveAsDuplicateRef.current;

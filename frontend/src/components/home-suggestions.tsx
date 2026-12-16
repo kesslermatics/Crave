@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion, type Transition } from "framer-motion";
-import { ArrowUpRight, Camera, ChevronDown, Clock3, Flame, History, Plus, RotateCcw } from "lucide-react";
+import { ArrowUpRight, Camera, ChevronDown, Clock3, History, Plus, RotateCcw } from "lucide-react";
 
 import { ApplianceBadge } from "@/components/appliance-badge";
 import { LoadingIndicator } from "@/components/loading-indicator";
+import { NutritionLine } from "@/components/nutrition-panel";
 import { OvernightBadge } from "@/components/recipe-details";
 import { MIN_PROMPT_LENGTH, SuggestionComposer } from "@/components/suggestion-composer";
 import { Toast, toastActionClass, useToast } from "@/components/toast";
@@ -395,10 +396,9 @@ function SuggestionCard({ recipe, onOpen }: { recipe: Suggestion; onOpen: () => 
         <h3 className="mt-3 text-lg leading-snug font-semibold tracking-[-0.03em] text-balance text-espresso">{recipe.title}</h3>
         <p className="mt-2 line-clamp-2 text-sm leading-6 text-bark">{recipe.description}</p>
         <div className="mt-auto pt-5">
-            <dl className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-espresso/[0.07] pt-4 text-xs text-bark">
+            <NutritionLine calories={recipe.calories} protein={recipe.protein_g} className="border-t border-espresso/[0.07] pt-4 text-[15px]" />
+            <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-bark">
                 <div className="inline-flex items-center gap-1"><dt className="sr-only">Zeit</dt><Clock3 size={13} strokeWidth={2.25} className="text-caramel" aria-hidden="true" /><dd className="font-medium text-espresso">{formatDuration(recipe.total_time_minutes)}</dd></div>
-                <div className="inline-flex items-center gap-1"><dt className="sr-only">Kalorien</dt><Flame size={13} strokeWidth={2.25} className="text-caramel" aria-hidden="true" /><dd className="font-medium text-espresso">{recipe.calories} kcal</dd></div>
-                <div><dt className="sr-only">Protein</dt><dd><span className="font-medium text-espresso">{recipe.protein_g} g</span> Protein</dd></div>
                 <div><dt className="sr-only">Schwierigkeit</dt><dd>{DIFFICULTY_LABELS[recipe.difficulty] ?? recipe.difficulty}</dd></div>
             </dl>
         </div>

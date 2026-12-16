@@ -358,6 +358,36 @@ DETAIL_MODELS = {
 }
 
 
+class NutritionItem(BaseModel):
+    """One ingredient of the calculated breakdown, for the whole recipe. ``source``: "bls" or "off" (a food of the
+    database), "estimate" (no fitting food, the values are estimated) or "none" (no energy, e.g. water and salt)."""
+
+    name: str = Field(max_length=200)
+    food: str | None = Field(default=None, max_length=300)
+    source: str = Field(max_length=12)
+    amount: float = Field(ge=0)
+    unit: str = Field(max_length=4)
+    kcal: float = Field(ge=0)
+    protein: float = Field(ge=0)
+    carbs: float = Field(ge=0)
+    fat: float = Field(ge=0)
+
+
+class RecipeNutrition(BaseModel):
+    """Calculated by Forge (app.nutrition), per portion; a value is null when too many foods do not state it."""
+
+    basis: str = Field(max_length=32)
+    kcal: int = Field(ge=0, le=100_000)
+    protein: float = Field(ge=0, le=10_000)
+    carbs: float = Field(ge=0, le=10_000)
+    fat: float = Field(ge=0, le=10_000)
+    sugar: float | None = Field(default=None, ge=0)
+    fiber: float | None = Field(default=None, ge=0)
+    saturated: float | None = Field(default=None, ge=0)
+    salt: float | None = Field(default=None, ge=0)
+    items: list[NutritionItem] = Field(max_length=100)
+
+
 class RecipeCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1, max_length=2_000)
@@ -376,6 +406,7 @@ class RecipeCreate(BaseModel):
     is_ai_generated: bool = False
     tags: list[str] = Field(default_factory=list, max_length=30)
     appliance: Appliance = Appliance.NONE
+    nutrition: RecipeNutrition | None = None
 
     @model_validator(mode="after")
     def validate_details_for_recipe_type(self):
@@ -438,6 +469,7 @@ class RecipeListItem(BaseModel):
 
 class RecipeRead(RecipeSummary):
     servings: int
+    nutrition: RecipeNutrition | None = None
     ingredients: list[Ingredient]
     instructions: list[str]
     details: dict[str, Any]

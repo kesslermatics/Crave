@@ -1,5 +1,6 @@
 """OpenRouter-assisted, consistent German recipe copy and image generation."""
 
+import asyncio
 import base64
 import binascii
 import json
@@ -18,6 +19,7 @@ from app.auth import get_current_user
 from app.config import get_settings
 from app.db import get_session
 from app.models import RecipeSuggestionHistory, User
+from app.nutrition import with_nutrition
 from app.recipe_enums import RecipeType, ShoppingSection
 from app.recipe_schemas import RecipeCreate
 from app.scraper import ScrapeError, appliance_from_url, fetch_page, page_to_source_text
@@ -283,7 +285,7 @@ MAX_RECIPE_CHAT_CONTEXT_LENGTH = 20_000
 
 def recipe_chat_context(recipe: RecipeCreate) -> str:
     """Return bounded recipe data relevant to a chat without the potentially multi-megabyte image."""
-    context = recipe.model_dump(mode="json", exclude={"image_data"})
+    context = recipe.model_dump(mode="json", exclude={"image_data", "nutrition"})
     context["description"] = recipe.description[:1_200]
     context["ingredients"] = context["ingredients"][:50]
     context["instructions"] = [step[:600] for step in recipe.instructions[:20]]
@@ -613,9 +615,10 @@ Extrahiere alle vorhandenen Informationen und vervollständige fehlende Angaben 
         payload = await complete_json(prompt, max_tokens=8_000)
         preferred_type = source.recipe_type.value if source.recipe_type else None
         result = normalise_imported_recipe(payload, preferred_type, forced_appliance)
+        result.recipe = await with_nutrition(result.recipe)
         if missing_steps:
             result.warnings.append(
-                "Die Seite zeigt die Zubereitung nur nach Anmeldung. Zutaten und Nährwerte sind übernommen, "
+                "Die Seite zeigt die Zubereitung nur nach Anmeldung. Die Zutaten sind übernommen, "
                 "die Schritte hat Crave ergänzt – bitte mit dem Original abgleichen."
             )
         return result
@@ -802,7 +805,7 @@ Nutzerwunsch: {user_wish}"""
     content.extend({"type": "image_url", "image_url": {"url": image}} for image in request.images)
     try:
         suggestions = GeneratedRecipeSuggestions.model_validate(await complete_json(content, max_tokens=8_000))
-        recipes = [recipe.to_recipe_create() for recipe in suggestions.recipes]
+        recipes = list(await asyncio.gather(*(with_nutrition(recipe.to_recipe_create()) for recipe in suggestions.recipes)))
         serialised_recipes = [recipe.model_dump(mode="json") for recipe in recipes]
         detected = [name.strip() for name in suggestions.detected_ingredients if name.strip()] if request.images else []
         if history is None:
@@ -870,7 +873,7 @@ Frage: {request.message}"""
 @router.post("/recipe-draft", response_model=RecipeDraftResponse)
 async def revise_recipe_draft(request: RecipeChatRequest, _: User = Depends(get_current_user)) -> RecipeDraftResponse:
     """Return a complete validated draft after applying a user's requested change."""
-    prompt = f"""Du bist der Rezepteditor von Crave. Überarbeite das Rezept nach dem Änderungswunsch. Berücksichtige alle Folgewirkungen: Mengen, Würzung, Nährwerte, Zeiten, Zutaten, Schritte und passende Details. Antworte ausschließlich mit einem validen JSON-Objekt mit den Schlüsseln "answer" und "recipe". "answer" erklärt auf Deutsch in höchstens zwei Sätzen, was geändert wurde. "recipe" enthält das vollständig überarbeitete RecipeCreate-Objekt. Behalte recipe_type und appliance bei (bei Geräterezepten die Geräteeinstellungen in den Schritten im selben Stil), setze image_data auf null und is_ai_generated auf true.
+    prompt = f"""Du bist der Rezepteditor von Crave. Überarbeite das Rezept nach dem Änderungswunsch. Berücksichtige alle Folgewirkungen: Mengen, Würzung, Nährwerte, Zeiten, Zutaten, Schritte und passende Details. Antworte ausschließlich mit einem validen JSON-Objekt mit den Schlüsseln "answer" und "recipe". "answer" erklärt auf Deutsch in höchstens zwei Sätzen, was geändert wurde, ohne Nährwertzahlen zu nennen (Crave berechnet sie danach neu). "recipe" enthält das vollständig überarbeitete RecipeCreate-Objekt. Behalte recipe_type und appliance bei (bei Geräterezepten die Geräteeinstellungen in den Schritten im selben Stil), setze image_data auf null und is_ai_generated auf true.
 {RECIPE_DETAILS_GUIDANCE}
 {STEP_AMOUNT_GUIDANCE} Passe die Mengen in den Schritten an geänderte Zutatenmengen an.
 Rezept: {recipe_chat_context(request.recipe)}
@@ -881,6 +884,7 @@ Bisheriger Chatverlauf (nur Kontext; bezieht sich der Änderungswunsch darauf, z
         # The device flag and image are not sent to the model; keep their original values.
         draft.recipe.appliance = request.recipe.appliance
         draft.recipe.image_data = request.recipe.image_data
+        draft.recipe = await with_nutrition(draft.recipe, request.recipe.nutrition)
         return draft
     except (OpenAIError, json.JSONDecodeError, ValueError):
         logger.exception("Recipe draft revision failed")

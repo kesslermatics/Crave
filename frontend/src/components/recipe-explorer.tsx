@@ -7,6 +7,7 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { Check, ChevronDown, Clock3, LayoutGrid, LucideIcon, Plus, Search, X } from "lucide-react";
 
 import { ApplianceBadge } from "@/components/appliance-badge";
+import { NutritionLine } from "@/components/nutrition-panel";
 import { OvernightBadge } from "@/components/recipe-details";
 import { apiUrl } from "@/lib/api";
 import { formatDuration } from "@/lib/duration";
@@ -253,9 +254,12 @@ function RecipeCard({ recipe, showCategory }: { recipe: Recipe; showCategory: bo
             </span>
             <ApplianceBadge appliance={recipe.appliance} size="sm" className="absolute bottom-2.5 left-2.5" />
         </div>
-        {showCategory && <p className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-caramel"><Icon size={12} strokeWidth={2.25} aria-hidden="true" />{category.single}</p>}
-        <h2 className={`${showCategory ? "mt-1" : "mt-3"} line-clamp-2 text-[15px] leading-snug font-semibold tracking-[-0.02em] text-espresso transition-colors group-hover:text-caramel`}>{recipe.title}</h2>
-        <p className="mt-1 text-xs text-bark">{DIFFICULTY_LABELS[recipe.difficulty] ?? recipe.difficulty} · {recipe.calories} kcal</p>
+        <p className="mt-3 flex items-center gap-1 text-[11px] text-bark/75">
+            {showCategory && <><span className="inline-flex min-w-0 items-center gap-1 font-medium text-caramel"><Icon size={12} strokeWidth={2.25} className="shrink-0" aria-hidden="true" /><span className="truncate">{category.single}</span></span><span aria-hidden="true">·</span></>}
+            {DIFFICULTY_LABELS[recipe.difficulty] ?? recipe.difficulty}
+        </p>
+        <h2 className="mt-1 line-clamp-2 text-[15px] leading-snug font-semibold tracking-[-0.02em] text-espresso transition-colors group-hover:text-caramel">{recipe.title}</h2>
+        <NutritionLine calories={recipe.calories} protein={recipe.protein_g} className="mt-1.5 text-xs" />
     </Link>;
 }
 

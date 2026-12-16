@@ -52,7 +52,7 @@ export function CookbookView({ id }: { id: string }) {
                 </p>
                 {recipe.photo && <img src={recipe.photo} alt={recipe.title} className="mt-5 aspect-[4/3] w-full rounded-sm object-cover" />}
                 <p className="mt-5 font-display text-lg leading-relaxed italic opacity-85">{recipe.description}</p>
-                <p className="mt-3 text-sm opacity-70">{[recipe.servings && `${recipe.servings} ${recipe.servings === 1 ? "Portion" : "Portionen"}`, recipe.minutes && `${recipe.minutes} Minuten`, recipe.kcal && `${recipe.kcal} kcal pro Portion`].filter(Boolean).join(" · ")}</p>
+                <p className="mt-3 text-sm opacity-70">{[recipe.servings && `${recipe.servings} ${recipe.servings === 1 ? "Portion" : "Portionen"}`, recipe.minutes && `${recipe.minutes} Minuten`, recipe.kcal && `${recipe.kcal} kcal${recipe.protein ? ` und ${recipe.protein} g Protein` : ""} pro Portion`].filter(Boolean).join(" · ")}</p>
                 <div className="mt-6 grid gap-8 sm:grid-cols-[1fr_1.6fr] print:grid-cols-[1fr_1.6fr]">
                     <div>
                         <h3 className="font-display text-xl font-bold">Zutaten</h3>

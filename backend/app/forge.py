@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/forge", tags=["forge"])
 
 TIMEOUT = httpx.Timeout(8.0, connect=4.0)
+TITLE_LENGTH = 200  # Forge's limit
 STATUS_TTL = 600.0  # seconds; whether an account exists rarely changes
 PICTURE_SIDE = 160  # the banner shows it at 56 CSS px
 _status_cache: dict[str, tuple[float, bool]] = {}
@@ -58,12 +59,16 @@ def _configured() -> tuple[str, str] | None:
     return (url, secret) if url and secret else None
 
 
-async def _post(path: str, payload: dict) -> httpx.Response:
+def forge_configured() -> bool:
+    return _configured() is not None
+
+
+async def post_to_forge(path: str, payload: dict, timeout: httpx.Timeout = TIMEOUT) -> httpx.Response:
     target = _configured()
     if target is None:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Forge ist nicht verbunden.")
     url, secret = target
-    async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+    async with httpx.AsyncClient(timeout=timeout) as client:
         return await client.post(f"{url}{path}", json=payload, headers={"X-Crave-Secret": secret})
 
 
@@ -77,7 +82,7 @@ async def forge_status(user: User = Depends(get_current_user)) -> dict:
     if cached and time.monotonic() - cached[0] < STATUS_TTL:
         return {"available": cached[1]}
     try:
-        response = await _post("/api/integrations/crave/account", {"email": email})
+        response = await post_to_forge("/api/integrations/crave/account", {"email": email})
         available = response.status_code == 200 and response.json().get("exists") is True
     except (httpx.HTTPError, ValueError):
         logger.warning("Forge account lookup failed", exc_info=True)
@@ -98,7 +103,7 @@ async def send_recipe(payload: ForgeRecipe, user: User = Depends(get_current_use
         "ingredients": [ingredient.model_dump() for ingredient in payload.ingredients if ingredient.name], "image": image,
     }
     try:
-        response = await _post("/api/integrations/crave/inbox", body)
+        response = await post_to_forge("/api/integrations/crave/inbox", body)
     except httpx.HTTPError:
         logger.warning("Sending a recipe to Forge failed", exc_info=True)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Forge ist gerade nicht erreichbar.") from None

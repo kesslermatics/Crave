@@ -1,4 +1,5 @@
 import { formatQuantity } from "@/lib/amount";
+import type { RecipeNutrition } from "@/lib/nutrition";
 import { DETAIL_LABELS, DETAIL_UNITS, ENUM_LABELS } from "@/lib/recipe-details";
 
 /** Shape of a recipe as held by the editor / returned by the AI draft endpoint. */
@@ -20,6 +21,7 @@ export type RecipeDraft = {
     tags: string[];
     is_ai_generated: boolean;
     appliance?: string;
+    nutrition?: RecipeNutrition | null;
 };
 
 export type FieldChange = { label: string; before: string; after: string };

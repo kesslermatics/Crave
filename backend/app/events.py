@@ -36,6 +36,7 @@ from app.handicaps import CATALOG, GOOD_COP_RULE, TwoTips, black_hole_pick, buil
 from app.models import Event, EventDrop, EventGuess, EventRecipe, EventSubmission, EventTip, IngredientImage, TeamSetting, User
 from app.thumbnails import make_thumbnail
 from app.models import Recipe
+from app.nutrition import with_nutrition
 from app.recipe_schemas import RecipeCreate
 from app.recipes import create_recipe
 
@@ -330,7 +331,7 @@ Setze image_data auf null und is_ai_generated auf true. Zutaten brauchen präzis
             payload = await complete_json(prompt, max_tokens=8_000)
             raw = dict(payload.get("recipe", payload))
             raw.update(recipe_type=recipe_type, appliance="none", image_data=None, is_ai_generated=True)
-            return GeneratedRecipe.model_validate(raw).to_recipe_create().model_dump(mode="json")
+            return (await with_nutrition(GeneratedRecipe.model_validate(raw).to_recipe_create())).model_dump(mode="json")
         except (ValidationError, ValueError, json.JSONDecodeError, OpenAIError, AttributeError) as error:
             last_error = error
             logger.warning("Event recipe generation attempt failed: %s", error)

@@ -4,6 +4,8 @@
  * brauchen zusätzlich eine bestandene große Prüfung.
  */
 
+import type { RecipeNutrition } from "@/lib/nutrition";
+
 export type Rank = { title: string; sub?: string; xp: number; exam?: string };
 
 /** Schwellen für grob 500 Gerichte bis drei Sterne (im Schnitt ~165 XP pro Gericht, siehe docs/reise.md). */
@@ -224,6 +226,8 @@ export type Lesson = {
     glossary: { term: string; text: string }[];
     /** Einheiten der Zutaten: Daran erkennt der Kochmodus die Mengen in den Schritten. */
     units?: string[];
+    /** Aus den Zutaten berechnet (neuere Stationen); kcal und protein oben sind dieselben Werte gerundet. */
+    nutrition?: RecipeNutrition | null;
 };
 
 /** Warme Akzente, die zu Safran, Karamell und Espresso passen; jede Welt bekommt einen davon. */
@@ -829,7 +833,7 @@ export type EmpireResult = {
 };
 export type Cookbook = {
     title: string; date: string; group: string;
-    recipes: { title: string; emoji: string; description: string; servings: number | null; minutes: number | null; kcal: number | null; ingredients: string[]; steps: string[];
+    recipes: { title: string; emoji: string; description: string; servings: number | null; minutes: number | null; kcal: number | null; protein: number | null; ingredients: string[]; steps: string[];
         score: number | null; stars: number; photo: string | null; world: string; praise: string | null; date: string | null; tips: string[] }[];
 };
 export const FINALE_COURSES: [string, string][] = [["vorspeise", "Vorspeise"], ["hauptgang", "Hauptgang"], ["dessert", "Dessert"]];

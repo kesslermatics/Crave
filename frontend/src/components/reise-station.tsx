@@ -18,6 +18,7 @@ import { FridgeCheck, VisitBanner, VisitEntrance } from "@/components/reise-visi
 import { RivalRematch } from "@/components/reise-rival";
 import { Attempts, BackButton, CyclingLine, DiveLayer, IngredientList, MetaLine, Point, Stars, ease, tint } from "@/components/reise-ui";
 import { ChatButton, ChatSheet } from "@/components/reise-chat";
+import { NutritionPanel } from "@/components/nutrition-panel";
 import { StepChecklist, useCookingProgress, useWakeLock } from "@/components/recipe-cooking";
 import { Price, useSaffron } from "@/components/reise-saffron";
 import { ShowChatOverlay } from "@/components/reise-city";
@@ -339,6 +340,8 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
                             </motion.div>}
                         </AnimatePresence>} />
                 </section>
+
+                {lesson.nutrition && <div className="mt-10"><NutritionPanel tone="dark" values={lesson.nutrition} nutrition={lesson.nutrition} servings={lesson.servings ?? 1} recipeServings={lesson.servings ?? 1} /></div>}
 
                 {lesson.glossary.length > 0 && <section className="mt-10">
                     <h2 className="flex items-center gap-2 font-display text-2xl font-semibold text-r-ink"><BookMarked size={20} className="text-r-accent" aria-hidden="true" />Neu im Lexikon</h2>

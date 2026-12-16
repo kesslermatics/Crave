@@ -1130,6 +1130,7 @@ async def get_cookbook(book_id: str, session: AsyncSession = Depends(get_session
         recipes.append({
             "title": recipe.get("title", stage.title), "emoji": stage.emoji, "description": (stage.lesson or {}).get("description") or recipe.get("description", ""),
             "servings": recipe.get("servings"), "minutes": recipe.get("total_time_minutes"), "kcal": recipe.get("calories"),
+            "protein": round(recipe.get("protein_g") or 0) or None,
             "ingredients": [f"{reise.format_amount(item.get('amount'), item.get('unit', ''))} {item.get('name', '')}".strip() for item in recipe.get("ingredients", [])],
             "steps": recipe.get("instructions", []), "score": attempt.score if attempt else None, "stars": reise.stars_for(attempt.score) if attempt and attempt.score else 0,
             "photo": (attempt.thumbnail_data if attempt else None) or stage.thumbnail_data, "world": worlds.get(stage.world_id, ""),

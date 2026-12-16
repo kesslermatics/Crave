@@ -40,6 +40,7 @@ from app.db import get_session, get_session_factory
 from app.events import generate_image_data, recipe_image_prompt
 from app.meister import MASTERS as SCHOOL_MASTERS
 from app.models import LearnAttempt, LearnProfile, LearnRegion, LearnRestaurant, LearnStage, LearnWorld, Recipe, User
+from app.nutrition import with_nutrition
 from app.recipe_schemas import RecipeCreate
 from app.recipes import create_recipe
 from app.thumbnails import make_thumbnail, same_picture
@@ -53,6 +54,7 @@ STAGE_THUMBNAIL_SIDE = 256
 ICON_SIDE = 384
 MAX_FORBIDDEN_TITLES = 400
 MAX_KNOWN_INGREDIENTS = 150
+LIMIT_SLACK = 0.05  # of a world's kcal and protein limits, see limit_violations
 
 # Gleicher Katalog wie SKILLS in frontend/src/lib/reise.ts.
 SKILLS: dict[str, str] = {
@@ -969,12 +971,21 @@ async def known_ingredients(session: AsyncSession, user_id: str) -> list[str]:
     return [name for name in names if name][:MAX_KNOWN_INGREDIENTS]
 
 
+def biggest_items(recipe: dict[str, Any], field: str, unit: str) -> str:
+    """Where the calculated number comes from, so a correction changes the right ingredient."""
+    items = sorted((recipe.get("nutrition") or {}).get("items", []), key=lambda item: -item[field])[:4]
+    rows = ", ".join(f"{item['name']} {item[field] / recipe['servings']:.0f} {unit}" for item in items if item[field] > 0)
+    return f" Nachgerechnet mit einer Lebensmitteldatenbank; die größten Posten pro Portion: {rows}." if rows else ""
+
+
 def limit_violations(recipe: dict[str, Any], limits: dict[str, Any]) -> list[str]:
     problems = []
-    if limits.get("max_kcal") and recipe["calories"] > limits["max_kcal"]:
-        problems.append(f"Das Gericht hat {recipe['calories']} kcal pro Portion, erlaubt sind höchstens {limits['max_kcal']}.")
-    if limits.get("min_protein_g") and recipe["protein_g"] < limits["min_protein_g"]:
-        problems.append(f"Das Gericht hat {recipe['protein_g']:g} g Protein pro Portion, verlangt sind mindestens {limits['min_protein_g']} g.")
+    # Calculated numbers never land exactly on a limit: a few kcal over are not worth a new dish.
+    slack = LIMIT_SLACK if recipe.get("nutrition") else 0.0
+    if limits.get("max_kcal") and recipe["calories"] > limits["max_kcal"] * (1 + slack):
+        problems.append(f"Das Gericht hat {recipe['calories']} kcal pro Portion, erlaubt sind höchstens {limits['max_kcal']}.{biggest_items(recipe, 'kcal', 'kcal')}")
+    if limits.get("min_protein_g") and recipe["protein_g"] < limits["min_protein_g"] * (1 - slack):
+        problems.append(f"Das Gericht hat {recipe['protein_g']:g} g Protein pro Portion, verlangt sind mindestens {limits['min_protein_g']} g.{biggest_items(recipe, 'protein', 'g')}")
     if limits.get("max_minutes") and recipe["total_time_minutes"] > limits["max_minutes"] + 5:
         problems.append(f"Das Gericht dauert {recipe['total_time_minutes']} Minuten, erlaubt sind höchstens {limits['max_minutes']}.")
     return problems
@@ -1773,7 +1784,7 @@ async def cook_recipe(world: LearnWorld, region: LearnRegion, stage: LearnStage,
                 payload = await complete_json(content, max_tokens=8_000)
                 raw = dict(payload.get("recipe", payload))
                 raw.update(recipe_type=stage_recipe_type(world, stage), appliance="none", image_data=None, is_ai_generated=True)
-                return GeneratedRecipe.model_validate(raw).to_recipe_create().model_dump(mode="json")
+                return (await with_nutrition(GeneratedRecipe.model_validate(raw).to_recipe_create())).model_dump(mode="json")
             except (ValidationError, ValueError, json.JSONDecodeError, OpenAIError, AttributeError, TypeError) as error:
                 last_error = error
                 logger.warning("Reise recipe attempt failed: %s", error)
@@ -3799,6 +3810,7 @@ def lesson_view(stage: LearnStage) -> dict[str, Any] | None:
         "glossary": lesson.get("glossary", []),
         # Die Einheiten der Zutaten: Daran erkennt der Kochmodus die Mengen in den Schritten und hebt sie hervor.
         "units": [item["unit"] for item in recipe["ingredients"]],
+        "nutrition": recipe.get("nutrition"),
     }
 
 
