@@ -166,7 +166,9 @@ export function StationView({ station, region, origin, radius, context, onClose,
                     ? <FridgeCheck key="fridge" visit={waiting} onClose={onClose} onFridge={(photo) => fridge({ fridge: photo })} onSkip={() => fridge({ skip: true })} />
                     : <Kitchen key="kitchen" station={station} detail={detail} error={error ?? (detail?.phase === "failed" ? detail.error : null)} onRetry={retry} onClose={onClose} />}
             </AnimatePresence>
-            {station.special?.kind === "extra" && station.state !== "done" && <RemoveExtra stageId={station.id} context={context} onRemoved={onClose} />}
+            {/* In der fertigen Station steht das Entfernen oben (unten liegt die feste Kochen-Leiste); hier, solange das Rezept entsteht. */}
+            {station.special?.kind === "extra" && station.state !== "done" && !(ready && ready.lesson)
+                && <div className="mx-auto max-w-xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]"><RemoveExtra stageId={station.id} context={context} onRemoved={onClose} /></div>}
         </motion.div>
         {/* Alte Verkostungen nochmal ansehen – oder einer laufenden Jury zusehen. */}
         <AnimatePresence>
@@ -305,6 +307,8 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
             {stage.rival && stage.rival.best !== "win" && <motion.div {...reveal(0.16)}><RivalRematch best={stage.rival.best} /></motion.div>}
 
             {swappable && <motion.div {...reveal(0.17)}><SwapOffer stageId={stage.id} onSwapped={(world) => { context.onWorld(world); context.onProfile(); onSwapped(); }} notify={context.notify} /></motion.div>}
+
+            {station.special?.kind === "extra" && station.state !== "done" && <motion.div {...reveal(0.17)} className="mt-3"><RemoveExtra stageId={stage.id} context={context} onRemoved={onClose} /></motion.div>}
 
             {station.attempts.length > 0 && <motion.div {...reveal(0.18)}><Attempts attempts={station.attempts} tone={region.tone} emoji={station.emoji} image={station.image} onWatch={onWatch} /></motion.div>}
 
@@ -465,7 +469,7 @@ function RemoveExtra({ stageId, context, onRemoved }: { stageId: string; context
         }
     }
 
-    return <div className="mx-auto max-w-xl px-5 pt-2 pb-[calc(2rem+env(safe-area-inset-bottom))] text-center">
+    return <div className="text-center">
         {asking && <p className="mb-2 text-sm text-r-muted">Die Station verschwindet von der Karte. Wirklich?</p>}
         <div className="flex items-center justify-center gap-3">
             {asking && <button type="button" onClick={() => { tick(); setAsking(false); }} disabled={busy}
