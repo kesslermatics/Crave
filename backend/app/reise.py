@@ -4250,6 +4250,26 @@ async def add_extra(world_id: UUID, request: ExtraRequest, session: AsyncSession
     return await world_view(session, world)
 
 
+@router.delete("/stages/{stage_id}/extra")
+async def remove_extra(stage_id: UUID, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """Removes an open Extra-Station. Cooked ones stay: they brought XP, stars and skills. Safe while the recipe is being
+    made: the generation only updates the row, which is then gone."""
+    stage, world = await load_stage(session, stage_id, user)
+    if stage.role != EXTRA_ROLE:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Extra-Station nicht gefunden")
+    if stage.state == "done":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Gekochte Extra-Stationen bleiben – sie haben dir schon XP und Sterne gebracht.")
+    judging = await session.scalar(select(func.count()).select_from(LearnAttempt).where(LearnAttempt.stage_id == stage.id, LearnAttempt.phase == "judging"))
+    if judging:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Die Jury bewertet gerade – danach kannst du sie entfernen.")
+    region_id = stage.region_id
+    await session.execute(delete(LearnStage).where(LearnStage.id == stage.id))
+    if not await session.scalar(select(func.count()).select_from(LearnStage).where(LearnStage.region_id == region_id)):
+        await session.execute(delete(LearnRegion).where(LearnRegion.id == region_id, LearnRegion.branch == EXTRA_BRANCH))
+    await session.commit()
+    return await world_view(session, world)
+
+
 @router.post("/worlds/{world_id}/archive")
 async def archive_world(world_id: UUID, request: ArchiveRequest, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
     """Archived worlds leave the picker; everything they earned stays, and they can come back any time."""

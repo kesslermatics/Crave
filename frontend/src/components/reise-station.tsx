@@ -5,7 +5,7 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
     BookMarked, BookmarkPlus, Camera, Check, ChefHat, ChevronDown, Clock, CookingPot, Dumbbell, Eye, Flame, FlaskConical, GraduationCap,
-    History, Lightbulb, LoaderCircle, LucideIcon, RotateCcw, Shuffle, Sparkles, TriangleAlert,
+    History, Lightbulb, LoaderCircle, LucideIcon, RotateCcw, Shuffle, Sparkles, Trash2, TriangleAlert,
 } from "lucide-react";
 
 import { success, tick, warn } from "@/lib/haptics";
@@ -166,6 +166,7 @@ export function StationView({ station, region, origin, radius, context, onClose,
                     ? <FridgeCheck key="fridge" visit={waiting} onClose={onClose} onFridge={(photo) => fridge({ fridge: photo })} onSkip={() => fridge({ skip: true })} />
                     : <Kitchen key="kitchen" station={station} detail={detail} error={error ?? (detail?.phase === "failed" ? detail.error : null)} onRetry={retry} onClose={onClose} />}
             </AnimatePresence>
+            {station.special?.kind === "extra" && station.state !== "done" && <RemoveExtra stageId={station.id} context={context} onRemoved={onClose} />}
         </motion.div>
         {/* Alte Verkostungen nochmal ansehen – oder einer laufenden Jury zusehen. */}
         <AnimatePresence>
@@ -441,4 +442,38 @@ function LessonCardView({ card }: { card: LessonCard }) {
         </p>
         <p className="mt-1 text-[15px] leading-7 text-r-ink">{card.text}</p>
     </motion.div>;
+}
+
+/** Eine offene Extra-Station wieder entfernen: erst antippen, dann bestätigen. */
+function RemoveExtra({ stageId, context, onRemoved }: { stageId: string; context: StationContext; onRemoved: () => void }) {
+    const [asking, setAsking] = useState(false);
+    const [busy, setBusy] = useState(false);
+
+    async function remove() {
+        if (!asking) { tick(); setAsking(true); return; }
+        setBusy(true);
+        try {
+            context.onWorld(await reiseApi.removeExtra(stageId));
+            success();
+            context.notify("Extra-Station entfernt.");
+            onRemoved();
+        } catch (caught) {
+            warn();
+            context.notify(caught instanceof Error ? caught.message : "Das hat nicht geklappt.");
+            setBusy(false);
+            setAsking(false);
+        }
+    }
+
+    return <div className="mx-auto max-w-xl px-5 pt-2 pb-[calc(2rem+env(safe-area-inset-bottom))] text-center">
+        {asking && <p className="mb-2 text-sm text-r-muted">Die Station verschwindet von der Karte. Wirklich?</p>}
+        <div className="flex items-center justify-center gap-3">
+            {asking && <button type="button" onClick={() => { tick(); setAsking(false); }} disabled={busy}
+                className="min-h-11 rounded-full px-5 text-sm font-semibold text-r-ink transition active:opacity-60">Behalten</button>}
+            <button type="button" onClick={remove} disabled={busy}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold transition active:opacity-60 disabled:opacity-50 ${asking ? "bg-r-exam/15 text-r-exam" : "text-r-muted"}`}>
+                <Trash2 size={15} aria-hidden="true" />{asking ? "Ja, entfernen" : "Extra-Station entfernen"}
+            </button>
+        </div>
+    </div>;
 }

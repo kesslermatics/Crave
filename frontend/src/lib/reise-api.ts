@@ -49,6 +49,8 @@ export const reiseApi = {
     /** Drei Vorschläge für eine Extra-Station aus dem, was weg muss (Text und/oder Kühlschrankfoto); exclude: schon gezeigte. */
     extraIdeas: (worldId: string, body: { text: string; photo?: string; exclude?: string[] }) =>
         api<{ have: string; ideas: ExtraIdea[] }>(`/reise/worlds/${worldId}/extra/ideas`, { method: "POST", body }),
+    /** Eine offene Extra-Station entfernen (gekochte bleiben). */
+    removeExtra: (stageId: string) => api<World>(`/reise/stages/${stageId}/extra`, { method: "DELETE" }),
     /** Der gewählte Vorschlag wird zur Extra-Station neben dem Pfad. */
     addExtra: (worldId: string, wish: string, idea: ExtraIdea) => api<World>(`/reise/worlds/${worldId}/extra`, { method: "POST", body: { wish, idea } }),
     clearTheme: (worldId: string) => api<World>(`/reise/worlds/${worldId}/theme`, { method: "DELETE" }),
