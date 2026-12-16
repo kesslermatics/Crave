@@ -69,7 +69,7 @@ Gilt für alle Welten und wird nie doppelt gefragt:
 - **Figur:** Koch oder Köchin. Wird beim ersten Erschaffen einer Welt gewählt und lässt sich im Profil ändern.
 - **Allergien und Unverträglichkeiten:** harte Ausschlüsse, auch als Spur.
 - **Abneigungen:** Zutaten, die du nicht magst.
-- **Geräte:** Pfanne, Bräter, Ofen, Siebträger … Beantwortet man in einer Welt eine Geräte-Frage, landet die Antwort hier.
+- **Geräte:** Herd, Ofen, Pfanne, Topf, Messer, Brett, Reibe, Waage und Backblech gelten als Standardküche. Darüber hinaus gibt es eine gruppierte Liste (Pfannen und Töpfe, Formen, Geräte, Schneiden/Mixen/Messen, Kaffee und Bar); was dort nicht angetippt ist, gilt als „nicht vorhanden“. Vorhandene Extras *darf* ein Gericht nutzen, sie müssen nicht vorkommen – sonst kocht die KI jedes Gericht in der einen Edelstahlpfanne. Beantwortet man in einer Welt eine Geräte-Frage, landet die Antwort hier.
 
 ## Bilder und Deko
 

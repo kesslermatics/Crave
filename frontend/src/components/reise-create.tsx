@@ -11,8 +11,16 @@ import { ChefPortrait, CyclingLine, MetaLine, compactRules, cssVars, ease } from
 
 const ALLERGY_SUGGESTIONS = ["Erdnüsse", "Nüsse", "Gluten", "Laktose", "Eier", "Fisch", "Schalentiere", "Soja", "Sesam", "Sellerie", "Senf"];
 const DISLIKE_SUGGESTIONS = ["Koriander", "Pilze", "Oliven", "Rosinen", "Fenchel", "Innereien", "Kapern", "Rote Bete"];
-/** Was über die Standardküche (Herd, Ofen, Pfanne, Topf, Messer) hinausgeht. Nicht angetippt = nicht vorhanden. */
-const EQUIPMENT = ["Küchenthermometer", "Gusseisenpfanne", "Wok", "Bräter", "Airfryer", "Stabmixer", "Standmixer", "Küchenmaschine", "Springform", "Kastenform", "Siebträger", "Milchaufschäumer", "Mörser", "Reiskocher", "Mikrowelle"];
+// Was über die Standardküche (Herd, Ofen, Pfanne, Topf, Messer, Brett, Reibe, Waage, Blech) hinausgeht. Was hier nicht
+// angehakt ist, gilt als „nicht vorhanden“ – deshalb nur echte Extras, keine Grundausstattung.
+const EQUIPMENT_GROUPS: { label: string; items: string[] }[] = [
+    { label: "Pfannen und Töpfe", items: ["Edelstahlpfanne", "Gusseisenpfanne", "Grillpfanne", "Wok", "Bräter", "Gusseisentopf (Dutch Oven)", "Schnellkochtopf", "Dämpfeinsatz"] },
+    { label: "Formen", items: ["Auflaufform", "Springform", "Kastenform", "Muffinblech", "Tarteform", "Pizzastein"] },
+    { label: "Geräte", items: ["Airfryer", "Mikrowelle", "Reiskocher", "Sous-vide-Stick", "Kontaktgrill", "Grill", "Waffeleisen", "Toaster"] },
+    { label: "Schneiden, Mixen, Messen", items: ["Küchenthermometer", "Stabmixer", "Standmixer", "Handrührgerät", "Küchenmaschine", "Mandoline", "Spiralschneider", "Mörser", "Nudelmaschine", "Eismaschine"] },
+    { label: "Kaffee und Bar", items: ["Siebträger", "Kaffeevollautomat", "French Press", "Mokkakanne", "Handfilter", "Kaffeemühle", "Milchaufschäumer", "Cocktailshaker"] },
+];
+const EQUIPMENT = EQUIPMENT_GROUPS.flatMap((group) => group.items);
 const EXAMPLES = ["Mittagessen im Cut: wenig Kalorien, viel Protein", "Kaffee wie im Lieblingscafé", "Brot backen von Grund auf", "Schnelles asiatisches Abendessen", "Kuchen für Anfänger"];
 
 const CHEFS: { id: Chef; label: string }[] = [{ id: "m", label: "Koch" }, { id: "f", label: "Köchin" }];
@@ -58,8 +66,10 @@ function Choices({ options, isOn, onToggle, multi }: { options: string[]; isOn: 
 }
 
 /** Vorschläge zum Abhaken plus ein Feld für eigene Einträge. */
-function ChipField({ label, hint, suggestions, values, onChange, placeholder }: {
+function ChipField({ label, hint, suggestions, values, onChange, placeholder, groups }: {
     label: string; hint?: string; suggestions: string[]; values: string[]; onChange: (values: string[]) => void; placeholder: string;
+    /** Lange Listen in Gruppen mit kleiner Überschrift; eigene Einträge stehen am Ende. */
+    groups?: { label: string; items: string[] }[];
 }) {
     const [draft, setDraft] = useState("");
     const options = [...suggestions, ...values.filter((value) => !includes(suggestions, value))];
@@ -72,7 +82,18 @@ function ChipField({ label, hint, suggestions, values, onChange, placeholder }: 
     return <section className="mt-7">
         <h3 className="text-[17px] font-semibold text-r-ink">{label}</h3>
         {hint && <p className="mt-0.5 text-sm leading-6 text-r-muted">{hint}</p>}
-        <div className="mt-2"><Choices options={options} multi isOn={(option) => includes(values, option)} onToggle={(option) => onChange(toggle(values, option))} /></div>
+        {groups
+            ? <>
+                {groups.map((group) => <div key={group.label} className="mt-3">
+                    <p className="text-xs font-semibold tracking-wide text-r-muted uppercase">{group.label}</p>
+                    <div className="mt-1"><Choices options={group.items} multi isOn={(option) => includes(values, option)} onToggle={(option) => onChange(toggle(values, option))} /></div>
+                </div>)}
+                {options.length > suggestions.length && <div className="mt-3">
+                    <p className="text-xs font-semibold tracking-wide text-r-muted uppercase">Eigene</p>
+                    <div className="mt-1"><Choices options={options.slice(suggestions.length)} multi isOn={(option) => includes(values, option)} onToggle={(option) => onChange(toggle(values, option))} /></div>
+                </div>}
+            </>
+            : <div className="mt-2"><Choices options={options} multi isOn={(option) => includes(values, option)} onToggle={(option) => onChange(toggle(values, option))} /></div>}
         <form onSubmit={add} className="mt-3 flex gap-2">
             <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={placeholder} maxLength={60} aria-label={placeholder}
                 className="min-h-11 min-w-0 flex-1 rounded-full border border-r-line bg-r-surface px-4 text-sm text-r-ink placeholder:text-r-muted focus:border-r-accent focus:outline-none" />
@@ -94,7 +115,7 @@ export function KitchenProfileForm({ initial, submitLabel, onSubmit }: { initial
         setBusy(true);
         setError(null);
         // Angezeigte, aber nicht angetippte Geräte gelten als „nicht vorhanden“; Antworten aus Welten bleiben erhalten.
-        const missing = [...EQUIPMENT, ...initial.missing_equipment].filter((item) => !includes(equipment, item));
+        const missing = [...EQUIPMENT, ...initial.missing_equipment].filter((item, index, all) => !includes(equipment, item) && all.findIndex((other) => other.toLowerCase() === item.toLowerCase()) === index);
         try {
             await onSubmit({ allergies, dislikes, equipment, missing_equipment: missing, chef });
         } catch (caught) {
@@ -108,7 +129,7 @@ export function KitchenProfileForm({ initial, submitLabel, onSubmit }: { initial
         <ChefChoice value={chef} onChange={setChef} />
         <ChipField label="Allergien & Unverträglichkeiten" hint="Strikt verboten – auch als Spur." suggestions={ALLERGY_SUGGESTIONS} values={allergies} onChange={setAllergies} placeholder="Weitere eintragen" />
         <ChipField label="Mag ich nicht" hint="Die KI lässt es weg, wo es geht." suggestions={DISLIKE_SUGGESTIONS} values={dislikes} onChange={setDislikes} placeholder="Zutat eintragen" />
-        <ChipField label="Meine Geräte" hint="Herd, Ofen, Pfanne, Topf und Messer setzt die Reise voraus. Tippe an, was du zusätzlich hast." suggestions={EQUIPMENT} values={equipment} onChange={setEquipment} placeholder="Weiteres Gerät" />
+        <ChipField label="Meine Geräte" hint="Herd, Ofen, Pfanne, Topf, Messer, Reibe, Waage und Backblech setzt die Reise voraus. Tippe an, was du zusätzlich hast – was nicht angetippt ist, nimmt die Reise nicht." suggestions={EQUIPMENT} groups={EQUIPMENT_GROUPS} values={equipment} onChange={setEquipment} placeholder="Weiteres Gerät" />
         {error && <p className="mt-5 rounded-2xl bg-r-exam/12 px-4 py-3 text-sm text-r-ink">{error}</p>}
         <button type="button" onClick={submit} disabled={busy} className="mt-8 flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-r-accent text-[15px] font-bold text-r-on-accent shadow-[0_14px_34px_-12px_var(--r-accent)] transition active:scale-[0.98]">
             {busy ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <Check size={18} aria-hidden="true" />}{submitLabel}

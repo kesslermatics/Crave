@@ -297,7 +297,8 @@ class ProfileUpdate(BaseModel):
     allergies: list[str] = Field(default_factory=list, max_length=40)
     dislikes: list[str] = Field(default_factory=list, max_length=40)
     equipment: list[str] = Field(default_factory=list, max_length=60)
-    missing_equipment: list[str] = Field(default_factory=list, max_length=60)
+    # Every listed device that is not ticked counts as missing, so this list is longer than the equipment list.
+    missing_equipment: list[str] = Field(default_factory=list, max_length=150)
     # Left out, the chosen figure stays.
     chef: Literal["m", "f"] | None = None
 
@@ -768,8 +769,10 @@ def kitchen_rules(profile: LearnProfile) -> str:
         lines.append(f"STRIKT VERBOTEN (Allergien/Unverträglichkeiten, auch keine Spuren oder Produkte, die sie enthalten): {data(profile.allergies)}")
     if profile.dislikes:
         lines.append(f"Mag die Person nicht, bitte vermeiden: {data(profile.dislikes)}")
-    lines.append("Eine Standardküche mit Herd, Backofen, Pfanne, Topf, Messer und Schneidebrett ist immer vorhanden."
-                 + (f" Zusätzlich vorhanden: {data(profile.equipment)}." if profile.equipment else ""))
+    # "Zusätzlich vorhanden: Edelstahlpfanne" alone read as an order: every dish came out of the stainless pan.
+    lines.append("Eine Standardküche mit Herd, Backofen, Pfanne, Topf, Messer, Schneidebrett, Reibe, Küchenwaage und Backblech ist immer vorhanden."
+                 + (f" Zusätzlich vorhanden: {data(profile.equipment)} – diese Geräte darf ein Gericht nutzen, wenn sie dazu passen; sie müssen nicht "
+                    "vorkommen. Wähle für jedes Gericht das Werkzeug, mit dem man es wirklich kochen würde." if profile.equipment else ""))
     if profile.missing_equipment:
         lines.append(f"Diese Geräte hat die Person NICHT, nie verwenden: {data(profile.missing_equipment)}")
     return "\n".join(lines)
@@ -3874,7 +3877,7 @@ async def update_profile(request: ProfileUpdate, session: AsyncSession = Depends
     profile.dislikes = clean_list(request.dislikes, 40)
     profile.equipment = clean_list(request.equipment, 60)
     have = {item.lower() for item in profile.equipment}
-    profile.missing_equipment = [item for item in clean_list(request.missing_equipment, 60) if item.lower() not in have]
+    profile.missing_equipment = [item for item in clean_list(request.missing_equipment, 120) if item.lower() not in have]
     if request.chef is not None:
         profile.chef = request.chef
     profile.configured = True
@@ -3918,7 +3921,7 @@ async def create_world(request: WorldCreate, background: BackgroundTasks, sessio
             have = {item.lower() for item in chosen}
             profile.equipment = clean_list(profile.equipment + chosen, 60)
             profile.missing_equipment = clean_list([item for item in profile.missing_equipment if item.lower() not in have]
-                                                   + [item for item in offered if item.lower() not in have], 60)
+                                                   + [item for item in offered if item.lower() not in have], 120)
             continue
         if chosen:
             preferences.append({"question": answer.question.strip()[:200], "answer": ", ".join(chosen)})
