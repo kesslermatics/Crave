@@ -180,7 +180,7 @@ Seit 16.12.2026. Wer eine Station öffnet, sieht nicht mehr nur ein Ladebild, so
 
 **Katalog** (`zutaten.py`): `learn_ingredients` (Texte, für alle Accounts gemeinsam), `learn_ingredient_aliases` (jede Schreibweise zeigt auf einen Eintrag), `learn_pantry` (was ein Account kennt). Jede unbekannte Schreibweise geht genau einmal an das kleine Modell. Es nennt zuerst das Produkt und entscheidet dann, ob es einem Eintrag entspricht; direkt gefragt warf es Limette und Zitrone zusammen. Die Bilder teilt sich der Katalog mit den Events (`ingredient_images`, gleicher Prompt), jede Zutat wird einmal gemalt.
 
-Scheitert etwas an den Zutaten, bleibt die Station trotzdem spielbar, nur ohne Vorstellungen. Stationen von vor dem 16.12.2026 haben keine Enthüllung und behalten ihre alten „neu“-Notizen.
+Scheitert etwas an den Zutaten, bleibt die Station trotzdem spielbar, nur ohne Vorstellungen. Stationen von vor dem 16.12.2026 haben keine Enthüllung und behalten ihre alten „neu“-Notizen. Für fertige, noch nicht gekochte Gerichte lässt sie sich nachtragen: `python -m app.admin add-reveals [--expect N]` (ohne `--expect` nur eine Liste; Rezept, Foto und Lektion bleiben).
 
 ## Besuche
 

@@ -204,6 +204,30 @@ async def replan_stations(world_names: list[str], apply: bool) -> None:
         print("\nSaved." if apply else "\nDry run, nothing saved (pass --apply).")
 
 
+async def add_reveals(expect: int | None) -> None:
+    """Reise: finished but uncooked dishes from before the reveal get one, with their introductions."""
+    from app.reise import add_reveal, without_reveal
+
+    async with get_session_factory()() as session:
+        stages = [(stage.id, stage.title) for stage in await without_reveal(session)]
+    print(f"{len(stages)} dishes without a reveal")
+    if expect is not None and len(stages) != expect:
+        raise SystemExit(f"Expected {expect}, nothing changed.")
+    failed = 0
+    for stage_id, title in stages:
+        if expect is None:
+            print(f"- {title}")
+            continue
+        try:
+            print(f"- {title}: {await add_reveal(stage_id)} new ingredients")
+        except Exception as error:
+            failed += 1
+            print(f"- {title}: unchanged ({error})")
+    if failed:
+        raise SystemExit(f"{failed} failed, run it again.")
+    print("Dry run, nothing saved (pass --expect)." if expect is None else "Saved.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Crave administration")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -227,6 +251,8 @@ def main() -> None:
     fresh = subparsers.add_parser("reset-reise", help="Reise: complete new start for the owner of a world (back up the database first)")
     fresh.add_argument("--owner-of", required=True, help="Name of one of the person's worlds (must have a single owner)")
     fresh.add_argument("--apply", action="store_true", help="Really delete (default: dry run that only counts)")
+    reveals = subparsers.add_parser("add-reveals", help="Reise: reveal and introductions for finished dishes from before the reveal that weren't cooked yet")
+    reveals.add_argument("--expect", type=int, help="Save, but only if exactly this many dishes are found (default: dry run that only prints them)")
     args = parser.parse_args()
     if args.command == "activate-user":
         asyncio.run(activate_user(args.email))
@@ -240,6 +266,8 @@ def main() -> None:
         asyncio.run(reset_worlds(args.worlds, args.apply))
     elif args.command == "reset-reise":
         asyncio.run(reset_reise(args.owner_of, args.apply))
+    elif args.command == "add-reveals":
+        asyncio.run(add_reveals(args.expect))
 
 
 if __name__ == "__main__":

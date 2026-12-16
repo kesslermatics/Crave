@@ -1411,6 +1411,10 @@ def course_voice(stage: LearnStage) -> str:
             "Schreib description und alle Lernkarten in seiner Stimme, als stünde er neben der Person und spräche sie direkt an – fachlich so genau wie immer.")
 
 
+# Also used when an older station gets its reveal afterwards.
+ROLES_RULE = "roles: für jede Zutat der Liste (außer Wasser) index und role: 1–2 Sätze in der Du-Form, höchstens 130 Zeichen: was sie genau in diesem Gericht bewirkt (Geschmack, Konsistenz, Farbe oder Garen) und was ohne sie fehlen würde."
+
+
 def lesson_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, recipe: dict[str, Any]) -> str:
     recipe_data = {
         "titel": recipe["title"], "beschreibung": recipe["description"],
@@ -1426,7 +1430,7 @@ Rezept (Daten): {data(recipe_data)}
 Antworte mit:
 - description: 2–3 Sätze: was das Gericht ist und was die Person heute lernt, motivierend und ohne Floskeln.
 - goals: 1–3 Lernziele, je mit skill (Schlüssel aus {data(list(SKILLS))}) und text (konkret, z. B. „Fisch nach Kerntemperatur garen statt nach Gefühl“).
-- roles: für jede Zutat der Liste (außer Wasser) index und role: 1–2 Sätze in der Du-Form, höchstens 130 Zeichen: was sie genau in diesem Gericht bewirkt (Geschmack, Konsistenz, Farbe oder Garen) und was ohne sie fehlen würde.
+- {ROLES_RULE}
 - cards: Lernkarten zu den Schritten, step ist der Index des Schritts. kind ist einer von:
   "warum" – warum man das so macht (die Physik oder Chemie dahinter, kurz und anschaulich),
   "tipp" – ein Profi-Tipp,
@@ -2029,6 +2033,59 @@ async def generate_stage(stage_id: UUID, fridge: str | None = None) -> None:
         await zutaten.paint(reveal["new"])
     except Exception:
         logger.exception("Painting the ingredients of a station failed")
+
+
+class RolesOut(BaseModel):
+    roles: list[IngredientRole] = Field(max_length=60)
+
+
+def roles_prompt(stage: LearnStage, recipe: dict[str, Any]) -> str:
+    recipe_data = {"titel": recipe["title"], "beschreibung": recipe["description"],
+                   "zutaten": [{"index": i, "name": item["name"], "menge": format_amount(item["amount"], item["unit"])} for i, item in enumerate(recipe["ingredients"])],
+                   "schritte": recipe["instructions"]}
+    return f"""Du bist der Ausbilder der „Reise“ in der deutschen Koch-App Crave, einem Lernspiel fürs Kochen. Erkläre, was jede Zutat in diesem Gericht tut.
+
+Lernziel der Station: {data(stage.focus)}
+Rezept (Daten): {data(recipe_data)}
+
+Antworte mit:
+- {ROLES_RULE}
+
+Antworte nur mit JSON: {{"roles":[{{"index":0,"role":""}}]}}"""
+
+
+async def without_reveal(session: AsyncSession) -> list[LearnStage]:
+    """Finished dishes from before the reveal that nobody has cooked yet."""
+    stages = (await session.scalars(
+        select(LearnStage).where(LearnStage.kind == "station", LearnStage.phase == "ready", LearnStage.state != "done",
+                                 ~select(LearnAttempt.id).where(LearnAttempt.stage_id == LearnStage.id).exists())
+        .order_by(LearnStage.created_at))).all()
+    return [stage for stage in stages if stage.recipe and stage.lesson and not stage.lesson.get("reveal")]
+
+
+async def add_reveal(stage_id: UUID) -> int:
+    """Admin (python -m app.admin add-reveals): a finished dish gets its reveal and its introductions; recipe, photo and lesson stay.
+    Returns the number of new ingredients. Raises if the ingredients could not be matched, then the station stays as it is."""
+    factory = get_session_factory()
+    async with factory() as session:
+        stage = await session.get(LearnStage, stage_id)
+        world = await session.get(LearnWorld, stage.world_id)
+    recipe = stage.recipe
+    reveal, scene, roles = await asyncio.gather(
+        introduce(world.user_id, recipe), zutaten.choose_scene(recipe["title"], stage.focus, stage_recipe_type(world, stage)),
+        ask_json(roles_prompt(stage, recipe), RolesOut, max_tokens=5_000))
+    if not any(reveal["items"]):
+        raise RuntimeError("The ingredients could not be matched")
+    await zutaten.paint(reveal["new"])  # before saving, so the pictures are there when the dish is revealed
+    async with factory() as session:
+        stage = (await session.execute(select(LearnStage).where(LearnStage.id == stage_id).with_for_update())).scalar_one()
+        if stage.phase != "ready" or stage.recipe != recipe or stage.lesson.get("reveal"):
+            raise RuntimeError("The station has changed in the meantime")
+        lesson = {key: value for key, value in stage.lesson.items() if key != "notes"}  # the introductions replace the old notes
+        stage.lesson = {**lesson, "roles": {str(entry.index): entry.role.strip() for entry in roles.roles if entry.index < len(recipe["ingredients"])},
+                        "reveal": {**reveal, "scene": scene}}
+        await session.commit()
+    return len(reveal["new"])
 
 
 async def generate_exam(stage_id: UUID) -> None:
