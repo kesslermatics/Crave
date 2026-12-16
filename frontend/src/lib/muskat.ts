@@ -160,7 +160,7 @@ export const TUTORIALS: readonly Tutorial[] = [
     },
     {
         key: "lexikon", title: "Das Lexikon", trigger: "lexikon", steps: [
-            { target: "lexikon", text: "Jeder **Fachbegriff**, der dir unterwegs begegnet, landet hier. Zum Nachschlagen, wann immer du willst.", pose: "liest" },
+            { target: "lexikon", text: "Jede **Zutat** und jeder **Fachbegriff**, die dir unterwegs begegnen, landen hier. Zum Nachschlagen, wann immer du willst.", pose: "liest" },
         ],
     },
     {

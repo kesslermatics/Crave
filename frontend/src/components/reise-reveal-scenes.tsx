@@ -3,7 +3,7 @@
 import { ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 
-import { SceneKey } from "@/lib/vorschau";
+import { SceneKey } from "@/lib/enthuellung";
 
 /**
  * Die Bühnenstücke der Enthüllung: Derselbe Gegenstand, vor dem man beim Laden wartet, öffnet sich am Ende. heat (0–1) ist der
@@ -12,6 +12,7 @@ import { SceneKey } from "@/lib/vorschau";
 type SceneProps = { heat: number; open: boolean; tone: string };
 
 const METAL = [["0%", "#8d7f6c"], ["18%", "#fff9ec"], ["38%", "#c9bba3"], ["62%", "#7d705e"], ["84%", "#e9dcc4"], ["100%", "#8a7c69"]] as const;
+const GOLD = [["0%", "#8a5a0c"], ["18%", "#fff6c9"], ["38%", "#f0b92e"], ["62%", "#a86c10"], ["84%", "#ffe387"], ["100%", "#9a660f"]] as const;
 const out = [0.22, 1, 0.36, 1] as const;
 
 /** Klappert oder wackelt in drei Stufen, je nach Hitze (nur der Wechsel der Stufe startet die Bewegung neu). */
@@ -21,8 +22,8 @@ function Canvas({ children, className = "" }: { children: ReactNode; className?:
     return <svg viewBox="0 0 320 320" className={`absolute inset-0 h-full w-full overflow-visible ${className}`} aria-hidden="true">{children}</svg>;
 }
 
-function Metal({ id }: { id: string }) {
-    return <linearGradient id={id} x1="0" x2="1" y1="0" y2="0.15">{METAL.map(([offset, color]) => <stop key={offset} offset={offset} stopColor={color} />)}</linearGradient>;
+function Metal({ id, gold = false }: { id: string; gold?: boolean }) {
+    return <linearGradient id={id} x1="0" x2="1" y1="0" y2="0.15">{(gold ? GOLD : METAL).map(([offset, color]) => <stop key={offset} offset={offset} stopColor={color} />)}</linearGradient>;
 }
 
 /** Dampf aus weichen Lichtflecken. top und spread in Prozent der Bühne. */
@@ -39,12 +40,12 @@ function Steam({ heat, top, spread = 46, hidden }: { heat: number; top: number; 
 
 function Shadow() { return <ellipse cx="160" cy="288" rx="126" ry="13" fill="#000" opacity="0.42" />; }
 
-function Cloche({ heat, open }: SceneProps) {
+function Cloche({ heat, open, gold = false }: SceneProps & { gold?: boolean }) {
     const reduceMotion = useReducedMotion();
     const shake = level(heat);
     return <>
         <Canvas>
-            <defs><Metal id="cloche-metal" /><linearGradient id="cloche-plate" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#fff8ea" /><stop offset="1" stopColor="#b3a48c" /></linearGradient></defs>
+            <defs><Metal id="cloche-metal" gold={gold} /><linearGradient id="cloche-plate" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#fff8ea" /><stop offset="1" stopColor="#b3a48c" /></linearGradient></defs>
             <Shadow />
             <ellipse cx="160" cy="268" rx="148" ry="17" fill="url(#cloche-plate)" />
             <ellipse cx="160" cy="264" rx="118" ry="10" fill="#5b4c3a" opacity="0.5" />
@@ -218,14 +219,141 @@ function Shaker({ heat, open }: SceneProps) {
     </>;
 }
 
-const SCENES: Record<SceneKey, (props: SceneProps) => ReactNode> = { cloche: Cloche, oven: Oven, wok: Wok, pot: Pot, shaker: Shaker };
+/** Goldene Glocke: dieselbe wie sonst, nur aus Gold und mit Funkeln. */
+function Golden(props: SceneProps) {
+    const reduceMotion = useReducedMotion();
+    return <>
+        <Cloche {...props} gold />
+        {!reduceMotion && !props.open && [[22, 40], [78, 48], [38, 26], [64, 30], [86, 72], [12, 66]].map(([left, top], index) => <motion.svg key={index} viewBox="-10 -10 20 20" aria-hidden="true" className="absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2"
+            style={{ left: `${left}%`, top: `${top}%` }} animate={{ scale: [0, 1, 0], rotate: [0, 60] }} transition={{ duration: 1.5, repeat: Infinity, delay: index * 0.37, repeatDelay: 0.7 }}>
+            <path d="M0 -10 C1 -2 2 -1 10 0 C2 1 1 2 0 10 C-1 2 -2 1 -10 0 C-2 -1 -1 -2 0 -10 Z" fill="#fff3b8" />
+        </motion.svg>)}
+    </>;
+}
+
+function Sparks({ count, spread, rise, loop }: { count: number; spread: number; rise: number; loop: boolean }) {
+    return <>{Array.from({ length: count }, (_, index) => {
+        const x = (((index * 47) % 100) / 100 - 0.5) * spread;
+        return <motion.span key={index} aria-hidden="true" className="absolute top-1/2 left-1/2 block h-1.5 w-1.5 rounded-full" style={{ background: index % 3 ? "#ffb13b" : "#ffe9a3", boxShadow: "0 0 8px #ff7a18" }}
+            initial={{ x: x * 0.4, y: 0, opacity: 0 }} animate={{ x: [x * 0.4, x, x * 1.25], y: -rise * (0.5 + ((index * 31) % 50) / 100), opacity: [0, 1, 0] }}
+            transition={{ duration: 1.1 + (index % 4) * 0.25, delay: (index % 9) * (loop ? 0.3 : 0.03), repeat: loop ? Infinity : 0, ease: "easeOut" }} />;
+    })}</>;
+}
+
+function Grill({ heat, open, tone }: SceneProps) {
+    const reduceMotion = useReducedMotion();
+    const enamel = `color-mix(in oklab, ${tone} 40%, #191311)`;
+    return <>
+        <Canvas>
+            <defs><radialGradient id="grill-coal" cx="0.5" cy="1" r="0.8"><stop offset="0" stopColor="#ffd98a" /><stop offset="0.5" stopColor="#ff7a1c" /><stop offset="1" stopColor="#7a1c05" /></radialGradient>
+                <linearGradient id="grill-shade" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity="0.4" /><stop offset="0.3" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity="0.55" /></linearGradient><Metal id="grill-metal" /></defs>
+            <Shadow />
+            <path d="M104 236 L80 288 M216 236 L240 288 M160 244 V286" stroke="#8d7f6c" strokeWidth="7" strokeLinecap="round" />
+            <path d="M48 180 H272 C268 228 222 256 160 256 C98 256 52 228 48 180 Z" style={{ fill: enamel }} /><path d="M48 180 H272 C268 228 222 256 160 256 C98 256 52 228 48 180 Z" fill="url(#grill-shade)" />
+            <motion.ellipse cx="160" cy="180" rx="106" ry="13" fill="url(#grill-coal)" animate={{ opacity: open ? 1 : 0.35 + heat * 0.65 }} />
+            {[-80, -54, -27, 0, 27, 54, 80].map((x) => <path key={x} d={`M${160 + x} ${168 + Math.abs(x) / 16} V${192 - Math.abs(x) / 16}`} stroke="#2b211a" strokeWidth="4" />)}
+            <ellipse cx="160" cy="180" rx="112" ry="14" fill="none" stroke="url(#grill-metal)" strokeWidth="6" />
+            {/* Glut in den Lüftungsschlitzen */}
+            {[136, 160, 184].map((x) => <motion.rect key={x} x={x - 7} y="222" width="14" height="5" rx="2.5" fill="#ff8a24" animate={{ opacity: 0.25 + heat * 0.75 }} />)}
+        </Canvas>
+        {!reduceMotion && <motion.span aria-hidden="true" className="absolute inset-x-0 top-[6%] h-full" animate={{ opacity: open ? 0 : Math.max(0, heat * 1.3 - 0.3) }}><Sparks count={9} spread={250} rise={190} loop /></motion.span>}
+        <Steam heat={heat * 0.8} top={46} spread={74} hidden={open} />
+        {/* Der Deckel klappt nach hinten auf */}
+        <motion.div className="absolute inset-0" style={{ transformOrigin: "86% 56%" }} animate={open ? { rotate: 112, opacity: [1, 1, 0] } : { rotate: 0, opacity: 1 }} transition={{ duration: 0.85, ease: [0.5, 0, 0.3, 1] }}>
+            <motion.div className="absolute inset-0" style={{ transformOrigin: "86% 56%" }} animate={reduceMotion || open ? undefined : { rotate: [0, 1.6, 0] }} transition={{ duration: 0.5, repeat: Infinity, repeatDelay: 1.3 }}>
+                <Canvas>
+                    <path d="M48 178 C50 112 98 78 160 78 C222 78 270 112 272 178 Z" style={{ fill: enamel }} /><path d="M48 178 C50 112 98 78 160 78 C222 78 270 112 272 178 Z" fill="url(#grill-shade)" />
+                    <path d="M76 150 C82 118 106 100 132 94" fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" opacity="0.4" />
+                    <path d="M134 80 V66 H186 V80" fill="none" stroke="url(#grill-metal)" strokeWidth="6" /><rect x="128" y="56" width="64" height="13" rx="6.5" fill="#b27a42" />
+                    <circle cx="222" cy="116" r="11" fill="url(#grill-metal)" /><path d="M222 116 L227 109" stroke="#b3261e" strokeWidth="2.5" strokeLinecap="round" />
+                </Canvas>
+            </motion.div>
+        </motion.div>
+        {open && !reduceMotion && <span aria-hidden="true" className="absolute inset-0"><Sparks count={46} spread={420} rise={460} loop={false} /></span>}
+    </>;
+}
+
+function Steamer({ heat, open }: SceneProps) {
+    const reduceMotion = useReducedMotion();
+    const wobble = level(heat);
+    const basket = (y: number, index: number) => <g key={y}>
+        <rect x="62" y={y} width="196" height="52" rx="9" fill="url(#bamboo)" />
+        {Array.from({ length: 13 }, (_, slat) => <path key={slat} d={`M${76 + slat * 14} ${y + 9} V${y + 43}`} stroke="#7a4f21" strokeWidth="1.6" opacity="0.4" />)}
+        <rect x="58" y={y} width="204" height="10" rx="5" fill="#b98244" /><rect x="58" y={y + 43} width="204" height="10" rx="5" fill="#9c6931" />
+        <rect x={index % 2 ? 98 : 196} y={y} width="13" height="53" rx="3" fill="#8a5926" opacity="0.8" />
+    </g>;
+    return <>
+        <Canvas>
+            <defs><linearGradient id="bamboo" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#a6702f" /><stop offset="0.25" stopColor="#f0cd8e" /><stop offset="0.6" stopColor="#d3a05a" /><stop offset="1" stopColor="#80521f" /></linearGradient></defs>
+            <Shadow />
+        </Canvas>
+        <Steam heat={heat} top={34} spread={72} hidden={open} />
+        {/* Deckel und Körbe heben nacheinander ab */}
+        {[{ y: 226, part: 2 }, { y: 172, part: 1 }, { y: 118, part: 0 }, { y: 0, part: -1 }].map(({ y, part }) => {
+            const top = part === -1;
+            return <motion.div key={part} className="absolute inset-0" animate={open ? { y: -330, x: part % 2 ? 50 : -50, rotate: part % 2 ? 16 : -16, opacity: [1, 1, 0] } : { y: 0, x: 0, rotate: 0, opacity: 1 }} transition={{ duration: 0.62, delay: open ? (part + 1) * 0.11 : 0, ease: [0.4, 0, 0.5, 1] }}>
+                <motion.div key={wobble} className="absolute inset-0" animate={reduceMotion || !wobble || open ? undefined : { x: [0, (3 - part) * wobble * 0.45, -(3 - part) * wobble * 0.45, 0], y: top ? [0, -2 * wobble, 0, -wobble, 0] : 0 }} transition={{ duration: top ? 0.4 : 1.1, repeat: Infinity, repeatDelay: top ? 0.4 : 0.1, ease: "easeInOut" }}>
+                    <Canvas>{top
+                        ? <><path d="M66 118 C82 88 118 78 160 78 C202 78 238 88 254 118 Z" fill="url(#bamboo)" />{[90, 112, 136, 160, 184, 208, 230].map((x) => <path key={x} d={`M${x} 117 Q${160 + (x - 160) * 0.55} 92 ${160 + (x - 160) * 0.2} 80`} fill="none" stroke="#7a4f21" strokeWidth="1.6" opacity="0.45" />)}
+                            <rect x="58" y="112" width="204" height="10" rx="5" fill="#b98244" /><path d="M146 79 C146 62 174 62 174 79" fill="none" stroke="#8a5926" strokeWidth="6" strokeLinecap="round" /></>
+                        : basket(y, part)}</Canvas>
+                </motion.div>
+            </motion.div>;
+        })}
+    </>;
+}
+
+function Fridge({ heat, open, tone }: SceneProps) {
+    const reduceMotion = useReducedMotion();
+    const body = `color-mix(in oklab, ${tone} 45%, #e9f1ee)`;
+    return <>
+        <Canvas>
+            <defs>
+                <linearGradient id="fridge-light" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#ffffff" /><stop offset="1" stopColor="#bfe3f2" /></linearGradient>
+                <linearGradient id="fridge-shade" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#fff" stopOpacity="0.55" /><stop offset="0.25" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#0c2a35" stopOpacity="0.42" /></linearGradient><Metal id="fridge-metal" />
+            </defs>
+            <Shadow />
+            <rect x="88" y="276" width="20" height="12" rx="4" fill="#2a2420" /><rect x="212" y="276" width="20" height="12" rx="4" fill="#2a2420" />
+            <rect x="66" y="22" width="188" height="258" rx="30" style={{ fill: body }} /><rect x="66" y="22" width="188" height="258" rx="30" fill="url(#fridge-shade)" />
+            <rect x="80" y="36" width="160" height="230" rx="20" fill="url(#fridge-light)" />
+            <path d="M80 104 H240 M80 166 H240 M80 222 H240" stroke="#8fb9c9" strokeWidth="4" />
+            <rect x="96" y="70" width="16" height="32" rx="4" fill="#7fae57" /><rect x="118" y="62" width="18" height="40" rx="5" fill="#f4f1e6" /><circle cx="206" cy="92" r="11" fill="#e0543f" /><circle cx="184" cy="93" r="10" fill="#f0a63a" />
+            <rect x="98" y="138" width="52" height="26" rx="6" fill="#fff" opacity="0.95" /><path d="M170 164 q14 -30 46 0 Z" fill="#8fbf5f" />
+        </Canvas>
+        {/* Kalter Schein am Türspalt, wird mit der Zeit stärker */}
+        <motion.span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 h-[120%] w-[120%] -translate-x-1/2 -translate-y-1/2" style={{ background: "radial-gradient(circle, rgba(190,232,250,0.5), transparent 62%)" }} animate={{ opacity: open ? 1 : heat * 0.6 }} transition={{ duration: 0.5 }} />
+        <motion.div className="absolute inset-0" style={{ transformOrigin: "20.6% 50%", transformPerspective: 900 }} animate={open ? { rotateY: -112, opacity: [1, 1, 0.7] } : { rotateY: 0, opacity: 1 }} transition={{ duration: 0.85, ease: [0.5, 0, 0.3, 1] }}>
+            <motion.div className="absolute inset-0" animate={reduceMotion || open ? undefined : { x: [0, -1, 1, 0] }} transition={{ duration: 0.14, repeat: Infinity }}>
+                <Canvas>
+                    <rect x="66" y="22" width="188" height="258" rx="30" style={{ fill: body }} /><rect x="66" y="22" width="188" height="258" rx="30" fill="url(#fridge-shade)" />
+                    <path d="M66 104 H254" stroke="#0c2a35" strokeWidth="2.5" opacity="0.25" />
+                    <rect x="222" y="56" width="10" height="34" rx="5" fill="url(#fridge-metal)" /><rect x="222" y="122" width="10" height="64" rx="5" fill="url(#fridge-metal)" />
+                    <rect x="88" y="52" width="50" height="13" rx="6.5" fill="url(#fridge-metal)" />
+                    {/* Eisblumen wachsen aus den Ecken */}
+                    {[[80, 268, 0], [240, 268, -90], [240, 34, 180]].map(([x, y, turn], index) => <g key={index} transform={`translate(${x} ${y}) rotate(${turn})`}><motion.g stroke="#fff" strokeWidth="2.6" strokeLinecap="round" fill="none" style={{ originX: 0, originY: 1 }} animate={{ scale: 0.25 + heat * 0.9, opacity: heat }}>
+                        <path d="M0 0 L58 -58 M18 -18 L18 -44 M18 -18 L44 -18 M34 -34 L34 -58 M34 -34 L58 -34 M0 0 L10 -70 M5 -35 L-4 -50 M5 -35 L16 -50 M0 0 L70 -10 M35 -5 L50 4 M35 -5 L50 -16" />
+                    </motion.g></g>)}
+                </Canvas>
+            </motion.div>
+        </motion.div>
+    </>;
+}
+
+const SCENES: Record<SceneKey, (props: SceneProps) => ReactNode> = { cloche: Cloche, oven: Oven, wok: Wok, pot: Pot, shaker: Shaker, grill: Grill, steamer: Steamer, fridge: Fridge, golden: Golden };
 
 export function RevealObject({ scene, ...props }: SceneProps & { scene: SceneKey }) {
     const Scene = SCENES[scene];
     return <div className="relative h-full w-full"><Scene {...props} /></div>;
 }
 
-/** Was beim Öffnen über den ganzen Bildschirm geht: Stichflamme, Dampfwolke oder Lichtblitz. */
+const CLOUD = {
+    pot: "radial-gradient(circle, rgba(255,250,240,0.95), rgba(255,246,230,0.5) 42%, transparent 70%)",
+    steamer: "radial-gradient(circle, rgba(255,252,244,0.95), rgba(250,240,220,0.5) 42%, transparent 70%)",
+    fridge: "radial-gradient(circle, rgba(240,251,255,0.95), rgba(180,224,244,0.5) 42%, transparent 70%)",
+    grill: "radial-gradient(circle, rgba(150,138,128,0.75), rgba(90,80,74,0.45) 42%, transparent 70%)",
+} as const;
+
+/** Was beim Öffnen über den ganzen Bildschirm geht: Stichflamme, Dampf, Kälte, Rauch, Goldregen oder Lichtblitz. */
 export function RevealWave({ scene }: { scene: SceneKey }) {
     const reduceMotion = useReducedMotion();
     if (reduceMotion) return null;
@@ -235,8 +363,13 @@ export function RevealWave({ scene }: { scene: SceneKey }) {
             <path fill={color as string} d="M0 800 V250 C18 190 40 210 46 130 C74 180 80 230 112 170 C126 120 112 70 138 10 C176 80 168 150 196 190 C222 160 214 100 246 54 C268 120 262 170 292 200 C316 170 312 130 340 100 C350 170 380 190 400 260 V800 Z" />
         </svg>)}
     </motion.div>;
-    if (scene === "pot") return <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
-        {Array.from({ length: 11 }, (_, index) => <motion.span key={index} className="absolute top-[38%] left-1/2 block h-[85vmin] w-[85vmin] rounded-full" style={{ background: "radial-gradient(circle, rgba(255,250,240,0.95), rgba(255,246,230,0.5) 42%, transparent 70%)" }}
+    if (scene === "golden") return <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+        <motion.span className="absolute inset-0" style={{ background: "radial-gradient(circle at 50% 42%, #fffbe2, #ffd458 45%, rgba(214,140,16,0.75))" }} initial={{ opacity: 0 }} animate={{ opacity: [0, 1, 0] }} transition={{ duration: 1.2, delay: 0.3, times: [0, 0.22, 1] }} />
+        {Array.from({ length: 54 }, (_, index) => <motion.span key={index} className={`absolute -top-6 block ${index % 3 ? "h-3 w-2 rounded-[2px]" : "h-2.5 w-2.5 rounded-full"}`} style={{ left: `${(index * 37) % 100}%`, background: ["#ffd458", "#fff3b8", "#d9960f"][index % 3] }}
+            initial={{ y: 0, rotate: 0 }} animate={{ y: "112vh", x: index % 2 ? 34 : -34, rotate: 420, rotateY: 540 }} transition={{ duration: 1.6 + (index % 6) * 0.18, delay: 0.3 + (index % 11) * 0.06, ease: "easeIn" }} />)}
+    </span>;
+    if (scene === "pot" || scene === "steamer" || scene === "fridge" || scene === "grill") return <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+        {Array.from({ length: 11 }, (_, index) => <motion.span key={index} className="absolute top-[38%] left-1/2 block h-[85vmin] w-[85vmin] rounded-full" style={{ background: CLOUD[scene] }}
             initial={{ x: "-50%", y: "-50%", scale: 0.1, opacity: 0 }} animate={{ x: `${-50 + (((index * 47) % 100) - 50) * 1.3}%`, y: `${-60 + (((index * 31) % 100) - 60) * 1.2}%`, scale: 1.7, opacity: [0, 0.95, 0] }}
             transition={{ duration: 1.9, delay: (index % 4) * 0.06, times: [0, 0.32, 1], ease: "easeOut" }} />)}
     </span>;

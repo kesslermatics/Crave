@@ -215,6 +215,42 @@ class IngredientImage(Base):
 
     key: Mapped[str] = mapped_column(String(120), primary_key=True)
     image_data: Mapped[str] = mapped_column(Text, nullable=False)
+    # Small version for the shelves of the ingredient book (Reise).
+    thumbnail_data: Mapped[str | None] = mapped_column(Text)
+
+
+class Ingredient(Base):
+    """The ingredient catalogue of the Reise, shared by everybody (app/zutaten.py); the picture is in ingredient_images."""
+
+    __tablename__ = "learn_ingredients"
+
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    group: Mapped[str] = mapped_column("group_key", String(20), nullable=False, default="sonstiges", server_default="sonstiges")
+    # Empty until they are written (and written again if that failed).
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    why: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    fact: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class IngredientAlias(Base):
+    """A spelling from a recipe ("Knoblauchzehen") and its catalogue entry: every spelling is matched once."""
+
+    __tablename__ = "learn_ingredient_aliases"
+
+    spelling: Mapped[str] = mapped_column(String(160), primary_key=True)
+    key: Mapped[str] = mapped_column(String(120), ForeignKey("learn_ingredients.key", ondelete="CASCADE"), nullable=False)
+
+
+class LearnPantry(Base):
+    """The ingredients a person was introduced to, over all worlds. Starts empty."""
+
+    __tablename__ = "learn_pantry"
+
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(120), ForeignKey("learn_ingredients.key", ondelete="CASCADE"), primary_key=True)
+    learned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
 class EventSubmission(Base):

@@ -260,10 +260,10 @@ async def school_view(session: AsyncSession, user: User) -> dict[str, Any]:
         }
         if own:
             view["stations"] = [{
-                "id": str(stage.id), "title": (stage.recipe or {}).get("title", stage.title), "emoji": stage.emoji, "teaser": stage.teaser,
+                "id": str(stage.id), "title": reise.SEALED_TITLE if reise.is_sealed(stage) else (stage.recipe or {}).get("title", stage.title), "emoji": stage.emoji, "teaser": stage.teaser,
                 "part": int((stage.special or {}).get("part", 0)), "masterpiece": stage.role == reise.MASTERPIECE_ROLE, "state": stage.state, "phase": stage.phase,
                 "best": best.get(stage.id), "stars": reise.stars_for(int(best[stage.id])) if best.get(stage.id) is not None else 0,
-                "image": stage.thumbnail_data,
+                "image": None if reise.is_sealed(stage) else stage.thumbnail_data,
             } for stage in own]
         return view
 

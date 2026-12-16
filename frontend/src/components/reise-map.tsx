@@ -577,7 +577,7 @@ function SatelliteNode({ satellite, onOpen, onWish }: { satellite: Satellite; on
 function StationNode({ node, center, shaking, sparkle, crowded, onClick }: { node: MapNode; center: number; shaking: boolean; sparkle: boolean; crowded: boolean; onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
     const reduceMotion = useReducedMotion();
     const { station, x, y, size } = node;
-    const generated = station.phase === "ready";
+    const generated = station.phase === "ready" && !station.sealed;
     const exam = station.kind === "exam";
     const labelLeft = x > center + 4;
     const stars = stationStars(station);
@@ -619,7 +619,7 @@ function StationNode({ node, center, shaking, sparkle, crowded, onClick }: { nod
         <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.9 }} data-tut={isCurrent ? "station-aktuell" : undefined}
             animate={shaking ? { x: [0, -9, 8, -6, 4, 0] } : sparkle && !reduceMotion ? { scale: [1, 1.25, 1] } : { x: 0 }}
             transition={shaking ? { duration: 0.4 } : sparkle ? { duration: 0.6, delay: 0.7, ease: "easeOut" } : { type: "spring", stiffness: 500, damping: 25 }}
-            aria-label={`${stationLabel(station)}: ${locked && !wish ? station.teaser : station.title}${locked ? " (gesperrt)" : ""}${passed ? ", bestanden" : failed ? ", nicht bestanden" : ""}${stars ? `, ${stars} Sterne` : ""}${station.special ? `, ${specialLabel(station.special)}` : ""}`}
+            aria-label={`${stationLabel(station)}: ${locked && !wish ? station.teaser : isCurrent && !generated && !wish && !exam ? "Neues Gericht" : station.title}${locked ? " (gesperrt)" : ""}${passed ? ", bestanden" : failed ? ", nicht bestanden" : ""}${stars ? `, ${stars} Sterne` : ""}${station.special ? `, ${specialLabel(station.special)}` : ""}`}
             className="relative block h-full w-full rounded-full focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-r-accent/50">
             {face}
         </motion.button>
@@ -669,7 +669,7 @@ function StationNode({ node, center, shaking, sparkle, crowded, onClick }: { nod
                 {isCurrent && <motion.span className={`mt-1 flex items-center gap-1 text-xs font-bold text-r-accent ${labelLeft ? "justify-end" : ""}`}
                     animate={reduceMotion ? undefined : { x: labelLeft ? [0, 3, 0] : [0, -3, 0] }} transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}>
                     {!labelLeft && <ChevronRight size={13} aria-hidden="true" className="rotate-180" />}
-                    {generated ? "Jetzt kochen" : station.teaser}
+                    {generated ? "Jetzt kochen" : station.sealed ? "Jetzt enthüllen" : station.teaser}
                     {labelLeft && <ChevronRight size={13} aria-hidden="true" />}
                 </motion.span>}
             </span>}

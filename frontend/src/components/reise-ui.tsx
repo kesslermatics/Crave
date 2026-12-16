@@ -318,9 +318,11 @@ function ForgeButton({ dish, items, notify }: { dish: { title: string; servings?
     </button>;
 }
 
-export function IngredientList({ items, source, notify, checked, onToggle, forge }: {
-    items: { name: string; amount: string; note?: string | null }[]; source: string; notify: (message: string, action?: ReactNode) => void;
+export function IngredientList({ items, source, notify, checked, onToggle, forge, onOpen }: {
+    items: { name: string; amount: string; note?: string | null; key?: string | null }[]; source: string; notify: (message: string, action?: ReactNode) => void;
     checked?: Set<number>; onToggle?: (index: number) => void;
+    /** Eine Zutat im Zutatenbuch aufschlagen. */
+    onOpen?: (key: string) => void;
     /** The dish is eaten (a station): "An Forge" sends it to Forge's Home to track. */
     forge?: { title: string; servings?: number | null };
 }) {
@@ -329,7 +331,7 @@ export function IngredientList({ items, source, notify, checked, onToggle, forge
     const all = items.length > 0 && items.every((item) => cart.has(item.name));
     return <>
         <IngredientChecklist tone="dark" className="mt-2" ingredients={items.map((item) => ({ name: item.name, amount: item.amount, note: item.note }))}
-            checked={checked} onToggle={onToggle}
+            checked={checked} onToggle={onToggle} info={(index) => { const key = items[index]?.key; return onOpen && key ? () => onOpen(key) : undefined; }}
             cart={{ has: (index) => cart.has(items[index]?.name ?? ""), add: (index) => { const item = items[index]; if (item) cart.add([draft(item)]); } }} />
         {(items.length > 1 || forge) && <div className="mt-1.5 flex items-center justify-between gap-2">
             {forge ? <ForgeButton dish={forge} items={items} notify={notify} /> : <span />}

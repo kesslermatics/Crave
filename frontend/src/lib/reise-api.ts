@@ -1,3 +1,4 @@
+import { IngredientPage, Pantry } from "@/lib/enthuellung";
 import { eventApi as api } from "@/lib/events";
 import { AttemptDetail, ChatMessage, Cookbook, DishCard, Empire, ExtraIdea, EmpireStation, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, RestaurantDetail, School, ShowChat, SkillKey, SkinKey, StageDetail, Street, VisitKey, VisitResult, World, WorldCheck, WorldDraft, WorldLimits, WorldSummary } from "@/lib/reise";
 
@@ -55,6 +56,10 @@ export const reiseApi = {
     addExtra: (worldId: string, wish: string, idea: ExtraIdea) => api<World>(`/reise/worlds/${worldId}/extra`, { method: "POST", body: { wish, idea } }),
     clearTheme: (worldId: string) => api<World>(`/reise/worlds/${worldId}/theme`, { method: "DELETE" }),
     archive: (worldId: string, archived: boolean) => api<{ id: string; archived: boolean }>(`/reise/worlds/${worldId}/archive`, { method: "POST", body: { archived } }),
+    /** Enthüllung: open (das Gericht ist enthüllt), learn (diese Zutat ist vorgestellt), done (alles gesehen oder übersprungen). */
+    reveal: (id: string, step: "open" | "learn" | "done", key?: string) => api<void>(`/reise/stages/${id}/reveal`, { method: "POST", body: { step, key } }),
+    pantry: () => api<Pantry>("/reise/ingredients"),
+    ingredient: (key: string) => api<IngredientPage>(`/reise/ingredients/${encodeURIComponent(key)}`),
     lexicon: () => api<Lexicon>("/reise/lexicon"),
     /** Alle Besuche bisher, neueste zuerst (Gästebuch und Zeitungsarchiv). */
     guestbook: () => api<{ visits: GuestbookEntry[] }>("/reise/guestbook"),

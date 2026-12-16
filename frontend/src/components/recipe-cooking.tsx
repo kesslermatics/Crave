@@ -2,7 +2,7 @@
 
 import { ReactNode, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, RotateCcw, SunMedium } from "lucide-react";
+import { BookOpen, ChevronDown, RotateCcw, SunMedium } from "lucide-react";
 
 import { CartButton } from "@/components/ingredient-cart";
 import { Roll } from "@/components/roll";
@@ -126,9 +126,11 @@ export function useWakeLock(active: boolean) {
 export type CookingIngredient = { name: string; amount: number | string; unit?: string; note?: string | null };
 
 /** cart: rechts neben jeder Zutat das Wagen-Symbol für die Einkaufsliste (has: steht schon drauf). Ohne onToggle nur zum Lesen. */
-export function IngredientChecklist({ ingredients, checked, onToggle, cart, tone = "light", className = "mt-3" }: {
+export function IngredientChecklist({ ingredients, checked, onToggle, cart, info, tone = "light", className = "mt-3" }: {
     ingredients: CookingIngredient[]; checked?: Set<number>; onToggle?: (index: number) => void;
-    cart?: { has: (index: number) => boolean; add: (index: number) => void }; tone?: CookingTone; className?: string;
+    cart?: { has: (index: number) => boolean; add: (index: number) => void };
+    /** Öffnet die Seite der Zutat im Zutatenbuch (Reise); undefined: diese Zutat hat keine. */
+    info?: (index: number) => (() => void) | undefined; tone?: CookingTone; className?: string;
 }) {
     const t = THEMES[tone];
     const [notes, setNotes] = useState<number[]>([]);
@@ -136,6 +138,7 @@ export function IngredientChecklist({ ingredients, checked, onToggle, cart, tone
         {ingredients.map((ingredient, index) => {
             const isChecked = checked?.has(index) ?? false;
             const noteOpen = notes.includes(index);
+            const open = info?.(index);
             const amount = typeof ingredient.amount === "number" ? <Roll value={formatQuantity(ingredient.amount, ingredient.unit ?? "")} from="below" /> : ingredient.amount;
             const label = <>
                 <span className="min-w-0 flex-1 leading-snug">
@@ -157,6 +160,8 @@ export function IngredientChecklist({ ingredients, checked, onToggle, cart, tone
                         className={`grid h-10 w-8 shrink-0 place-items-center rounded-full transition active:scale-90 ${t.toggle}`}>
                         <ChevronDown size={16} className={`transition-transform duration-300 ${noteOpen ? "rotate-180" : ""}`} aria-hidden="true" />
                     </button>}
+                    {open && <button type="button" onClick={() => { tick(); open(); }} aria-label={`${ingredient.name} im Zutatenbuch`}
+                        className={`grid h-10 w-9 shrink-0 place-items-center rounded-full transition active:scale-90 ${t.toggle}`}><BookOpen size={16} aria-hidden="true" /></button>}
                     {cart && <CartButton name={ingredient.name} active={cart.has(index)} onClick={() => cart.add(index)}
                         className={`-mr-2 grid h-10 w-10 shrink-0 place-items-center rounded-full transition active:scale-90 ${cart.has(index) ? t.cartOn : t.cartOff}`} />}
                 </div>

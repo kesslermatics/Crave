@@ -145,6 +145,8 @@ async def initialize_database() -> None:
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_learn_restaurants_user_stage_main ON learn_restaurants (user_id, stage_id) WHERE branch_of IS NULL"))
         # The Kochschule (Meisterkurse).
         await connection.execute(text("ALTER TABLE learn_profiles ADD COLUMN IF NOT EXISTS school JSONB NOT NULL DEFAULT '{}'::jsonb"))
+        # The ingredient book of the Reise (its tables come with create_all).
+        await connection.execute(text("ALTER TABLE ingredient_images ADD COLUMN IF NOT EXISTS thumbnail_data TEXT"))
         # Reise phase 8: the rival.
         await connection.execute(text("ALTER TABLE learn_profiles ADD COLUMN IF NOT EXISTS rival JSONB NOT NULL DEFAULT '{}'::jsonb"))
         await connection.execute(text("ALTER TABLE learn_stages ADD COLUMN IF NOT EXISTS rival JSONB"))

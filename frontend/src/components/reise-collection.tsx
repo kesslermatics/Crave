@@ -3,11 +3,12 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Award, BookMarked, Crown, Lock, LoaderCircle, Search, Sparkles, X } from "lucide-react";
+import { Award, BookMarked, Crown, Lock, LoaderCircle, Sparkles, X } from "lucide-react";
 
 import { celebrate, pop, success, tick, warn } from "@/lib/haptics";
 import { Certificate, GEAR, GearKey, KitchenProfile, Lexicon, LexiconEntry, PRICES, RANKS, SKILLS, SkillInfo, SkillKey, World, gearItem, gearSrc, shortDate } from "@/lib/reise";
 import { reiseApi } from "@/lib/reise-api";
+import { BookSearch, IngredientBook } from "@/components/reise-ingredients";
 import { SaffronIcon } from "@/components/reise-saffron";
 import { Burst, CyclingLine, SectionTitle, ease } from "@/components/reise-ui";
 
@@ -218,11 +219,25 @@ function CertificateView({ certificate, onClose }: { certificate: Certificate; o
 
 const UMLAUTS: Record<string, string> = { Ä: "A", Ö: "O", Ü: "U" };
 
-/** Alle Begriffe und neuen Zutaten aus deinen Lektionen, alphabetisch und durchsuchbar. */
+/** Zum Nachschlagen: das Zutatenbuch mit Bildern und die Fachbegriffe aus allen Lektionen. */
 export function LexiconView() {
+    const [tab, setTab] = useState<"ingredients" | "terms">("ingredients");
+    // Feste Mindesthöhe, damit das Blatt beim Filtern nicht springt.
+    return <div className="min-h-[68vh]">
+        <div className="flex gap-6 border-b border-r-line" role="tablist">
+            {(["ingredients", "terms"] as const).map((key) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => { tick(); setTab(key); }}
+                className={`relative min-h-11 text-[16px] font-semibold transition ${tab === key ? "text-r-ink" : "text-r-muted"}`}>
+                {key === "terms" ? "Begriffe" : "Zutaten"}
+                {tab === key && <motion.span layoutId="lexicon-tab" className="absolute inset-x-0 -bottom-px h-[3px] rounded-full bg-r-accent" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+            </button>)}
+        </div>
+        {tab === "ingredients" ? <IngredientBook /> : <Terms />}
+    </div>;
+}
+
+function Terms() {
     const [lexicon, setLexicon] = useState<Lexicon | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [tab, setTab] = useState<"terms" | "ingredients">("terms");
     const [query, setQuery] = useState("");
     const [openTerm, setOpenTerm] = useState<string | null>(null);
 
@@ -230,7 +245,7 @@ export function LexiconView() {
 
     const groups = useMemo(() => {
         const needle = query.trim().toLocaleLowerCase("de-DE");
-        const entries = (lexicon?.[tab] ?? [])
+        const entries = (lexicon?.terms ?? [])
             .filter((entry) => !needle || `${entry.term} ${entry.text}`.toLocaleLowerCase("de-DE").includes(needle))
             .sort((a, b) => a.term.localeCompare(b.term, "de-DE"));
         const byLetter = new Map<string, LexiconEntry[]>();
@@ -241,52 +256,36 @@ export function LexiconView() {
             byLetter.set(letter, [...(byLetter.get(letter) ?? []), entry]);
         }
         return [...byLetter.entries()];
-    }, [lexicon, tab, query]);
+    }, [lexicon, query]);
 
-    if (error) return <p className="rounded-2xl border border-r-exam/40 bg-r-exam/10 px-4 py-3 text-sm text-r-ink">{error}</p>;
+    if (error) return <p role="alert" className="mt-5 text-[15px] leading-6 text-r-exam">{error}</p>;
     if (!lexicon) return <div className="grid h-40 place-items-center"><LoaderCircle size={24} className="animate-spin text-r-accent" aria-label="Lädt" /></div>;
-
-    const counts = { terms: lexicon.terms.length, ingredients: lexicon.ingredients.length };
-    if (!counts.terms && !counts.ingredients) return <div className="py-8 text-center">
+    if (!lexicon.terms.length) return <div className="py-10 text-center">
         <BookMarked size={30} className="mx-auto text-r-accent" aria-hidden="true" />
         <p className="mt-3 font-display text-xl text-r-ink">Noch leer</p>
-        <p className="mx-auto mt-1 max-w-xs text-sm leading-6 text-r-muted">Jede Lektion bringt Fachbegriffe und neue Zutaten mit. Hier sammeln sie sich – über alle Welten.</p>
+        <p className="mx-auto mt-1 max-w-xs text-sm leading-6 text-r-muted">Jede Lektion bringt Fachbegriffe mit. Hier sammeln sie sich, über alle Welten.</p>
     </div>;
 
-    // Feste Mindesthöhe, damit das Blatt beim Filtern nicht springt.
-    return <div className="min-h-[55vh]">
-        <div className="flex gap-1 rounded-full bg-r-surface p-1" role="tablist">
-            {(["terms", "ingredients"] as const).map((key) => <button key={key} type="button" role="tab" aria-selected={tab === key}
-                onClick={() => { tick(); setTab(key); setOpenTerm(null); }}
-                className={`relative min-h-10 flex-1 rounded-full text-sm font-semibold transition ${tab === key ? "text-r-on-accent" : "text-r-muted"}`}>
-                {tab === key && <motion.span layoutId="lexicon-tab" className="absolute inset-0 rounded-full bg-r-accent" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
-                <span className="relative">{key === "terms" ? "Begriffe" : "Zutaten"} <span className="tabular-nums opacity-70">{counts[key]}</span></span>
-            </button>)}
-        </div>
-        <label className="mt-3 flex min-h-11 items-center gap-2 rounded-2xl border border-r-line bg-r-surface px-3 focus-within:border-r-accent">
-            <Search size={16} className="shrink-0 text-r-muted" aria-hidden="true" />
-            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Suchen …" aria-label="Im Lexikon suchen"
-                className="min-w-0 flex-1 bg-transparent py-2 text-[15px] text-r-ink outline-none placeholder:text-r-muted/70" />
-        </label>
+    return <>
+        <BookSearch value={query} onChange={setQuery} label="Begriffe suchen" />
         {groups.length === 0
             ? <p className="py-8 text-center text-sm text-r-muted">Nichts gefunden.</p>
             : groups.map(([letter, entries]) => <section key={letter} className="mt-4">
                 <h4 className="sticky -top-3 z-[1] -mx-1 bg-r-raised/95 px-1 py-1 font-display text-lg font-semibold text-r-accent backdrop-blur">{letter}</h4>
-                <ul className="mt-1 space-y-1.5">
+                <ul className="divide-y divide-r-line">
                     {entries.map((entry) => {
                         const open = openTerm === entry.term;
                         return <li key={entry.term}>
-                            <button type="button" onClick={() => { tick(); setOpenTerm(open ? null : entry.term); }} aria-expanded={open}
-                                className={`w-full rounded-2xl border px-4 py-3 text-left transition ${open ? "border-r-accent/50 bg-r-accent/10" : "border-r-line bg-r-surface"}`}>
-                                <span className="block text-[15px] font-semibold text-r-ink">{entry.term}</span>
+                            <button type="button" onClick={() => { tick(); setOpenTerm(open ? null : entry.term); }} aria-expanded={open} className="w-full py-3 text-left transition active:opacity-70">
+                                <span className={`block text-[15px] font-semibold ${open ? "text-r-accent" : "text-r-ink"}`}>{entry.term}</span>
                                 <span className={`mt-0.5 block text-sm leading-6 text-r-muted ${open ? "" : "line-clamp-2"}`}>{entry.text}</span>
-                                {open && <span className="mt-2 block text-xs text-r-muted/80">{entry.emoji} {entry.station} · {entry.world}</span>}
+                                {open && <span className="mt-1.5 block text-xs text-r-muted/80">{entry.station} · {entry.world}</span>}
                             </button>
                         </li>;
                     })}
                 </ul>
             </section>)}
-    </div>;
+    </>;
 }
 
 /* ------------------------------------------------------------------ Wunsch-Station */

@@ -4,6 +4,7 @@
  * brauchen zusätzlich eine bestandene große Prüfung.
  */
 
+import { Making, Reveal } from "@/lib/enthuellung";
 import type { RecipeNutrition } from "@/lib/nutrition";
 
 export type Rank = { title: string; sub?: string; xp: number; exam?: string };
@@ -117,6 +118,8 @@ export type Station = {
     float: string[];
     /** Vorschaubild des generierten Gerichts (Teller auf der Karte). */
     image: string | null;
+    /** Das Gericht ist fertig, aber noch nicht enthüllt: Name und Bild kommen dann nicht mit. */
+    sealed?: boolean;
     /** Prüfung: region, geselle oder meister (bei noch nicht vorbereiteten Prüfungen die erwartete).
      *  Station: null, „nachhilfe“ (nach einer nicht bestandenen Prüfung), „wunsch“ (selbst gewähltes Gericht) oder
      *  „training“ (im Laden gekaufte Trainingsstation für eine Fähigkeit). */
@@ -237,7 +240,10 @@ export type Lesson = {
     title: string; emoji: string; description: string; minutes: number; kcal: number; protein: number; difficulty: string;
     goals: { skill: SkillKey; text: string }[];
     servings?: number;
-    ingredients: { name: string; amount: string; isNew?: boolean; note?: string | null }[];
+    /** key: die Seite im Zutatenbuch. note: kurze Erklärung in Stationen von vor dem Zutatenbuch. */
+    ingredients: { name: string; amount: string; note?: string | null; key?: string | null }[];
+    /** Die kurze Beschreibung des Rezepts (für die Enthüllung). */
+    dish?: string;
     steps: { text: string; cards: LessonCard[] }[];
     glossary: { term: string; text: string }[];
     /** Einheiten der Zutaten: Daran erkennt der Kochmodus die Mengen in den Schritten. */
@@ -286,6 +292,8 @@ export type ExamInfo = {
 };
 
 export type StageDetail = Station & { progress: string; error: string | null; focus: string; photo: string | null; lesson: Lesson | null; exam: ExamInfo | null; saved: boolean;
+    /** making: woran die Küche gerade arbeitet. reveal: Enthüllung und neue Zutaten (null bei älteren Stationen und Prüfungen). */
+    making?: Making | null; reveal?: Reveal | null;
     /** Der Chat der Station (Phase 7). */
     chat?: ChatMessage[] };
 export type ChatMessage = { role: "user" | "chef"; text: string; photo: string | null; at: string };
@@ -333,9 +341,9 @@ export type GearKey = (typeof GEAR)[number]["key"];
 export const gearSrc = (key: GearKey) => `/reise/gear/${key}.webp`;
 export const gearItem = (key: GearKey) => GEAR.find((item) => item.key === key) ?? GEAR[0];
 
-/** Das Lexikon: alle Begriffe und neuen Zutaten aus den Lektionen, über alle Welten. */
+/** Das Lexikon: alle Fachbegriffe aus den Lektionen, über alle Welten (die Zutaten stehen im Zutatenbuch). */
 export type LexiconEntry = { term: string; text: string; station: string; emoji: string; world: string; stage_id: string };
-export type Lexicon = { terms: LexiconEntry[]; ingredients: LexiconEntry[] };
+export type Lexicon = { terms: LexiconEntry[] };
 
 /** Kriterium der Jury mit Gewicht; der Score (0–100) ist der gewichtete Schnitt × 10. */
 export type Criterion = { key?: string; name: string; weight: number; score: number; comment: string };

@@ -161,10 +161,26 @@ So ist es gebaut (Phase 4):
   | Damastmesser | Meisterprüfung |
 
 - **Urkunden:** Gesellen- und Meisterbrief werden beim Bestehen im Profil gespeichert (`learn_profiles.certificates`: Rang, Titel, Datum, Punkte, Prüfungsfoto, Welt, Region). Das Profil zeigt sie mit Siegel; noch fehlende Urkunden stehen gesperrt mit ihrer Bedingung da.
-- **Lexikon:** Buch-Knopf in der Kopfzeile. Sammelt über alle Welten die Fachbegriffe (Glossar der Lektionen) und die neuen Zutaten (Zutaten-Notizen) aller fertigen Stationen, ohne Dopplungen, mit Suche, nach Buchstaben sortiert und mit der Station, aus der der Eintrag stammt.
+- **Lexikon:** Buch-Knopf in der Kopfzeile, mit zwei Reitern. **Zutaten** ist das Zutatenbuch (siehe „Enthüllung und Zutatenbuch“), **Begriffe** sammelt über alle Welten die Fachbegriffe (Glossar der Lektionen) aller fertigen Stationen, ohne Dopplungen. Noch geheime Gerichte zählen nicht mit.
 - **Fähigkeiten-Netz:** Netzdiagramm der 16 Fähigkeiten (Stufe 0–10) über der Liste im Profil; Antippen eines Namens zeigt Stufe und Form.
 - **Perfekte Regionen:** Haben alle Stationen einer Region drei Sterne und ist das Siegel golden, wird die Region golden: Band und Banner in Gold, Glitzern, „Perfekt“-Chip. Im Moment, in dem es passiert, gibt es eine Karte in der Verkostung und einen Funkenregen am Banner.
 - **Wunsch-Stationen:** Ab der Gesellenprüfung darf man sich pro Region eine Station wünschen, ab der Meisterprüfung zwei. Der Wunsch ersetzt die nächste noch nicht generierte Station der aktuellen Region (`role = "wunsch"`). Die KI prüft ihn gegen Format, Weltregeln und Küchenprofil, passt das Gericht an (z. B. leichter) oder lehnt freundlich mit Vorschlag ab; Allergien sind hart. Im Test mit den echten Modellen hat sie passende Wünsche angepasst, Kuchen in einer Mittagessen-Welt, Allergie-Konflikte und eine eingeschleuste Anweisung abgelehnt. Die Station leuchtet danach golden auf der Karte.
+
+## Enthüllung und Zutatenbuch
+
+Seit 16.12.2026. Wer eine Station öffnet, sieht nicht mehr nur ein Ladebild, sondern wartet vor einer Servierszene und enthüllt sein Gericht selbst.
+
+**Ablauf:** Laden → „Enthüllen“ → Gericht mit Foto, Name und Beschreibung → jede neue Zutat einzeln → Regal → Rezept.
+
+- **Laden:** Der Balken und die vier Schritte (Gericht, Zutaten, Lernkarten, Foto) zeigen echte Zwischenstände aus `MAKING` (im Speicher des einen Server-Prozesses). Man kann zur Karte zurück, die Küche arbeitet weiter.
+- **Geheim bis zur Enthüllung:** Name, Bild und Deko der Station kommen erst nach dem Enthüllen aus der API (`is_sealed`), auch in der Kochschule. Auf der Karte steht „Neues Gericht“ und „Jetzt enthüllen“. Wunschgerichte und Extra-Stationen sind nicht geheim, dort hat man das Gericht selbst gewählt.
+- **Szenen:** Servierglocke, Ofen, Wok, Topf, Shaker, Grill, Dampfkorb, Kühlschrank. Ein kleines Modell wählt sie nach dem **geplanten** Gericht, weil der Gegenstand schon beim Laden zu sehen ist. Getränke bekommen immer den Shaker. Etwa jedes zwanzigste Mal kommt stattdessen die goldene Glocke. Klappt die Wahl nicht, kommt die Servierglocke.
+- **Neue Zutaten:** Vorgestellt wird alles, was dieser Account noch nie in der Reise hatte, auch Öl und Salz. Nur Wasser nicht. Jede Vorstellung hat Bild, Beschreibung, „Wann und wieso“, „Gut zu wissen“ und die Rolle in diesem Gericht. Wer abbricht, macht bei der nächsten offenen Zutat weiter. Das X springt zum Regal, alle restlichen gelten dann als kennengelernt.
+- **Zutatenbuch:** Alle kennengelernten Zutaten nach Regalen, mit Suche, Bild, Texten und den eigenen Gerichten damit. Aus der Zutatenliste eines Rezepts führt ein Buch-Symbol direkt zur Seite.
+
+**Katalog** (`zutaten.py`): `learn_ingredients` (Texte, für alle Accounts gemeinsam), `learn_ingredient_aliases` (jede Schreibweise zeigt auf einen Eintrag), `learn_pantry` (was ein Account kennt). Jede unbekannte Schreibweise geht genau einmal an das kleine Modell. Es nennt zuerst das Produkt und entscheidet dann, ob es einem Eintrag entspricht; direkt gefragt warf es Limette und Zitrone zusammen. Die Bilder teilt sich der Katalog mit den Events (`ingredient_images`, gleicher Prompt), jede Zutat wird einmal gemalt.
+
+Scheitert etwas an den Zutaten, bleibt die Station trotzdem spielbar, nur ohne Vorstellungen. Stationen von vor dem 16.12.2026 haben keine Enthüllung und behalten ihre alten „neu“-Notizen.
 
 ## Besuche
 

@@ -13,7 +13,9 @@ import logging
 import math
 import random
 import re
+import time
 import unicodedata
+from collections.abc import Awaitable
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 from typing import Any, Literal
@@ -23,6 +25,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from openai import OpenAIError
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import Text, delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import (
@@ -38,8 +41,9 @@ from app.ai import (
 from app.auth import get_current_user
 from app.db import get_session, get_session_factory
 from app.events import generate_image_data, recipe_image_prompt
+from app import zutaten
 from app.meister import MASTERS as SCHOOL_MASTERS
-from app.models import LearnAttempt, LearnProfile, LearnRegion, LearnRestaurant, LearnStage, LearnWorld, Recipe, User
+from app.models import Ingredient, IngredientImage, LearnAttempt, LearnPantry, LearnProfile, LearnRegion, LearnRestaurant, LearnStage, LearnWorld, Recipe, User
 from app.nutrition import with_nutrition
 from app.recipe_schemas import RecipeCreate
 from app.recipes import create_recipe
@@ -53,7 +57,6 @@ STAGE_IMAGE_SIDE = 768
 STAGE_THUMBNAIL_SIDE = 256
 ICON_SIDE = 384
 MAX_FORBIDDEN_TITLES = 400
-MAX_KNOWN_INGREDIENTS = 150
 LIMIT_SLACK = 0.05  # of a world's kcal and protein limits, see limit_violations
 
 # Gleicher Katalog wie SKILLS in frontend/src/lib/reise.ts.
@@ -443,14 +446,19 @@ class BranchSwitch(BaseModel):
     key: str | None = Field(default=None, max_length=40)
 
 
+class RevealStep(BaseModel):
+    step: Literal["open", "learn", "done"]
+    key: str | None = Field(default=None, max_length=120)
+
+
 class LessonGoal(BaseModel):
     skill: str
     text: str = Field(min_length=1, max_length=300)
 
 
-class LessonIngredientNote(BaseModel):
+class IngredientRole(BaseModel):
     index: int = Field(ge=0)
-    note: str = Field(min_length=1, max_length=600)
+    role: str = Field(min_length=1, max_length=500)
 
 
 class LessonCardOut(BaseModel):
@@ -468,7 +476,7 @@ class GlossaryEntry(BaseModel):
 class LessonOut(BaseModel):
     description: str = Field(min_length=1, max_length=900)
     goals: list[LessonGoal] = Field(min_length=1, max_length=4)
-    new_ingredients: list[LessonIngredientNote] = Field(default_factory=list, max_length=12)
+    roles: list[IngredientRole] = Field(default_factory=list, max_length=60)
     cards: list[LessonCardOut] = Field(default_factory=list, max_length=30)
     glossary: list[GlossaryEntry] = Field(default_factory=list, max_length=6)
     float: list[str] = Field(default_factory=list, max_length=3)
@@ -1016,18 +1024,6 @@ def theory_questions(out: TheoryOut) -> list[dict[str, Any]]:
     return questions[:THEORY_QUESTIONS]
 
 
-async def known_ingredients(session: AsyncSession, user_id: str) -> list[str]:
-    recipes = await session.scalars(
-        select(LearnStage.recipe).join(LearnWorld, LearnWorld.id == LearnStage.world_id)
-        .where(LearnWorld.user_id == user_id, LearnStage.recipe.is_not(None), LearnStage.state == "done")
-    )
-    names: dict[str, None] = {}
-    for recipe in recipes.all():
-        for ingredient in (recipe or {}).get("ingredients", []):
-            names[str(ingredient.get("name", "")).strip()] = None
-    return [name for name in names if name][:MAX_KNOWN_INGREDIENTS]
-
-
 def biggest_items(recipe: dict[str, Any], field: str, unit: str) -> str:
     """Where the calculated number comes from, so a correction changes the right ingredient."""
     items = sorted((recipe.get("nutrition") or {}).get("items", []), key=lambda item: -item[field])[:4]
@@ -1415,7 +1411,7 @@ def course_voice(stage: LearnStage) -> str:
             "Schreib description und alle Lernkarten in seiner Stimme, als stünde er neben der Person und spräche sie direkt an – fachlich so genau wie immer.")
 
 
-def lesson_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, recipe: dict[str, Any], known: list[str]) -> str:
+def lesson_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, recipe: dict[str, Any]) -> str:
     recipe_data = {
         "titel": recipe["title"], "beschreibung": recipe["description"],
         "zutaten": [{"index": i, "name": item["name"], "menge": format_amount(item["amount"], item["unit"])} for i, item in enumerate(recipe["ingredients"])],
@@ -1425,13 +1421,12 @@ def lesson_prompt(world: LearnWorld, region: LearnRegion, stage: LearnStage, rec
 
 Lernziel dieser Station: {data(stage.focus)}; Fähigkeiten: {data([SKILLS[s] for s in stage.skills if s in SKILLS])}
 Welt „{world.name}“ (Format: {world.meal}), Region {region.number} „{region.name}“. Niveau: {level_text(region.number)}{lesson_idea(world, region)}{course_voice(stage)}
-Zutaten, die die Person aus früheren Stationen schon kennt: {data(known)}
 Rezept (Daten): {data(recipe_data)}
 
 Antworte mit:
 - description: 2–3 Sätze: was das Gericht ist und was die Person heute lernt, motivierend und ohne Floskeln.
 - goals: 1–3 Lernziele, je mit skill (Schlüssel aus {data(list(SKILLS))}) und text (konkret, z. B. „Fisch nach Kerntemperatur garen statt nach Gefühl“).
-- new_ingredients: Zutaten, die für die Person neu oder erklärungsbedürftig sind (nicht die bekannten und keine Alltagszutaten wie Salz, Öl oder Zwiebel), mit index (aus der Zutatenliste) und note (2–3 Sätze: was es ist, wie es schmeckt, wo man es im Supermarkt findet und ein Ersatz).
+- roles: für jede Zutat der Liste (außer Wasser) index und role: 1–2 Sätze in der Du-Form, höchstens 130 Zeichen: was sie genau in diesem Gericht bewirkt (Geschmack, Konsistenz, Farbe oder Garen) und was ohne sie fehlen würde.
 - cards: Lernkarten zu den Schritten, step ist der Index des Schritts. kind ist einer von:
   "warum" – warum man das so macht (die Physik oder Chemie dahinter, kurz und anschaulich),
   "tipp" – ein Profi-Tipp,
@@ -1874,6 +1869,98 @@ async def ask_theory(prompt: str) -> list[dict[str, Any]]:
     raise RuntimeError("Die Theoriefragen konnten nicht erstellt werden") from last_error
 
 
+# ---------------------------------------------------------------- reveal (docs/reise.md → Enthüllung und Zutatenbuch)
+
+
+GOLDEN_CHANCE = 1 / 20
+MAKING: dict[UUID, "Making"] = {}  # stations being generated right now; a restart fails them anyway
+
+
+class Making:
+    """The steps of a generation as the loading screen shows them."""
+
+    KEYS = ("recipe", "ingredients", "lesson", "photo")
+
+    def __init__(self, stage_id: UUID) -> None:
+        self.scene: str | None = None
+        self.started: dict[str, float] = {}
+        self.finished: set[str] = set()
+        MAKING[stage_id] = self
+
+    async def step(self, key: str, work: Awaitable[Any]) -> Any:
+        self.started[key] = time.monotonic()
+        result = await work
+        self.finished.add(key)
+        return result
+
+    async def choose(self, title: str, focus: str, recipe_type: str) -> None:
+        # Now and then the bell is golden, whatever the dish.
+        self.scene = "golden" if random.random() < GOLDEN_CHANCE else await zutaten.choose_scene(title, focus, recipe_type)
+
+    def view(self) -> dict[str, Any]:
+        now = time.monotonic()
+        return {"scene": self.scene, "steps": [
+            {"key": key, "state": "done" if key in self.finished else "active" if key in self.started else "waiting",
+             "seconds": round(now - self.started[key], 1) if key in self.started else 0} for key in self.KEYS]}
+
+
+async def introduce(user_id: str, recipe: dict[str, Any]) -> dict[str, Any]:
+    """Matches the ingredients with the catalogue. items: the key per ingredient; new: the keys this person doesn't know yet."""
+    items: list[str | None] = []
+    new: list[str] = []
+    try:
+        items = await zutaten.match_ingredients([item["name"] for item in recipe["ingredients"]])
+        keys = [key for key in dict.fromkeys(items) if key and key not in zutaten.NOT_INTRODUCED]
+        async with get_session_factory()() as session:
+            pantry = set((await session.scalars(select(LearnPantry.key).where(LearnPantry.user_id == user_id, LearnPantry.key.in_(keys)))).all())
+        new = [key for key in keys if key not in pantry]
+        await zutaten.write_texts(new)
+    except Exception:  # the station is worth more than its introductions
+        logger.exception("Introducing the ingredients of a station failed")
+    return {"items": items, "new": new, "opened": False, "done": False}
+
+
+def reveal_of(stage: LearnStage) -> dict[str, Any] | None:
+    """Stations from before the reveal have none."""
+    return (stage.lesson or {}).get("reveal") if stage.phase == "ready" and stage.kind == "station" else None
+
+
+SEALED_TITLE = "Neues Gericht"
+
+
+def is_sealed(stage: LearnStage) -> bool:
+    """The dish is ready but nobody has seen it yet: name and picture stay secret, unless the person chose the dish."""
+    reveal = reveal_of(stage)
+    return reveal is not None and not reveal["opened"] and stage.role not in (WISH_ROLE, EXTRA_ROLE)
+
+
+def role_in(lesson: dict[str, Any], key: str) -> str:
+    """What an ingredient does in this dish."""
+    for index, item in enumerate((lesson.get("reveal") or {}).get("items", [])):
+        if item == key and (role := (lesson.get("roles") or {}).get(str(index))):
+            return role
+    return ""
+
+
+async def reveal_view(session: AsyncSession, stage: LearnStage, user_id: str, background: BackgroundTasks) -> dict[str, Any] | None:
+    reveal = reveal_of(stage)
+    if reveal is None:
+        return None
+    view = {"scene": reveal.get("scene") or "cloche", "opened": reveal["opened"], "done": reveal["done"], "new": []}
+    if reveal["done"]:
+        return view
+    keys = reveal["new"]
+    entries = {entry.key: entry for entry in (await session.scalars(select(Ingredient).where(Ingredient.key.in_(keys)))).all()}
+    images = dict((await session.execute(select(IngredientImage.key, IngredientImage.image_data).where(IngredientImage.key.in_(keys)))).tuples().all())
+    learned = set((await session.scalars(select(LearnPantry.key).where(LearnPantry.user_id == user_id, LearnPantry.key.in_(keys)))).all())
+    if missing := zutaten.needs_paint([key for key in entries if key not in images]):
+        background.add_task(zutaten.paint, missing)
+    view["new"] = [{"key": key, "name": entries[key].name, "description": entries[key].description, "why": entries[key].why, "fact": entries[key].fact,
+                    "role": role_in(stage.lesson or {}, key), "image": images.get(key), "painting": key not in images and (key in zutaten.PAINTING or key in missing),
+                    "learned": key in learned} for key in keys if key in entries]
+    return view
+
+
 async def generate_stage(stage_id: UUID, fridge: str | None = None) -> None:
     """Koch → Regelprüfung → Ausbilder und Foto parallel. Gespeichert wird das Rezept getrennt von der Lernschicht.
     Ein Besuch (Phase 5) ist schon ausgewürfelt; danach stehen Ansturm-Minuten, Schülerfrage und Küchen-Hüter fest."""
@@ -1891,26 +1978,30 @@ async def generate_stage(stage_id: UUID, fridge: str | None = None) -> None:
             region = await session.get(LearnRegion, stage.region_id)
             profile = await load_profile(session, world.user_id)
             forbidden = [title for title in await forbidden_titles(session, world.user_id) if title != stage.title]
-            known = await known_ingredients(session, world.user_id)
             await session.commit()
 
         visit = stage.visit
         if visit and visit.get("key") == "kuehlschrank" and not fridge and not visit.get("skipped"):
             visit = {**visit, "skipped": True}  # the fridge photo is gone (retry after a failure): no fridge check this time
             stage.visit = visit
-        recipe = await cook_recipe(world, region, stage, profile, forbidden, fridge)
-        await set_progress(stage_id, "Dein Ausbilder schreibt Lernkarten, das Foto wird angerichtet…")
-        lesson_task = ask_json(lesson_prompt(world, region, stage, recipe, known), LessonOut, max_tokens=8_000)
-        image_task = generate_image_data(recipe_image_prompt(recipe), STAGE_IMAGE_SIDE)
+        making = Making(stage_id)
+        # The loading screen already shows the object the dish hides behind, so it is chosen from the planned dish.
+        recipe, _ = await asyncio.gather(making.step("recipe", cook_recipe(world, region, stage, profile, forbidden, fridge)),
+                                         making.choose(stage.title, stage.focus, stage_recipe_type(world, stage)))
+        lesson_task = making.step("lesson", ask_json(lesson_prompt(world, region, stage, recipe), LessonOut, max_tokens=10_000))
+        image_task = making.step("photo", generate_image_data(recipe_image_prompt(recipe), STAGE_IMAGE_SIDE))
         # The rival's dish is made right away with the recipe, so the tasting can reveal it (phase 8).
-        lesson, image, rival = await asyncio.gather(lesson_task, image_task, make_rival(world, recipe, stage.rival))
+        lesson, image, rival, reveal = await asyncio.gather(
+            lesson_task, image_task, make_rival(world, recipe, stage.rival), making.step("ingredients", introduce(world.user_id, recipe)))
+        reveal["scene"] = making.scene
         thumbnail = await asyncio.to_thread(make_thumbnail, image, STAGE_THUMBNAIL_SIDE) if image else None
 
         steps = len(recipe["instructions"])
         lesson_data = {
             "description": lesson.description.strip(),
             "goals": [{"skill": goal.skill if goal.skill in SKILLS else stage.skills[0], "text": goal.text.strip()} for goal in lesson.goals],
-            "notes": {str(note.index): note.note.strip() for note in lesson.new_ingredients if note.index < len(recipe["ingredients"])},
+            "roles": {str(entry.index): entry.role.strip() for entry in lesson.roles if entry.index < len(recipe["ingredients"])},
+            "reveal": reveal,
             "cards": [card.model_dump() for card in lesson.cards if card.step < steps],
             "glossary": [entry.model_dump() for entry in lesson.glossary],
         }
@@ -1930,6 +2021,14 @@ async def generate_stage(stage_id: UUID, fridge: str | None = None) -> None:
         async with factory() as session:
             await session.execute(update(LearnStage).where(LearnStage.id == stage_id).values(phase="failed", progress="", error="Das Gericht konnte nicht erstellt werden. Bitte erneut versuchen."))
             await session.commit()
+        return
+    finally:
+        MAKING.pop(stage_id, None)
+    # The dish can be revealed while the ingredients are still being painted.
+    try:
+        await zutaten.paint(reveal["new"])
+    except Exception:
+        logger.exception("Painting the ingredients of a station failed")
 
 
 async def generate_exam(stage_id: UUID) -> None:
@@ -3735,9 +3834,10 @@ def attempt_view(attempt: LearnAttempt, photo: bool = False) -> dict[str, Any]:
 def stage_view(stage: LearnStage, attempts: list[LearnAttempt], photos: bool = False, due: str = "region") -> dict[str, Any]:
     """due: what a not yet prepared exam will become (region exam or the next big exam)."""
     role = stage.role or (due if stage.kind == "exam" else None)
+    sealed = is_sealed(stage)
     return {
-        "id": str(stage.id), "kind": stage.kind, "number": stage.number, "title": stage.title, "teaser": stage.teaser, "emoji": stage.emoji,
-        "state": stage.state, "phase": stage.phase, "skills": stage.skills, "float": stage.floating, "image": stage.thumbnail_data,
+        "id": str(stage.id), "kind": stage.kind, "number": stage.number, "title": SEALED_TITLE if sealed else stage.title, "teaser": stage.teaser, "emoji": stage.emoji,
+        "state": stage.state, "phase": stage.phase, "skills": stage.skills, "float": [] if sealed else stage.floating, "image": None if sealed else stage.thumbnail_data, "sealed": sealed,
         "role": role, "retake": stage.retake, "attempts": [attempt_view(attempt, photos) for attempt in attempts], "visit": visit_view(stage),
         "special": {key: stage.special.get(key) for key in ("kind", "key", "label", "occasion", "emoji", "master", "name", "part", "parts", "quote", "type", "district", "episode", "course")
                     if key in stage.special} if stage.special else None,
@@ -3858,16 +3958,18 @@ def lesson_view(stage: LearnStage) -> dict[str, Any] | None:
     if stage.phase != "ready" or not stage.recipe or not stage.lesson:
         return None
     recipe, lesson = stage.recipe, stage.lesson
-    notes: dict[str, str] = lesson.get("notes", {})
+    notes: dict[str, str] = lesson.get("notes", {})  # stations from before the ingredient book
+    keys = (lesson.get("reveal") or {}).get("items", [])
     cards: dict[int, list[dict[str, Any]]] = {}
     for card in lesson.get("cards", []):
         cards.setdefault(int(card["step"]), []).append({"kind": card["kind"], "title": card.get("title"), "text": card["text"]})
     return {
-        "title": recipe["title"], "emoji": stage.emoji, "description": lesson.get("description") or recipe["description"],
+        "title": recipe["title"], "emoji": stage.emoji, "description": lesson.get("description") or recipe["description"], "dish": recipe["description"],
         "minutes": recipe["total_time_minutes"], "kcal": recipe["calories"], "protein": round(recipe["protein_g"]),
         "difficulty": DIFFICULTY_LABELS.get(str(recipe["difficulty"]), "Mittel"), "servings": recipe["servings"],
         "goals": lesson.get("goals", []),
-        "ingredients": [{"name": item["name"], "amount": format_amount(item["amount"], item["unit"]), "isNew": str(index) in notes, "note": notes.get(str(index))}
+        "ingredients": [{"name": item["name"], "amount": format_amount(item["amount"], item["unit"]), "note": notes.get(str(index)),
+                         "key": keys[index] if index < len(keys) and keys[index] not in zutaten.NOT_INTRODUCED else None}
                         for index, item in enumerate(recipe["ingredients"])],
         "steps": [{"text": text, "cards": cards.get(index, [])} for index, text in enumerate(recipe["instructions"])],
         "glossary": lesson.get("glossary", []),
@@ -4310,30 +4412,57 @@ async def get_guestbook(session: AsyncSession = Depends(get_session), user: User
 
 @router.get("/lexicon")
 async def get_lexicon(session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
-    """Everything the lessons taught so far, over all worlds: the terms (glossary) and the new ingredients with their notes."""
+    """The terms all lessons taught so far, over all worlds. The ingredients have their own book (/ingredients)."""
     rows = (await session.execute(
-        select(LearnStage.id, LearnStage.title, LearnStage.emoji, LearnStage.lesson, LearnStage.recipe, LearnWorld.name)
+        select(LearnStage.id, LearnStage.title, LearnStage.emoji, LearnStage.lesson, LearnWorld.name)
         .join(LearnWorld, LearnWorld.id == LearnStage.world_id)
         .where(LearnWorld.user_id == user.id, LearnStage.phase == "ready", LearnStage.kind == "station")
         .order_by(LearnWorld.created_at, LearnStage.number)
     )).all()
     terms: dict[str, dict[str, Any]] = {}
-    ingredients: dict[str, dict[str, Any]] = {}
-    for stage_id, title, emoji, lesson, recipe, world_name in rows:
-        if not lesson:  # exams store a JSON null, which the SQL filter lets through
+    for stage_id, title, emoji, lesson, world_name in rows:
+        # Exams store a JSON null, which the SQL filter lets through; a dish nobody has revealed yet stays secret.
+        if not lesson or not (lesson.get("reveal") or {"opened": True})["opened"]:
             continue
         source = {"station": title, "emoji": emoji, "world": world_name, "stage_id": str(stage_id)}
         for entry in lesson.get("glossary", []):
             term = " ".join(str(entry.get("term", "")).split())
             if term and term.lower() not in terms:
                 terms[term.lower()] = {"term": term, "text": str(entry.get("text", "")).strip(), **source}
-        items = (recipe or {}).get("ingredients", [])
-        for index, note in (lesson.get("notes") or {}).items():
-            if str(index).isdigit() and int(index) < len(items):
-                name = " ".join(str(items[int(index)].get("name", "")).split())
-                if name and name.lower() not in ingredients:
-                    ingredients[name.lower()] = {"term": name, "text": str(note).strip(), **source}
-    return {"terms": list(terms.values()), "ingredients": list(ingredients.values())}
+    return {"terms": list(terms.values())}
+
+
+@router.get("/ingredients")
+async def get_pantry(background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """The ingredient book: everything that was introduced, with small pictures."""
+    rows = (await session.execute(
+        select(Ingredient.key, Ingredient.name, Ingredient.group, IngredientImage.thumbnail_data, IngredientImage.key)
+        .join(LearnPantry, LearnPantry.key == Ingredient.key).outerjoin(IngredientImage, IngredientImage.key == Ingredient.key)
+        .where(LearnPantry.user_id == user.id).order_by(Ingredient.name)
+    )).all()
+    if missing := zutaten.needs_paint([row[0] for row in rows if row[4] is None]):
+        background.add_task(zutaten.paint, missing)
+    if small := [row[0] for row in rows if row[4] is not None and row[3] is None]:
+        background.add_task(zutaten.fill_thumbnails, small)
+    return {"groups": [{"key": key, "name": name} for key, name in zutaten.GROUPS.items()],
+            "ingredients": [{"key": key, "name": name, "group": group, "image": image} for key, name, group, image, _ in rows]}
+
+
+@router.get("/ingredients/{key}")
+async def get_ingredient(key: str, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+    """One page of the book: the texts and the person's own dishes with this ingredient."""
+    entry = await session.get(Ingredient, key)
+    if entry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Diese Zutat steht nicht im Buch.")
+    image = await session.get(IngredientImage, key)
+    stages = (await session.execute(
+        select(LearnStage, LearnWorld.name).join(LearnWorld, LearnWorld.id == LearnStage.world_id)
+        .where(LearnWorld.user_id == user.id, LearnStage.phase == "ready", LearnStage.lesson.contains({"reveal": {"opened": True, "items": [key]}}))
+        .order_by(LearnStage.created_at.desc()).limit(30)
+    )).all()
+    return {"key": key, "name": entry.name, "description": entry.description, "why": entry.why, "fact": entry.fact, "image": image.image_data if image else None,
+            "dishes": [{"stage_id": str(stage.id), "title": stage.title, "emoji": stage.emoji, "image": stage.thumbnail_data, "world": world,
+                        "role": role_in(stage.lesson, key)} for stage, world in stages]}
 
 
 @router.delete("/worlds/{world_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -4369,14 +4498,33 @@ async def retry_planning(world_id: UUID, background: BackgroundTasks, session: A
 
 
 @router.get("/stages/{stage_id}")
-async def get_stage(stage_id: UUID, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
+async def get_stage(stage_id: UUID, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
     stage, _ = await load_stage(session, stage_id, user)
     attempts = list((await session.scalars(select(LearnAttempt).where(LearnAttempt.stage_id == stage.id).order_by(LearnAttempt.created_at))).all())
     due = due_exam(await load_profile(session, user.id)) if stage.kind == "exam" and stage.role is None else "region"
+    reveal = await reveal_view(session, stage, user.id, background)
     await session.commit()
-    return {**stage_view(stage, attempts, photos=True, due=due), "progress": stage.progress, "error": stage.error, "focus": stage.focus,
+    making = MAKING.get(stage.id) if stage.phase == "generating" else None
+    return {**stage_view(stage, attempts, photos=True, due=due), "reveal": reveal, "making": making.view() if making else None, "progress": stage.progress, "error": stage.error, "focus": stage.focus,
             "photo": stage.image_data, "lesson": lesson_view(stage), "exam": exam_view(stage, attempts), "saved": stage.saved_recipe_id is not None,
             "chat": stage.chat or []}
+
+
+@router.post("/stages/{stage_id}/reveal", status_code=status.HTTP_204_NO_CONTENT)
+async def advance_reveal(stage_id: UUID, request: RevealStep, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> None:
+    """open: the dish was revealed. learn: this ingredient was introduced. done: everything seen or skipped – the rest counts as introduced."""
+    stage, _ = await load_stage(session, stage_id, user)
+    stage = (await session.execute(select(LearnStage).where(LearnStage.id == stage.id).with_for_update().execution_options(populate_existing=True))).scalar_one()
+    reveal = reveal_of(stage)
+    if reveal is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Hier gibt es nichts zu enthüllen.")
+    learned = reveal["new"] if request.step == "done" else [request.key] if request.step == "learn" and request.key in reveal["new"] else []
+    if learned:
+        there = (await session.scalars(select(Ingredient.key).where(Ingredient.key.in_(learned)))).all()
+        if there:
+            await session.execute(insert(LearnPantry).values([{"user_id": user.id, "key": key} for key in there]).on_conflict_do_nothing())
+    stage.lesson = {**stage.lesson, "reveal": {**reveal, "opened": True, "done": reveal["done"] or request.step == "done"}}
+    await session.commit()
 
 
 @router.post("/stages/{stage_id}/generate", status_code=status.HTTP_202_ACCEPTED)

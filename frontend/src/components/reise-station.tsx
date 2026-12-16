@@ -15,6 +15,8 @@ import { ExamView } from "@/components/reise-exam";
 import { Submit } from "@/components/reise-submit";
 import { TastingLoader } from "@/components/reise-tasting";
 import { FridgeCheck, VisitBanner, VisitEntrance } from "@/components/reise-visit";
+import { IngredientOverlay } from "@/components/reise-ingredients";
+import { RevealShow } from "@/components/reise-reveal";
 import { RivalRematch } from "@/components/reise-rival";
 import { Attempts, BackButton, CyclingLine, DiveLayer, IngredientList, MetaLine, Point, Stars, ease, tint } from "@/components/reise-ui";
 import { ChatButton, ChatSheet } from "@/components/reise-chat";
@@ -71,6 +73,7 @@ const seenKey = (stageId: string) => `reise-visit-seen-${stageId}`;
 function firstSight(stage: StageDetail): StationVisit | null {
     const visit = stage.visit;
     if (!visit || !(stage.phase === "ready" || visit.task.waiting)) return null;
+    if (stage.reveal && !stage.reveal.done) return null;  // erst die Enthüllung, dann der Besuch
     try {
         if (window.localStorage.getItem(seenKey(stage.id))) return null;
         window.localStorage.setItem(seenKey(stage.id), "1");
@@ -95,6 +98,8 @@ export function StationView({ station, region, origin, radius, context, onClose,
     const [watching, setWatching] = useState<{ attempt: Attempt; replay: boolean } | null>(null);
     const [entrance, setEntrance] = useState<StationVisit | null>(null);
     const lastPhase = useRef<string | null>(null);
+    // Die Enthüllung läuft vom Laden bis „Zum Rezept“. Einmal begonnen, bleibt sie stehen, auch wenn der Server sie schon abhakt.
+    const [revealing, setRevealing] = useState(station.kind === "station" && (station.phase !== "ready" || station.sealed === true) && !station.visit?.task.waiting);
 
     useEffect(() => {
         let cancelled = false;
@@ -108,13 +113,21 @@ export function StationView({ station, region, origin, radius, context, onClose,
                 }
                 if (cancelled) return;
                 if (lastPhase.current === "generating" && stage.phase === "ready") success();
+                const { reveal } = stage;
+                if (reveal && !reveal.done && reveal.opened && reveal.new.every((item) => item.learned) && first) {
+                    // Beim letzten Mal kurz vor dem Ende abgebrochen: nichts mehr zu zeigen.
+                    reiseApi.reveal(station.id, "done").catch(() => {});
+                    stage = { ...stage, reveal: { ...reveal, done: true } };
+                }
+                if (stage.kind === "station" && (stage.phase === "generating" || stage.phase === "failed" || (stage.reveal && !stage.reveal.done))) setRevealing(true);
+                else if (first) setRevealing(false);  // z. B. der Kühlschrank-Check wartet noch auf sein Foto
                 if (stage.phase === "failed" && lastPhase.current !== "failed") warn();
                 lastPhase.current = stage.phase;
                 setDetail(stage);
                 setError(null);
                 const visit = firstSight(stage);
                 if (visit) setEntrance(visit);
-                if (stage.phase === "generating") timer = window.setTimeout(() => load(false), 1800);
+                if (stage.phase === "generating" || stage.reveal?.new.some((item) => item.painting)) timer = window.setTimeout(() => load(false), 1800);
             } catch (caught) {
                 if (!cancelled) setError(caught instanceof Error ? caught.message : "Die Station konnte nicht geladen werden.");
             }
@@ -142,7 +155,15 @@ export function StationView({ station, region, origin, radius, context, onClose,
         setRound((value) => value + 1);
     }
 
-    const ready = detail?.phase === "ready" && (detail.lesson || detail.exam) ? detail : null;
+    /** Die Enthüllung ist durch (oder übersprungen): jetzt kommt das Rezept – und ein angekündigter Besuch. */
+    function revealed() {
+        setRevealing(false);
+        reiseApi.reveal(station.id, "done").catch(() => {}).finally(() => setRound((value) => value + 1));
+    }
+
+    const ready = !revealing && detail?.phase === "ready" && (detail.lesson || detail.exam) ? detail : null;
+    const dish = detail?.phase === "ready" && detail.lesson ? { title: detail.lesson.title, description: detail.lesson.dish ?? detail.lesson.description, minutes: detail.lesson.minutes,
+        servings: detail.lesson.servings ?? 1, kcal: detail.lesson.kcal, image: detail.photo } : null;
     const waiting = detail?.phase === "planned" && detail.visit?.task.waiting ? detail.visit : null;
     const exam = station.kind === "exam";
     // Das Meisterstück eines Kochschul-Kurses bewertet der Meister selbst.
@@ -167,9 +188,16 @@ export function StationView({ station, region, origin, radius, context, onClose,
                     : <Kitchen key="kitchen" station={station} detail={detail} error={error ?? (detail?.phase === "failed" ? detail.error : null)} onRetry={retry} onClose={onClose} />}
             </AnimatePresence>
             {/* In der fertigen Station steht das Entfernen oben (unten liegt die feste Kochen-Leiste); hier, solange das Rezept entsteht. */}
-            {station.special?.kind === "extra" && station.state !== "done" && !(ready && ready.lesson)
+            {station.special?.kind === "extra" && station.state !== "done" && !revealing && !(ready && ready.lesson)
                 && <div className="mx-auto max-w-xl px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]"><RemoveExtra stageId={station.id} context={context} onRemoved={onClose} /></div>}
         </motion.div>
+        <AnimatePresence>
+            {revealing && <RevealShow key={`reveal-${round}`} making={detail?.making ?? null} dish={dish} reveal={detail?.reveal ?? null} tone={region.tone}
+                error={dish ? null : error ?? (detail?.phase === "failed" ? detail.error ?? "Das Gericht konnte nicht erstellt werden." : null)}
+                footer={station.special?.kind === "extra" && station.state !== "done" ? <RemoveExtra stageId={station.id} context={context} onRemoved={onClose} /> : null}
+                onOpened={() => { reiseApi.reveal(station.id, "open").catch(() => {}); }} onLearned={(key) => { reiseApi.reveal(station.id, "learn", key).catch(() => {}); }}
+                onDone={revealed} onClose={onClose} onRetry={retry} />}
+        </AnimatePresence>
         {/* Alte Verkostungen nochmal ansehen – oder einer laufenden Jury zusehen. */}
         <AnimatePresence>
             {watching && <TastingLoader key={watching.attempt.id} attemptId={watching.attempt.id} photo={watching.attempt.photo} tone={exam ? "var(--r-exam)" : region.tone}
@@ -245,6 +273,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
     const cooking = useCookingProgress(`reise-${stage.id}`, lesson.steps.length);
     useWakeLock(cooking.started && !cooking.finished);
     const [term, setTerm] = useState<string | null>(null);
+    const [ingredient, setIngredient] = useState<string | null>(null);
     const stars = stationStars(station);
     const isDone = station.state === "done";
     const tip = lastTip(station);
@@ -327,7 +356,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
                 <section className="mt-8" data-tut="zutaten">
                     <h2 className="flex items-baseline justify-between gap-3 font-display text-2xl font-semibold text-r-ink">Zutaten{lesson.servings && <span className="font-sans text-xs font-semibold text-r-muted">{lesson.servings === 1 ? "1 Portion" : `${lesson.servings} Portionen`}</span>}</h2>
                     <IngredientList items={lesson.ingredients} source={lesson.title} notify={context.notify} checked={cooking.checkedIngredients} onToggle={cooking.toggleIngredient}
-                        forge={{ title: lesson.title, servings: lesson.servings }} />
+                        forge={{ title: lesson.title, servings: lesson.servings }} onOpen={setIngredient} />
                 </section>
 
                 {tip && <section className="mt-8"><LessonCardView card={{ kind: "letztes", text: tip }} /></section>}
@@ -390,6 +419,8 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
             {stage.special?.kind === "imperium" && stage.special.type === "show" && stage.phase === "ready" && <ShowChatOverlay key="show-chat" stageId={stage.id} />}
             {chatOpen && <ChatSheet key="chat" stageId={stage.id} jury={station.special?.kind === "kurs" && station.special.name ? station.special.name : juryName(context.cleared)} master={station.special?.kind === "kurs" ? station.special.master ?? null : null} dish={lesson.title} messages={stage.chat ?? []} onMessages={onChat} onClose={() => setChatOpen(false)} />}
         </AnimatePresence>
+
+        <IngredientOverlay open={ingredient} onClose={() => setIngredient(null)} />
 
         <AnimatePresence>
             {submitting && <Submit key="submit" title={lesson.title} minutesHint={lesson.minutes} recipeType={context.recipeType} visit={stage.visit ?? null} onClose={() => setSubmitting(false)}

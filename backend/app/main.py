@@ -23,7 +23,6 @@ from app.imperium import router as imperium_router
 from app.kochschule import router as kochschule_router
 from app.restaurant import router as restaurant_router
 from app.shopping import router as shopping_router
-from app.vorschau import router as vorschau_router
 
 settings = get_settings()
 cors_origins = list(dict.fromkeys(settings.cors_origin_list))
@@ -84,7 +83,6 @@ app.include_router(reise_router)
 app.include_router(restaurant_router)
 app.include_router(kochschule_router)
 app.include_router(imperium_router)
-app.include_router(vorschau_router)
 app.include_router(forge_router)
 
 
