@@ -1,5 +1,5 @@
 import { eventApi as api } from "@/lib/events";
-import { AttemptDetail, ChatMessage, Cookbook, DishCard, Empire, EmpireStation, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, RestaurantDetail, School, ShowChat, SkillKey, SkinKey, StageDetail, Street, VisitKey, VisitResult, World, WorldCheck, WorldDraft, WorldSummary } from "@/lib/reise";
+import { AttemptDetail, ChatMessage, Cookbook, DishCard, Empire, ExtraIdea, EmpireStation, ExamInfo, GuestbookEntry, KitchenProfile, Lexicon, RestaurantDetail, School, ShowChat, SkillKey, SkinKey, StageDetail, Street, VisitKey, VisitResult, World, WorldCheck, WorldDraft, WorldLimits, WorldSummary } from "@/lib/reise";
 
 export type WorldAnswer = { id: string; question: string; answer: string | string[]; profile: "equipment" | null; options: string[] };
 export type ProfileInput = Pick<KitchenProfile, "allergies" | "dislikes" | "equipment" | "missing_equipment" | "chef">;
@@ -44,8 +44,13 @@ export const reiseApi = {
     setTheme: (worldId: string, text: string) => api<World>(`/reise/worlds/${worldId}/theme`, { method: "PUT", body: { text } }),
     /** Umstände der Welt in eigenen Worten (leer: herausnehmen). */
     setCircumstances: (worldId: string, text: string) => api<World>(`/reise/worlds/${worldId}/circumstances`, { method: "PUT", body: { text } }),
-    /** Extra-Station neben dem Pfad aus einem Wunsch (Reste, Lust, Anlass). */
-    addExtra: (worldId: string, text: string) => api<World>(`/reise/worlds/${worldId}/extra`, { method: "POST", body: { text } }),
+    /** Die Zahlen der Umstände von Hand: kcal von–bis, Protein mindestens, Minuten höchstens (ohne KI). */
+    setLimits: (worldId: string, limits: WorldLimits) => api<World>(`/reise/worlds/${worldId}/limits`, { method: "PUT", body: { limits } }),
+    /** Drei Vorschläge für eine Extra-Station aus dem, was weg muss (Text und/oder Kühlschrankfoto); exclude: schon gezeigte. */
+    extraIdeas: (worldId: string, body: { text: string; photo?: string; exclude?: string[] }) =>
+        api<{ have: string; ideas: ExtraIdea[] }>(`/reise/worlds/${worldId}/extra/ideas`, { method: "POST", body }),
+    /** Der gewählte Vorschlag wird zur Extra-Station neben dem Pfad. */
+    addExtra: (worldId: string, wish: string, idea: ExtraIdea) => api<World>(`/reise/worlds/${worldId}/extra`, { method: "POST", body: { wish, idea } }),
     clearTheme: (worldId: string) => api<World>(`/reise/worlds/${worldId}/theme`, { method: "DELETE" }),
     archive: (worldId: string, archived: boolean) => api<{ id: string; archived: boolean }>(`/reise/worlds/${worldId}/archive`, { method: "POST", body: { archived } }),
     lexicon: () => api<Lexicon>("/reise/lexicon"),

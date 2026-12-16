@@ -142,8 +142,8 @@ export const TUTORIALS: readonly Tutorial[] = [
     },
     {
         key: "extra", title: "Extra-Stationen und Umstände", trigger: "extra-wunsch", steps: [
-            { target: "extra-wunsch", text: "Reste im Kühlschrank oder Lust auf was Bestimmtes? Wünsch dir eine **Extra-Station** – neben dem Pfad, kostenlos." },
-            { target: "umstaende", text: "Und hier stehen deine **Umstände**, z. B. Cut oder Comfort Food. Ändern geht jederzeit – dein Lernstand bleibt.", optional: true },
+            { target: "extra-wunsch", text: "Muss im Kühlschrank was weg? Tipp aufs **+** an deiner Station: Du bekommst drei Vorschläge für eine **Extra-Station** – kostenlos, so oft du willst." },
+            { target: "umstaende", text: "Und hier stehen deine **Umstände**, z. B. Cut oder Comfort Food, mit einem Ziel pro Portion. Ändern geht jederzeit – dein Lernstand bleibt.", optional: true },
         ],
     },
     {

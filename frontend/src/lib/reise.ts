@@ -151,6 +151,8 @@ export type WorldSummary = {
     meal: string; tagline: string; rules: string[];
     /** Die Umstände in eigenen Worten (Cut, Aufbau, Comfort Food …): wirken auf die Gerichte, nicht auf den Lehrplan. */
     circumstances?: string;
+    /** Die Zahlen dazu, von Forge bei jedem Rezept nachgerechnet: kcal von–bis, Protein mindestens, Minuten höchstens. */
+    limits?: WorldLimits;
     /** meal, bowl, baking, cafe, drink oder cocktail – bestimmt die Skalen der Selbsteinschätzung. */
     recipe_type: string;
     /** Akzentfarbe aus der warmen Crave-Palette (WORLD_ACCENTS). */
@@ -190,9 +192,23 @@ export type World = WorldSummary & {
     /** Der Lehrplan der Welt, so weit er sichtbar ist: abgeschlossene Teile und nach dem Lehrplan die Wege (Hauptweg und
      *  Zweige) samt Vorschlägen für neue Zweige. Kommende Etappen bleiben im Nebel. Die Karte zeigt den Weg `active`. */
     course?: Course;
-    /** Offene Extra-Stationen neben dem Pfad, jede mit ihrer Neben-Region (für Farbe und Niveau). */
-    extras?: { region: Region; station: Station }[];
+    /** Extra-Stationen neben dem Pfad (offen und gekocht), jede mit ihrer Neben-Region; at: die Pfad-Station, an der sie hängt. */
+    extras?: { region: Region; station: Station; at?: string | null }[];
 };
+export type WorldLimits = { min_kcal?: number | null; max_kcal?: number | null; min_protein_g?: number | null; max_minutes?: number | null };
+/** Ein Vorschlag für eine Extra-Station: erst beim Antippen wird daraus eine Station. */
+export type ExtraIdea = { title: string; teaser: string; emoji: string; direction: string; skills: string[]; focus: string };
+/** Kurz, z. B. „500–700 kcal · ab 50 g Protein“. */
+export function limitsLine(limits?: WorldLimits) {
+    if (!limits) return "";
+    const parts: string[] = [];
+    if (limits.min_kcal && limits.max_kcal) parts.push(`${limits.min_kcal}–${limits.max_kcal} kcal`);
+    else if (limits.max_kcal) parts.push(`bis ${limits.max_kcal} kcal`);
+    else if (limits.min_kcal) parts.push(`ab ${limits.min_kcal} kcal`);
+    if (limits.min_protein_g) parts.push(`ab ${limits.min_protein_g} g Protein`);
+    if (limits.max_minutes) parts.push(`bis ${limits.max_minutes} Min.`);
+    return parts.join(" · ");
+}
 export type CourseOption = { title: string; emoji: string; text: string };
 /** Ein Weg der Welt nach dem Lehrplan: der Hauptweg (key null) oder ein Zweig mit eigenem Fortschritt ab der Abzweigung. */
 export type CoursePath = {

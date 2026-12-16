@@ -4,7 +4,7 @@
 
 import { MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Award, ChevronRight, Crown, Flag, GraduationCap, Lock, RotateCcw, ScrollText, Signpost, Sparkles, X } from "lucide-react";
+import { Award, ChevronRight, Crown, Flag, GraduationCap, Lock, Plus, RotateCcw, ScrollText, Signpost, Sparkles, X } from "lucide-react";
 
 import { celebrate, pop } from "@/lib/haptics";
 import { Chef, CoursePath, EXAM_TITLES, GOLD_SEAL, GearKey, Region, Station, World, examPassed, examType, gearItem, gearSrc, regionPerfect, shortDate, specialLabel, stationLabel, stationStars, visitorSrc } from "@/lib/reise";
@@ -16,6 +16,87 @@ import { RivalBadge } from "@/components/reise-rival";
 export type { Point };
 
 type MapNode = { station: Station; region: Region; x: number; y: number; size: number; order: number };
+/** Ein kleiner Kreis neben einer Station: eine Extra-Station oder das „+“, mit dem man sich eine wünscht. */
+type Satellite = { key: string; kind: "extra" | "wish"; node: MapNode | null; x: number; y: number; from: Point; anchor: string };
+
+const SAT = 48;
+type Box = { left: number; right: number; top: number; bottom: number };
+const boxOverlap = (x: number, y: number, r: number, box: Box) => {
+    const dx = Math.max(box.left - x, 0, x - box.right);
+    const dy = Math.max(box.top - y, 0, y - box.bottom);
+    return Math.max(0, r - Math.hypot(dx, dy));
+};
+const segmentDistance = (point: Point, a: Point, b: Point) => {
+    const length = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+    const t = length ? Math.max(0, Math.min(1, ((point.x - a.x) * (b.x - a.x) + (point.y - a.y) * (b.y - a.y)) / length)) : 0;
+    return Math.hypot(point.x - (a.x + t * (b.x - a.x)), point.y - (a.y + t * (b.y - a.y)));
+};
+
+/**
+ * Extra-Stationen hängen als kleine Kreise an einer Station: offene und das „+“ an der aktuellen, gekochte dort, wo sie
+ * gewünscht wurden. Jeder Kreis nimmt die freieste Stelle rund um seine Station: nicht auf anderen Stationen, Beschriftungen,
+ * dem Koch, dem Weg oder den Bannern, und nicht über den Rand.
+ */
+function placeSatellites(world: World, nodes: MapNode[], currentIndex: number, width: number, blocked: Box[]) {
+    const center = width / 2;
+    const anchorNode = nodes[currentIndex] ?? nodes[nodes.length - 1];
+    if (!anchorNode) return [];
+    const groups = new Map<number, { kind: "extra" | "wish"; node: MapNode | null }[]>();
+    const add = (index: number, item: { kind: "extra" | "wish"; node: MapNode | null }) => groups.set(index, [...(groups.get(index) ?? []), item]);
+    const anchorIndex = nodes.indexOf(anchorNode);
+    const extras = world.extras ?? [];
+    for (const item of extras.filter((extra) => extra.station.state !== "done")) add(anchorIndex, { kind: "extra", node: { station: item.station, region: item.region, x: 0, y: 0, size: SAT, order: -1 } });
+    add(anchorIndex, { kind: "wish", node: null });
+    for (const item of [...extras].filter((extra) => extra.station.state === "done").reverse()) {
+        const at = nodes.findIndex((node) => node.station.id === item.at);
+        add(at >= 0 ? at : anchorIndex, { kind: "extra", node: { station: item.station, region: item.region, x: 0, y: 0, size: SAT, order: -1 } });
+    }
+    // Beschriftungen und der Koch über der aktuellen Station sind belegt.
+    const labels: Box[] = nodes.map((node) => node.station.kind === "exam"
+        ? { left: node.x - 90, right: node.x + 90, top: node.y + node.size / 2, bottom: node.y + node.size / 2 + 52 }
+        : node.x > center + 4
+            ? { left: node.x - node.size / 2 - 146, right: node.x - node.size / 2 - 10, top: node.y - 34, bottom: node.y + 34 }
+            : { left: node.x + node.size / 2 + 10, right: node.x + node.size / 2 + 146, top: node.y - 34, bottom: node.y + 34 });
+    const avatar: Box = { left: anchorNode.x - 32, right: anchorNode.x + 32, top: anchorNode.y - anchorNode.size / 2 - 70, bottom: anchorNode.y - anchorNode.size / 2 + 12 };
+    const placed: Satellite[] = [];
+    for (const [index, items] of groups) {
+        const anchor = nodes[index];
+        const outer = anchor.x > center + 4 ? 1 : -1;
+        const neighbours = [nodes[index - 1], nodes[index + 1]].filter(Boolean);
+        // Erst auf der Außenseite (ohne Beschriftung), schräg nach unten und oben, dann weiter weg und um die Station herum.
+        const candidates = [0, 1].flatMap((ring) => [30, -30, 75, -75, 115, -115, 155, -155, 0].map((angle) => {
+            const radius = anchor.size / 2 + SAT / 2 + 18 + ring * 58;
+            const radians = (angle * Math.PI) / 180;
+            return { x: anchor.x + outer * Math.cos(radians) * radius, y: anchor.y + Math.sin(radians) * radius };
+        }));
+        for (const [position, item] of items.slice(0, 6).entries()) {
+            const penalty = (point: Point) => {
+                let sum = Math.max(0, SAT / 2 + 12 - point.x) + Math.max(0, point.x - (width - SAT / 2 - 12));
+                for (const node of nodes) sum += Math.max(0, node.size / 2 + SAT / 2 + 8 - Math.hypot(point.x - node.x, point.y - node.y));
+                for (const box of [...labels, avatar, ...blocked]) sum += boxOverlap(point.x, point.y, SAT / 2 + 4, box);
+                for (const other of placed) sum += Math.max(0, SAT + 16 - Math.hypot(point.x - other.x, point.y - other.y));
+                for (const neighbour of neighbours) sum += Math.max(0, SAT / 2 + 8 - segmentDistance(point, anchor, neighbour)) * 0.6;
+                return sum;
+            };
+            let best = candidates[0];
+            let bestPenalty = Infinity;
+            for (const candidate of candidates) {
+                const value = penalty(candidate);
+                if (value < bestPenalty - 0.5) { best = candidate; bestPenalty = value; }
+                if (value === 0) break;
+            }
+            // Wird es zu eng, bleiben ältere gekochte weg; offene und das „+“ stehen immer da.
+            if (bestPenalty > 24 && item.node?.station.state === "done" && position > 0) continue;
+            const direction = Math.hypot(best.x - anchor.x, best.y - anchor.y) || 1;
+            placed.push({
+                key: item.node?.station.id ?? `wish-${anchor.station.id}`, kind: item.kind, x: best.x, y: best.y, anchor: anchor.station.id,
+                node: item.node && { ...item.node, x: best.x, y: best.y },
+                from: { x: anchor.x + ((best.x - anchor.x) / direction) * (anchor.size / 2 + 3), y: anchor.y + ((best.y - anchor.y) / direction) * (anchor.size / 2 + 3) },
+            });
+        }
+    }
+    return placed;
+}
 
 const STEP = 118;
 /** Platz für Banner und Wahrzeichen am Anfang jeder Region; die Mitte des Banners liegt BANNER über dem Regionsbeginn. */
@@ -69,8 +150,13 @@ function layout(world: World, width: number) {
     const currentIndex = nodes.findIndex((node) => node.station.state === "current");
     // Leuchtender Weg bis zur aktuellen Station; ohne aktuelle (nächste Region wird geplant) bis zur letzten.
     const reached = currentIndex === -1 ? nodes.length + 1 : currentIndex + 2;
+    const blocked: Box[] = [
+        ...heads.map(({ up: value }) => ({ left: 0, right: width, top: flip(value) - 190, bottom: flip(value) + 50 })),
+        ...gates.map(({ up: value }) => ({ left: center - 95, right: center + 95, top: flip(value) - 70, bottom: flip(value) + 45 })),
+    ];
+    const satellites = placeSatellites(world, nodes, currentIndex, width, blocked);
     return {
-        height, nodes, points, currentIndex,
+        height, nodes, points, currentIndex, satellites,
         donePoints: points.slice(0, reached),
         heads: heads.map(({ region, up: value }) => ({ region, y: flip(value) })),
         bands: bands.map(({ region, from, to }) => ({ region, top: flip(to), bottom: flip(from) })),
@@ -97,7 +183,7 @@ function smoothPath(points: Point[]) {
 /** Feste Pseudo-Zufallszahl 0–1 – Deko soll bei jedem Render gleich liegen. */
 const seeded = (seed: number) => { const value = Math.sin(seed * 12.9898) * 43758.5453; return value - Math.floor(value); };
 
-export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, sparkle, onOpen, onRetryPlan }: {
+export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, sparkle, onOpen, onRetryPlan, onWish }: {
     world: World;
     /** Rang der Person: bestimmt das Porträt des Kochs auf der Karte. */
     rankIndex: number; chef: Chef;
@@ -110,6 +196,8 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
     sparkle: string | null;
     onOpen: (station: Station, region: Region, origin: Point) => void;
     onRetryPlan: () => void;
+    /** Das „+“ an der aktuellen Station: eine Extra-Station wünschen. */
+    onWish: () => void;
     /** Nach einem Abschluss: eine der vorgeschlagenen Spezialisierungen wählen. */
 }) {
     const reduceMotion = useReducedMotion();
@@ -155,6 +243,9 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
     const hopFrom = previous ?? { x: width / 2, y: map.startY };
     const dx = current ? hopFrom.x - current.x : 0;
     const dy = current ? hopFrom.y - current.y : 0;
+
+    // An Stationen mit Extra-Kreisen schweben keine Zutaten: der Platz gehört den Kreisen.
+    const crowded = new Set(map.satellites.map((satellite) => satellite.anchor));
 
     function open(event: MouseEvent<HTMLButtonElement>, node: MapNode) {
         const rect = event.currentTarget.getBoundingClientRect();
@@ -233,6 +324,9 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
                         style={{ filter: "drop-shadow(0 0 6px var(--r-accent))" }}
                         initial={{ pathLength: reduceMotion ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.6, ease }} />
                 </>}
+            {/* Extra-Stationen hängen an ihrer Station: ein kurzer gestrichelter Faden. */}
+            {map.satellites.map((satellite) => <line key={satellite.key} x1={satellite.from.x} y1={satellite.from.y} x2={satellite.x} y2={satellite.y}
+                stroke="var(--r-accent)" strokeOpacity={satellite.node?.station.state === "done" ? 0.35 : 0.6} strokeWidth={2} strokeDasharray="3 5" strokeLinecap="round" />)}
         </svg>
 
         {/* Start */}
@@ -253,7 +347,11 @@ export function ReiseMap({ world, rankIndex, chef, gear, arrivedFrom, shaking, s
 
         {/* Stationen */}
         {map.nodes.map((node) => <StationNode key={node.station.id} node={node} center={width / 2} shaking={shaking === node.station.id}
-            sparkle={sparkle === node.station.id} onClick={(event) => open(event, node)} />)}
+            sparkle={sparkle === node.station.id} crowded={crowded.has(node.station.id)} onClick={(event) => open(event, node)} />)}
+
+        {/* Extra-Stationen und das „+“ als kleine Kreise an ihrer Station */}
+        {map.satellites.map((satellite) => <SatelliteNode key={satellite.key} satellite={satellite} onWish={onWish}
+            onOpen={(event) => { if (satellite.node) open(event, satellite.node); }} />)}
 
         {/* Avatar: hüpft von der letzten Station auf die aktuelle */}
         {current && <motion.div key={`${world.id}-${current.station.id}`} className="pointer-events-none absolute z-20" style={{ left: current.x - 26, top: current.y - current.size / 2 - 66 }}
@@ -453,7 +551,30 @@ function Gate({ y, open, gold }: { y: number; open: boolean; gold: boolean }) {
     </div>;
 }
 
-function StationNode({ node, center, shaking, sparkle, onClick }: { node: MapNode; center: number; shaking: boolean; sparkle: boolean; onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
+function SatelliteNode({ satellite, onOpen, onWish }: { satellite: Satellite; onOpen: (event: MouseEvent<HTMLButtonElement>) => void; onWish: () => void }) {
+    const reduceMotion = useReducedMotion();
+    const style = { left: satellite.x - SAT / 2, top: satellite.y - SAT / 2, width: SAT, height: SAT };
+    const appear = { initial: reduceMotion ? false : { opacity: 0, scale: 0.4 }, whileInView: { opacity: 1, scale: 1 }, viewport: { once: true, margin: "-20px" },
+        transition: { type: "spring" as const, stiffness: 320, damping: 18, delay: 0.25 } };
+    if (satellite.kind === "wish" || !satellite.node) return <motion.button type="button" data-tut="extra-wunsch" onClick={() => { pop(); onWish(); }} whileTap={{ scale: 0.88 }}
+        aria-label="Extra-Station: Was muss weg? Drei Vorschläge holen" style={style} {...appear}
+        className="absolute z-10 grid place-items-center rounded-full border-2 border-dashed border-r-accent/70 bg-r-raised/90 text-r-accent shadow-[0_8px_20px_-8px_rgba(0,0,0,0.7)] backdrop-blur-sm">
+        <Plus size={22} strokeWidth={2.4} aria-hidden="true" />
+    </motion.button>;
+    const { station } = satellite.node;
+    const done = station.state === "done";
+    const stars = stationStars(station);
+    return <motion.div className="absolute z-10" style={style} {...appear}>
+        <motion.button type="button" onClick={onOpen} whileTap={{ scale: 0.88 }} aria-label={`Extra-Station: ${station.title}${done ? `, gekocht${stars ? `, ${stars} Sterne` : ""}` : ", offen"}`}
+            className={`block h-full w-full rounded-full p-[2.5px] shadow-[0_8px_20px_-8px_rgba(0,0,0,0.7)] ${done ? "bg-r-gold/70" : "bg-r-accent"}`}>
+            <Plate emoji={station.emoji} image={station.image} size={SAT} />
+        </motion.button>
+        <span aria-hidden="true" className="pointer-events-none absolute -top-1.5 -right-1.5 grid h-5 w-5 place-items-center rounded-full border border-r-gold/60 bg-r-raised text-[11px] leading-none">✨</span>
+        {done && stars > 0 && <span className="pointer-events-none absolute top-full left-1/2 mt-0.5 -translate-x-1/2 drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]"><Stars count={stars} size={9} /></span>}
+    </motion.div>;
+}
+
+function StationNode({ node, center, shaking, sparkle, crowded, onClick }: { node: MapNode; center: number; shaking: boolean; sparkle: boolean; crowded: boolean; onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
     const reduceMotion = useReducedMotion();
     const { station, x, y, size } = node;
     const generated = station.phase === "ready";
@@ -521,7 +642,7 @@ function StationNode({ node, center, shaking, sparkle, onClick }: { node: MapNod
         </motion.span>}
 
         {/* Schlüsselzutaten schweben versetzt neben dem Teller – auf der Seite ohne Beschriftung */}
-        {!exam && !locked && (!isCurrent || generated) && station.float?.slice(0, 2).map((emoji, index) => {
+        {!exam && !locked && !crowded && (!isCurrent || generated) && station.float?.slice(0, 2).map((emoji, index) => {
             const side = labelLeft ? 1 : -1;
             const glyph = index === 0 ? 26 : 20;
             return <motion.span key={emoji} aria-hidden="true" className="pointer-events-none absolute leading-none drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)] select-none"

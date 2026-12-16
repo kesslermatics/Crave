@@ -16,7 +16,7 @@ import { StationContext, StationView } from "@/components/reise-station";
 import { TastingLoader } from "@/components/reise-tasting";
 import { Guestbook } from "@/components/reise-visit";
 import { ThemeForm } from "@/components/reise-theme";
-import { CircumstancesForm, ExtraForm } from "@/components/reise-extra";
+import { CircumstancesForm, ExtraForm, LimitsForm } from "@/components/reise-extra";
 import { SaffronBar, SaffronIcon, SaffronProvider, useSaffron } from "@/components/reise-saffron";
 import { Shop } from "@/components/reise-shop";
 import { ForkCard, Milestones, NewBranch, PathBar } from "@/components/reise-course";
@@ -528,15 +528,6 @@ function ReiseApp() {
                                         {shownWorld.course?.fork != null && shownWorld.course.paths.length === 1 && !forkLater.includes(shownWorld.id)
                                             && <ForkCard key="fork" course={shownWorld.course} onOpen={openBranchSheet} onLater={() => forkLaterFor(shownWorld.id)} />}
                                     </AnimatePresence>
-                                    {/* Extra-Stationen: ein Wunsch neben dem Pfad, kostenlos; offene stehen darunter und öffnen sich direkt. */}
-                                    <div className="mt-4 space-y-2">
-                                        <div data-tut="extra-wunsch"><Notice color="var(--r-accent)" icon={<Sparkles size={20} aria-hidden="true" />} title="Extra-Station wünschen"
-                                            text="Reste, Lust oder ein Anlass – eine eigene Station neben dem Pfad." onClick={() => setSheet("extra")} /></div>
-                                        {extraStations.map((item) => <Notice key={item.station.id} color="var(--r-accent)"
-                                            icon={<span className="block text-2xl leading-none" aria-hidden="true">{item.station.emoji}</span>}
-                                            title={item.station.title} text={`Extra-Station · ${item.station.teaser}`}
-                                            onClick={() => { dive(); openLayer({ kind: "station", stationId: item.station.id, origin: screenCenter(), radius: coverRadius(screenCenter()) }); }} />)}
-                                    </div>
                                     {(shownWorld.holiday || wishTarget) && <div className="mt-4 space-y-2">
                                         {shownWorld.holiday && <div data-tut="feiertag"><Notice color="var(--r-gold)"
                                             icon={<motion.span animate={{ rotate: [0, -10, 10, -6, 0] }} transition={{ duration: 1.2, repeat: Infinity, repeatDelay: 2.4 }} className="block text-2xl" aria-hidden="true">{shownWorld.holiday.emoji}</motion.span>}
@@ -548,7 +539,7 @@ function ReiseApp() {
                                 <div className="mx-auto max-w-2xl pb-[calc(5rem+env(safe-area-inset-bottom))]">
                                     {/* Jeder Weg ist eine eigene Karte: Beim Umschalten blendet sie neu ein. */}
                                     <motion.div key={`${shownWorld.id}-${shownWorld.course?.active ?? "main"}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, ease }}>
-                                        <ReiseMap world={shownWorld} rankIndex={progress.index} chef={chef} gear={latestGear} arrivedFrom={arrivedFrom} shaking={shaking} sparkle={sparkle} onOpen={onOpen} onRetryPlan={retryPlan} />
+                                        <ReiseMap world={shownWorld} rankIndex={progress.index} chef={chef} gear={latestGear} arrivedFrom={arrivedFrom} shaking={shaking} sparkle={sparkle} onOpen={onOpen} onRetryPlan={retryPlan} onWish={() => setSheet("extra")} />
                                     </motion.div>
                                 </div>
                             </>}
@@ -686,9 +677,10 @@ function ReiseApp() {
                 </Sheet>}
                 {sheet === "circumstances" && shownWorld && <Sheet key="circumstances" title="Umstände der Welt" onClose={() => setSheet(null)}>
                     <CircumstancesForm world={shownWorld} onChanged={themed} />
+                    <LimitsForm world={shownWorld} onChanged={themed} />
                 </Sheet>}
                 {sheet === "extra" && shownWorld && <Sheet key="extra" title="Extra-Station" onClose={() => setSheet(null)}>
-                    <ExtraForm world={shownWorld} onAdded={(next) => themed(next, "Deine Extra-Station ist da – sie steht oben bei deiner Welt.")} />
+                    <ExtraForm world={shownWorld} onAdded={(next) => themed(next, "Deine Extra-Station ist da – sie hängt an deiner aktuellen Station.")} />
                 </Sheet>}
                 {sheet === "theme" && shownWorld && <Sheet key="theme" title="Thema der Welt" onClose={() => setSheet(null)}>
                     <ThemeForm world={shownWorld} onChanged={themed} />
