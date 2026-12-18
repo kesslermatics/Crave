@@ -1,4 +1,4 @@
-"""Send a recipe's ingredients to Forge (14.12.2026).
+"""Send a recipe's ingredients to Forge (14.12.2026); read what is still open of today's targets (18.12.2026).
 
 Forge is the user's training and nutrition app on its own backend and accounts. Crave's backend calls it with a shared
 secret and the user's e-mail; Forge puts the recipe into the inbox of the Forge account with that e-mail (its username,
@@ -114,3 +114,36 @@ async def send_recipe(payload: ForgeRecipe, user: User = Depends(get_current_use
         logger.warning("Forge refused a recipe: %s %s", response.status_code, response.text[:300])
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Forge hat das Rezept nicht angenommen.")
     return {"ok": True}
+
+
+async def remaining_today(user: User) -> dict:
+    """Today's targets minus what is tracked in Forge, and which meals are tracked already.
+
+    ``remaining`` is null while no targets are set in Forge. Errors are German messages for the user."""
+    email = user.email.strip().lower()
+    try:
+        response = await post_to_forge("/api/integrations/crave/remaining", {"email": email})
+    except httpx.HTTPError:
+        logger.warning("Reading the open nutrition from Forge failed", exc_info=True)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Forge ist gerade nicht erreichbar.") from None
+    if response.status_code == 404:
+        _status_cache.pop(email, None)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Zu deiner E-Mail gibt es kein Forge-Konto.")
+    try:
+        if response.status_code != 200:
+            raise ValueError(response.status_code)
+        data = response.json()
+        return {
+            "date": str(data["date"]), "time": str(data["time"]),
+            "remaining": {key: int(data["remaining"][key]) for key in ("kcal", "protein", "carbs", "fat")} if data.get("remaining") else None,
+            "meals": [{"name": str(meal["name"]), "tracked": bool(meal["tracked"])} for meal in data.get("meals", [])][:12],
+        }
+    except (ValueError, KeyError, TypeError):
+        logger.warning("Forge answered the open nutrition with %s %s", response.status_code, response.text[:300])
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Forge hat keine offenen Nährwerte geliefert.") from None
+
+
+@router.get("/remaining")
+async def read_remaining(user: User = Depends(get_current_user)) -> dict:
+    """For the checkbox on the start page: the numbers a suggestion would be fitted to."""
+    return await remaining_today(user)

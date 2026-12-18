@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import get_current_user
 from app.config import get_settings
 from app.db import get_session
+from app.forge import remaining_today
 from app.models import RecipeSuggestionHistory, User
 from app.nutrition import with_nutrition
 from app.recipe_enums import RecipeType, ShoppingSection
@@ -71,6 +72,8 @@ class RecipeSuggestionRequest(BaseModel):
     load_more: bool = False
     exclude_titles: list[str] = Field(default_factory=list, max_length=100)
     images: list[str] = Field(default_factory=list, max_length=MAX_SUGGESTION_IMAGES)
+    # Fit the dishes to what is still open of today's targets in Forge; the rest of the search keeps it.
+    fit_forge: bool = False
 
     @field_validator("images")
     @classmethod
@@ -88,7 +91,7 @@ class RecipeSuggestionRequest(BaseModel):
     @model_validator(mode="after")
     def require_prompt_or_images(self):
         self.prompt = self.prompt.strip()
-        if not self.load_more and not self.images and len(self.prompt) < 8:
+        if not self.load_more and not self.images and not self.fit_forge and len(self.prompt) < 8:
             raise ValueError("Beschreibe kurz deinen Wunsch oder füge ein Foto deiner Zutaten hinzu.")
         return self
 
@@ -97,6 +100,28 @@ class RecipeSuggestionsResponse(BaseModel):
     history_id: UUID
     recipes: list[RecipeCreate] = Field(min_length=2, max_length=2)
     detected_ingredients: list[str] = Field(default_factory=list)
+    # What was still open in Forge when the round was made (only when the search fits it).
+    forge: dict[str, Any] | None = None
+
+
+FORGE_TITLE = "Passend zu deinen offenen Nährwerten"
+
+
+def forge_guidance(forge_open: dict[str, Any]) -> str:
+    """Today's open numbers from Forge as a few sentences; the model judges how much of it one meal should take."""
+    left = forge_open["remaining"]
+    tracked = [meal["name"] for meal in forge_open["meals"] if meal["tracked"]]
+    untracked = [meal["name"] for meal in forge_open["meals"] if not meal["tracked"]]
+    text = (f"Der Nutzer trackt seine Ernährung in Forge. Von seinen heutigen Tageszielen ist um {forge_open['time']} Uhr noch offen: "
+            f"{left['kcal']} kcal, {left['protein']} g Protein, {left['carbs']} g Kohlenhydrate, {left['fat']} g Fett.")
+    if any(value < 0 for value in left.values()):
+        text += " Ein negativer Wert heißt, dieses Ziel ist schon überschritten."
+    if tracked:
+        text += f" Schon getrackt: {', '.join(tracked)}."
+    if untracked:
+        text += f" Noch nicht getrackt: {', '.join(untracked)}."
+    return text + (" Eine Portion soll gut in diesen Rest passen: nicht darüber, und wenn danach noch Mahlzeiten kommen, nur ein passender Teil davon. "
+                   "Richte das Gericht vor allem nach dem aus, was am meisten fehlt.")
 
 
 class SuggestionHistorySummary(BaseModel):
@@ -788,9 +813,22 @@ async def generate_recipe_suggestions(
         if known_ingredients
         else ""
     )
-    user_wish = request.prompt or "Kein zusätzlicher Text – schlage passende Gerichte aus den Zutaten vor."
+    # "Weitere Ideen" belong to the same round and keep its numbers; a new round asks Forge again.
+    if request.load_more:
+        forge_open = history.iterations[-1].get("forge") if history is not None and history.iterations else None
+    elif request.fit_forge or any(item.get("forge") for item in (history.iterations if history is not None else [])):
+        forge_open = await remaining_today(user)
+        if forge_open["remaining"] is None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="In Forge sind noch keine Tagesziele hinterlegt.")
+    else:
+        forge_open = None
+    nutrition_guidance = forge_guidance(forge_open) if forge_open else ""
+    user_wish = request.prompt or (
+        "Kein zusätzlicher Text – schlage passende Gerichte aus den Zutaten vor." if request.images
+        else "Kein zusätzlicher Text – schlage Gerichte vor, die zu den offenen Nährwerten passen."
+    )
     prompt = f"""Du bist der kulinarische Ideengeber für die deutsche Koch-App Crave.
-Erstelle exakt zwei unterschiedliche, realistische Rezeptvorschläge als valides JSON-Objekt mit den Schlüsseln "detected_ingredients" und "recipes". {photo_guidance} {ingredient_context} Jeder Eintrag in "recipes" muss vollständig und sofort speicherbar sein. {RECIPE_TYPE_GUIDANCE} {APPLIANCE_GUIDANCE}
+Erstelle exakt zwei unterschiedliche, realistische Rezeptvorschläge als valides JSON-Objekt mit den Schlüsseln "detected_ingredients" und "recipes". {photo_guidance} {ingredient_context} {nutrition_guidance} Jeder Eintrag in "recipes" muss vollständig und sofort speicherbar sein. {RECIPE_TYPE_GUIDANCE} {APPLIANCE_GUIDANCE}
 {RECIPE_DETAILS_GUIDANCE}
 {STEP_AMOUNT_GUIDANCE}
 {json_format_instruction(GeneratedRecipeSuggestions)}
@@ -809,7 +847,8 @@ Nutzerwunsch: {user_wish}"""
         serialised_recipes = [recipe.model_dump(mode="json") for recipe in recipes]
         detected = [name.strip() for name in suggestions.detected_ingredients if name.strip()] if request.images else []
         if history is None:
-            history = RecipeSuggestionHistory(user_id=user.id, title=request.prompt or "Rezepte aus deinen Fotos", iterations=[])
+            title = request.prompt or ("Rezepte aus deinen Fotos" if request.images else FORGE_TITLE)
+            history = RecipeSuggestionHistory(user_id=user.id, title=title, iterations=[])
             session.add(history)
         if request.load_more:
             iterations = [*history.iterations]
@@ -819,10 +858,13 @@ Nutzerwunsch: {user_wish}"""
             history.iterations = iterations
         else:
             # Photos themselves are not stored; only what was recognised on them.
-            history.iterations = [*history.iterations, {"prompt": request.prompt, "recipes": serialised_recipes, "detected_ingredients": detected, "photo_count": len(request.images)}]
+            history.iterations = [*history.iterations, {
+                "prompt": request.prompt, "recipes": serialised_recipes, "detected_ingredients": detected, "photo_count": len(request.images),
+                **({"forge": forge_open} if forge_open else {}),
+            }]
         await session.commit()
         await session.refresh(history)
-        return RecipeSuggestionsResponse(history_id=history.id, recipes=recipes, detected_ingredients=detected)
+        return RecipeSuggestionsResponse(history_id=history.id, recipes=recipes, detected_ingredients=detected, forge=forge_open)
     except ValidationError as error:
         logger.warning("Recipe suggestions violated the recipe schema: %s", error.errors())
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Die KI hat unvollständige Rezeptdaten zurückgegeben. Bitte versuche es noch einmal.") from None

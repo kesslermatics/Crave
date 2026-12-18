@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion, type Transition } from "framer-motion";
-import { ArrowUpRight, Camera, ChevronDown, Clock3, History, Plus, RotateCcw } from "lucide-react";
+import { ArrowUpRight, Camera, Check, ChevronDown, Clock3, History, Plus, RotateCcw, Scale } from "lucide-react";
 
 import { ApplianceBadge } from "@/components/appliance-badge";
 import { LoadingIndicator } from "@/components/loading-indicator";
@@ -14,17 +14,20 @@ import { MIN_PROMPT_LENGTH, SuggestionComposer } from "@/components/suggestion-c
 import { Toast, toastActionClass, useToast } from "@/components/toast";
 import { apiUrl } from "@/lib/api";
 import { formatDuration } from "@/lib/duration";
+import { forgeAvailable, forgeRemaining, openNumbersText, type ForgeOpen } from "@/lib/forge";
 import { success, tick, warn } from "@/lib/haptics";
 import { DIFFICULTY_LABELS } from "@/lib/recipe-details";
 import { recipeTypeInfo } from "@/lib/recipe-types";
 
 type Suggestion = { title: string; description: string; recipe_type: string; total_time_minutes: number; calories: number; protein_g: number; carbs_g: number; fat_g: number; tags: string[]; servings: number; difficulty: string; ingredients: { name: string; amount: number; unit: string }[]; instructions: string[]; details: Record<string, unknown>; is_ai_generated: boolean; image_data: string | null; appliance?: string };
-type Iteration = { prompt: string; recipes: Suggestion[]; detected_ingredients?: string[]; photo_count?: number };
+type Iteration = { prompt: string; recipes: Suggestion[]; detected_ingredients?: string[]; photo_count?: number; forge?: ForgeOpen | null };
 type SearchHistory = { id: string; title: string; created_at: string; updated_at: string; iteration_count: number };
 type SearchHistoryDetail = SearchHistory & { iterations: Iteration[] };
 type StoredSuggestionSession = { history: Iteration[]; activeIteration: number; currentSessionId: string | null };
 type RequestKind = "new" | "refine" | "more";
-type Pending = { kind: RequestKind; prompt: string; photoCount: number };
+type Pending = { kind: RequestKind; prompt: string; photoCount: number; forge: boolean };
+/** Die Checkbox „Passend zu meinen offenen Nährwerten“: Was Forge gerade als offen meldet. */
+type ForgeFit = { state: "off" } | { state: "loading" } | { state: "on"; open: ForgeOpen } | { state: "error"; message: string };
 /** `at`: wo die Meldung erscheint – direkt bei der Aktion, die sie ausgelöst hat. */
 type Notice = { message: string; at: "composer" | "more" | "history"; tone: "error" | "hint"; retryable?: boolean };
 
@@ -36,6 +39,7 @@ const thinkingSteps = {
     text: ["Crave liest deinen Wunsch…", "Stöbert durch passende Gerichte…", "Rechnet die Nährwerte durch…", "Feilt an den Details…"],
     photos: ["Crave schaut sich deine Fotos an…", "Erkennt die Zutaten…", "Überlegt, was daraus werden kann…", "Feilt an den Details…"],
     refine: ["Crave liest deinen neuen Wunsch…", "Gleicht ihn mit den bisherigen Runden ab…", "Stöbert durch passende Gerichte…", "Feilt an den Details…"],
+    forge: ["Crave schaut in Forge, was heute noch offen ist…", "Sucht Gerichte, die in den Rest passen…", "Rechnet die Nährwerte durch…", "Feilt an den Details…"],
 };
 const THINKING_STEP_MS = 2400;
 /** So lange klappt eine Runde zu – erst danach stimmt die Scrollposition der nächsten. */
@@ -50,8 +54,8 @@ const leave = { opacity: 0, y: -8, transition: { duration: 0.16 } };
 const headerAction = "flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-bark transition hover:bg-espresso/[0.05] hover:text-espresso active:scale-95 active:bg-espresso/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-40";
 const eyebrow = "text-[11px] font-semibold tracking-[0.2em] text-caramel";
 
-function roundTitle(iteration: Pick<Iteration, "prompt" | "photo_count">) {
-    return iteration.prompt || (iteration.photo_count ? "Aus deinen Fotos" : "Ohne Beschreibung");
+function roundTitle(iteration: Pick<Iteration, "prompt" | "photo_count" | "forge">) {
+    return iteration.prompt || (iteration.photo_count ? "Aus deinen Fotos" : iteration.forge ? "Passend zu deinen offenen Nährwerten" : "Ohne Beschreibung");
 }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -70,10 +74,18 @@ export function HomeSuggestions() {
     const [hasRestoredSession, setHasRestoredSession] = useState(false);
     const [notice, setNotice] = useState<Notice | null>(null);
     const [historyAttempt, setHistoryAttempt] = useState(0);
+    const [hasForge, setHasForge] = useState(false);
+    const [forgeFit, setForgeFit] = useState<ForgeFit>({ state: "off" });
     const scrollTimer = useRef<number | null>(null);
     const historyToLoad = searchParams.get("history");
 
     useEffect(() => () => { if (scrollTimer.current) window.clearTimeout(scrollTimer.current); }, []);
+
+    useEffect(() => {
+        let active = true;
+        forgeAvailable().then((available) => { if (active) setHasForge(available); });
+        return () => { active = false; };
+    }, []);
 
     useEffect(() => {
         let saved: StoredSuggestionSession | null = null;
@@ -137,7 +149,9 @@ export function HomeSuggestions() {
         const lastRound = history[history.length - 1];
         const text = kind === "more" ? lastRound?.prompt ?? "" : prompt.trim();
         const photos = kind === "more" ? [] : images;
-        if (kind !== "more" && text.length < MIN_PROMPT_LENGTH && photos.length === 0) {
+        const fitForge = kind === "new" && forgeFit.state === "on";
+        if (kind === "new" && forgeFit.state === "loading") return;
+        if (kind !== "more" && !fitForge && text.length < MIN_PROMPT_LENGTH && photos.length === 0) {
             warn();
             setNotice({ message: "Beschreibe kurz, worauf du Lust hast – oder füge ein Foto deiner Zutaten hinzu.", at: "composer", tone: "hint" });
             return;
@@ -145,7 +159,7 @@ export function HomeSuggestions() {
         tick();
         hideToast();
         setNotice(null);
-        setPending({ kind, prompt: text, photoCount: photos.length });
+        setPending({ kind, prompt: text, photoCount: photos.length, forge: fitForge || (kind !== "new" && history.some((round) => round.forge)) });
         // Tastatur schließen: Dann sieht man, wie die Ideen entstehen.
         if (kind !== "more" && document.activeElement instanceof HTMLElement) document.activeElement.blur();
         if (kind === "refine") { setActiveIteration(history.length); scrollToRound(history.length); }
@@ -154,11 +168,11 @@ export function HomeSuggestions() {
             const response = await fetch(`${apiUrl}/ai/recipe-suggestions`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ prompt: text, history_id: kind === "new" ? null : currentSessionId, load_more: kind === "more", exclude_titles: kind === "more" ? lastRound?.recipes.map((recipe) => recipe.title) ?? [] : [], images: photos }),
+                body: JSON.stringify({ prompt: text, history_id: kind === "new" ? null : currentSessionId, load_more: kind === "more", exclude_titles: kind === "more" ? lastRound?.recipes.map((recipe) => recipe.title) ?? [] : [], images: photos, fit_forge: fitForge }),
             });
-            const result: { history_id?: string; recipes?: Suggestion[]; detected_ingredients?: string[]; detail?: unknown } = await response.json().catch(() => ({}));
+            const result: { history_id?: string; recipes?: Suggestion[]; detected_ingredients?: string[]; forge?: ForgeOpen | null; detail?: unknown } = await response.json().catch(() => ({}));
             if (!response.ok || !result.history_id || !result.recipes || result.recipes.length < 1) throw new Error(typeof result.detail === "string" ? result.detail : "Die Rezeptideen konnten nicht erstellt werden.");
-            const round: Iteration = { prompt: text, recipes: result.recipes, detected_ingredients: result.detected_ingredients ?? [], photo_count: photos.length };
+            const round: Iteration = { prompt: text, recipes: result.recipes, detected_ingredients: result.detected_ingredients ?? [], photo_count: photos.length, forge: result.forge ?? null };
             // „Weitere Ideen“ ergänzt im Backend immer die letzte Runde.
             const nextIterations = kind === "more" ? history.map((entry, index) => index === history.length - 1 ? { ...entry, recipes: [...entry.recipes, ...result.recipes!] } : entry) : kind === "new" ? [round] : [...history, round];
             setHistory(nextIterations);
@@ -174,6 +188,7 @@ export function HomeSuggestions() {
                 scrollToRound(nextIterations.length - 1, true);
             }
             if (kind !== "more") { setPrompt(""); setImages([]); }
+            if (kind === "new") setForgeFit({ state: "off" });
         } catch (caught) {
             warn();
             // Alles zugeklappt lassen: So rücken Eingabefeld und Meldung genau dorthin, wo die Runde entstehen sollte.
@@ -208,6 +223,22 @@ export function HomeSuggestions() {
         tick();
         sessionStorage.setItem("crave_selected_suggestion", JSON.stringify(iteration.recipes[index]));
         router.push("/suggestions/auswahl");
+    }
+
+    /** Beim Ankreuzen fragt Crave Forge sofort: So sieht man, wonach gesucht wird, bevor es losgeht. */
+    async function toggleForgeFit() {
+        tick();
+        if (notice?.at === "composer") setNotice(null);
+        if (forgeFit.state === "on" || forgeFit.state === "loading") { setForgeFit({ state: "off" }); return; }
+        setForgeFit({ state: "loading" });
+        try {
+            const open = await forgeRemaining();
+            setForgeFit((current) => current.state !== "loading" ? current
+                : open.remaining ? { state: "on", open } : { state: "error", message: "In Forge sind noch keine Tagesziele hinterlegt." });
+        } catch (caught) {
+            warn();
+            setForgeFit((current) => current.state !== "loading" ? current : { state: "error", message: caught instanceof Error ? caught.message : "Forge ist gerade nicht erreichbar." });
+        }
     }
 
     function changePrompt(value: string) {
@@ -256,15 +287,21 @@ export function HomeSuggestions() {
                         <motion.h1 {...rise(0)} className="mt-1 text-[2.5rem] leading-[1.04] font-semibold tracking-[-0.05em] text-balance text-espresso sm:text-5xl">Sag Crave, wie sich dein Essen anfühlen soll.</motion.h1>
                         <motion.p {...rise(1)} className="mt-3 max-w-md text-sm leading-6 text-bark sm:text-base sm:leading-7">Beschreibe deinen Wunsch oder fotografiere, was du im Kühlschrank hast.</motion.p>
                         <motion.div {...rise(2)} className="mt-7">
-                            <SuggestionComposer {...composerProps} onSubmit={() => submit("new")} isLoading={pending?.kind === "new"}
-                                placeholder="z. B. etwas Warmes, Cremiges mit viel Gemüse…" submitLabel="2 Ideen finden" loadingLabel="Ideen entstehen…" label="Deinen Essenswunsch beschreiben" />
+                            <SuggestionComposer {...composerProps} onSubmit={() => submit("new")} isLoading={pending?.kind === "new"} allowEmpty={forgeFit.state === "on"} disabled={forgeFit.state === "loading"}
+                                placeholder={forgeFit.state === "on" ? "Optional genauer: z. B. warm, schnell, mit Reis…" : "z. B. etwas Warmes, Cremiges mit viel Gemüse…"}
+                                submitLabel="2 Ideen finden" loadingLabel="Ideen entstehen…" label="Deinen Essenswunsch beschreiben" />
                         </motion.div>
+                        <AnimatePresence initial={false}>
+                            {hasForge && <motion.div key="forge-fit" {...grow} className="overflow-hidden">
+                                <ForgeFitCheck fit={forgeFit} onToggle={toggleForgeFit} disabled={pending !== null} />
+                            </motion.div>}
+                        </AnimatePresence>
                         <NoticeSlot notice={notice} at="composer" onRetry={() => submit("new")} />
                         <AnimatePresence initial={false}>
                             {pending?.kind === "new"
                                 ? <motion.div key="thinking" {...grow} className="-mx-3 overflow-hidden px-3">
                                     <div className="pt-8 pb-4">
-                                        <ThinkingStatus steps={pending.photoCount ? thinkingSteps.photos : thinkingSteps.text} />
+                                        <ThinkingStatus steps={pending.photoCount ? thinkingSteps.photos : pending.forge ? thinkingSteps.forge : thinkingSteps.text} />
                                         <div className="mt-4 grid gap-3 sm:grid-cols-2"><CardSkeletons /></div>
                                     </div>
                                 </motion.div>
@@ -331,7 +368,7 @@ export function HomeSuggestions() {
 function RoundEntry({ index, round, pending, isOpen, onToggle, onOpenRecipe, children }: {
     index: number; round: Iteration | null; pending: Pending | null; isOpen: boolean; onToggle: () => void; onOpenRecipe: (recipeIndex: number) => void; children?: ReactNode;
 }) {
-    const title = round ? (round.prompt ? `„${round.prompt}“` : roundTitle(round)) : pending?.prompt ? `„${pending.prompt}“` : "Aus deinen Fotos";
+    const title = round ? (round.prompt ? `„${round.prompt}“` : roundTitle(round)) : pending?.prompt ? `„${pending.prompt}“` : pending?.photoCount ? "Aus deinen Fotos" : "Passend zu deinen offenen Nährwerten";
     const withPhotos = round ? Boolean(round.photo_count) : Boolean(pending?.photoCount);
     return <motion.li id={`round-${index}`} {...rise(Math.min(index, 4))} className="relative scroll-mt-24 pb-9 pl-10">
         <span className="absolute top-9 bottom-0 left-[13.5px] w-px bg-espresso/10" aria-hidden="true" />
@@ -353,6 +390,10 @@ function RoundEntry({ index, round, pending, isOpen, onToggle, onOpenRecipe, chi
             {isOpen && <motion.div key="panel" id={`round-panel-${index}`} {...grow} className="-mx-3 -mb-6 overflow-hidden px-3 pb-6">
                 {round ? <>
                     <DetectedIngredients items={round.detected_ingredients ?? []} />
+                    {round.forge?.remaining && <p className="mt-3 flex items-start gap-1.5 text-xs leading-5 text-bark">
+                        <Scale size={13} strokeWidth={2.25} className="mt-1 shrink-0 text-caramel" aria-hidden="true" />
+                        <span>Um {round.forge.time} Uhr laut Forge noch offen: <span className="text-espresso tabular-nums">{openNumbersText(round.forge.remaining)}</span></span>
+                    </p>}
                     <ul className="mt-4 grid gap-3 sm:grid-cols-2">
                         {round.recipes.map((recipe, recipeIndex) => <motion.li key={`${recipe.title}-${recipeIndex}`} initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.5, ease, delay: 0.06 + (recipeIndex % 2) * 0.08 }}>
                             <SuggestionCard recipe={recipe} onOpen={() => onOpenRecipe(recipeIndex)} />
@@ -360,7 +401,7 @@ function RoundEntry({ index, round, pending, isOpen, onToggle, onOpenRecipe, chi
                     </ul>
                     {children}
                 </> : <>
-                    <div className="mt-4"><ThinkingStatus steps={pending?.photoCount ? thinkingSteps.photos : thinkingSteps.refine} /></div>
+                    <div className="mt-4"><ThinkingStatus steps={pending?.photoCount ? thinkingSteps.photos : pending?.forge ? thinkingSteps.forge : thinkingSteps.refine} /></div>
                     <div className="mt-4 grid gap-3 sm:grid-cols-2"><CardSkeletons /></div>
                 </>}
             </motion.div>}
@@ -437,6 +478,23 @@ function ThinkingStatus({ steps }: { steps: string[] }) {
             </AnimatePresence>
         </span>
     </p>;
+}
+
+/** Eine echte Checkbox: Crave holt sich aus Forge, was heute noch offen ist, und schlägt Passendes vor. Der Text darüber konkretisiert. */
+function ForgeFitCheck({ fit, onToggle, disabled }: { fit: ForgeFit; onToggle: () => void; disabled: boolean }) {
+    const checked = fit.state === "on" || fit.state === "loading";
+    const detail = fit.state === "on" && fit.open.remaining ? `Heute noch offen: ${openNumbersText(fit.open.remaining)}`
+        : fit.state === "loading" ? "Fragt Forge…" : fit.state === "error" ? fit.message : "Crave holt sich kcal und Makros, die heute in Forge noch offen sind.";
+    return <label className={`mt-4 flex cursor-pointer items-start gap-3 rounded-2xl px-1 py-1 select-none ${disabled ? "pointer-events-none opacity-60" : ""}`}>
+        <input type="checkbox" checked={checked} onChange={onToggle} disabled={disabled} className="peer sr-only" />
+        <span aria-hidden="true" className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md ring-1 transition-colors duration-200 peer-focus-visible:ring-4 peer-focus-visible:ring-caramel/25 ${checked ? "bg-caramel text-white ring-caramel" : "bg-white text-transparent ring-espresso/20"}`}>
+            <Check size={14} strokeWidth={3} />
+        </span>
+        <span className="min-w-0">
+            <span className="block text-sm font-semibold text-espresso">Passend zu meinen offenen Nährwerten</span>
+            <span className={`mt-0.5 block text-xs leading-5 ${fit.state === "error" ? "text-red-700" : "text-bark"} ${fit.state === "on" ? "tabular-nums" : ""}`} aria-live="polite">{detail}</span>
+        </span>
+    </label>;
 }
 
 function DetectedIngredients({ items }: { items: string[] }) {

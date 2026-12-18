@@ -29,6 +29,8 @@ type ComposerProps = {
     label: string;
     /** Gerade läuft eine andere Anfrage – Absenden ist kurz gesperrt. */
     disabled?: boolean;
+    /** Auch ohne Text und Fotos bereit, etwa wenn Crave nach den offenen Nährwerten aus Forge sucht. */
+    allowEmpty?: boolean;
 };
 
 const thumbSpring = { type: "spring", stiffness: 520, damping: 34 } as const;
@@ -45,13 +47,13 @@ function photoKeys(images: string[]) {
 }
 
 /** Eingabefeld für Wünsche mit optionalen Fotos von Zutaten oder dem Kühlschrank. */
-export function SuggestionComposer({ value, onChange, images, onImagesChange, onSubmit, onError, isLoading, placeholder, submitLabel, loadingLabel, size = "hero", label, disabled = false }: ComposerProps) {
+export function SuggestionComposer({ value, onChange, images, onImagesChange, onSubmit, onError, isLoading, placeholder, submitLabel, loadingLabel, size = "hero", label, disabled = false, allowEmpty = false }: ComposerProps) {
     const fileRef = useRef<HTMLInputElement>(null);
     const [scope, animate] = useAnimate<HTMLFormElement>();
     const reduceMotion = useReducedMotion();
     const [isProcessing, setIsProcessing] = useState(false);
     const isHero = size === "hero";
-    const isReady = value.trim().length >= MIN_PROMPT_LENGTH || images.length > 0;
+    const isReady = value.trim().length >= MIN_PROMPT_LENGTH || images.length > 0 || allowEmpty;
     const isBusy = isLoading || isProcessing || disabled;
     const keys = photoKeys(images);
 

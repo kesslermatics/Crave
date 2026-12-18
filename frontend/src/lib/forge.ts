@@ -32,3 +32,23 @@ export async function sendToForge(recipe: { title: string; servings: number; por
         throw new Error(detail ?? "Senden an Forge hat nicht geklappt.");
     }
 }
+
+export type ForgeNumbers = { kcal: number; protein: number; carbs: number; fat: number };
+/** Was in Forge heute noch offen ist (`remaining` ist null, solange keine Tagesziele hinterlegt sind). */
+export type ForgeOpen = { date: string; time: string; remaining: ForgeNumbers | null; meals: { name: string; tracked: boolean }[] };
+
+export async function forgeRemaining(): Promise<ForgeOpen> {
+    const response = await fetch(`${apiUrl}/forge/remaining`, { headers: authHeaders() });
+    const payload: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+        const detail = payload && typeof payload === "object" && "detail" in payload && typeof payload.detail === "string" ? payload.detail : null;
+        throw new Error(detail ?? "Forge ist gerade nicht erreichbar.");
+    }
+    return payload as ForgeOpen;
+}
+
+/** „820 kcal · 64 g Protein · 90 g Kohlenhydrate · 25 g Fett“ – Überschrittenes als „0“. */
+export function openNumbersText(numbers: ForgeNumbers) {
+    const value = (amount: number) => Math.max(0, Math.round(amount)).toLocaleString("de-DE");
+    return `${value(numbers.kcal)} kcal · ${value(numbers.protein)} g Protein · ${value(numbers.carbs)} g Kohlenhydrate · ${value(numbers.fat)} g Fett`;
+}
