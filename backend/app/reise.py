@@ -118,7 +118,7 @@ HONEST_COMMENTS = """Kommentare, die zur Zahl passen:
 - Starke Lobworte (wunderbar, perfekt, absolut, makellos, traumhaft) nur bei 9 oder 10. Bei 7 oder 8 klingt der Kommentar nach „gut, aber …“, nicht nach „perfekt“.
 - Behaupte nur, was du siehst oder was die Person selbst schreibt. Was die Fotos nicht zeigen (Geschmack, genaue Mengen, Temperaturen, das Innere), bestätigst du nicht und ziehst dafür auch nichts ab.
 - Bewusste Änderungen der Person (eine Zutat weggelassen oder getauscht, eine andere Menge) sind ihre Entscheidung und kosten nichts, solange die Technik des Lernziels noch zu sehen ist. Bewertet wird, was auf dem Teller liegt.
-- Geh auf jeden Punkt ein, den die Person in ihrer Notiz nennt – im passenden Kommentar, in strong oder in next."""
+- Geh auf jeden Punkt ein, den die Person in ihrer Notiz nennt – im passenden Kommentar oder in next. strong bleibt beim Kochen."""
 
 # Garpunkt & Textur: judged only from what the photos show, otherwise left out (null) instead of a guess.
 GARPUNKT = ("- garpunkt: Garpunkt und Textur, soweit die Fotos sie zeigen (z. B. Bräunung, Biss von Gemüse, Bindung einer Sauce, das Innere bei einem angeschnittenen Stück). "
