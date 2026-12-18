@@ -370,7 +370,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
                         finishedText={{ title: "Alles gekocht!", text: "Jetzt ein Foto vom Teller – und ab zur Jury." }}
                         below={(index) => <AnimatePresence initial={false}>
                             {cardsOn && lesson.steps[index].cards.length > 0 && <motion.div key="cards" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease }} className="overflow-hidden">
-                                <div className="mb-3 ml-11 space-y-2.5">{lesson.steps[index].cards.map((card, cardIndex) => <LessonCardView key={cardIndex} card={card} />)}</div>
+                                <div className="mb-3 ml-11 space-y-2.5">{lesson.steps[index].cards.map((card, cardIndex) => <LessonCardView key={cardIndex} card={card} done={cooking.doneSteps.has(index)} />)}</div>
                             </motion.div>}
                         </AnimatePresence>} />
                 </section>
@@ -464,18 +464,33 @@ function SwapOffer({ stageId, onSwapped, notify }: { stageId: string; onSwapped:
     </div>;
 }
 
-function LessonCardView({ card }: { card: LessonCard }) {
+function LessonCardView({ card, done = false }: { card: LessonCard; done?: boolean }) {
     const style = CARDS[card.kind];
     const Icon = style.icon;
+    // Offen, bis ihr Schritt abgehakt ist; dann grau wie der Schritt und eingeklappt. Antippen klappt sie jederzeit auf
+    // oder zu – das gilt, bis der Schritt wieder umgeschaltet wird.
+    const [manual, setManual] = useState<{ done: boolean; open: boolean } | null>(null);
+    const open = manual && manual.done === done ? manual.open : !done;
+    const color = done ? "var(--r-muted)" : style.color;
     // Eine Randnotiz: farbige Linie links (beim Lernschritt gestrichelt), Symbol und Etikett in der Farbe, dann der Text.
     return <motion.div initial={{ opacity: 0, x: -10 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, margin: "-30px" }} transition={{ duration: 0.4, ease }}
         className="relative pl-4">
-        <span aria-hidden="true" className="absolute top-0.5 bottom-0.5 left-0 w-[3px] rounded-full"
-            style={card.kind === "zusatz" ? { backgroundImage: `repeating-linear-gradient(to bottom, ${style.color} 0 6px, transparent 6px 10px)` } : { background: style.color, boxShadow: `0 0 10px color-mix(in oklab, ${style.color} 55%, transparent)` }} />
-        <p className="flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: `color-mix(in oklab, ${style.color} 80%, var(--r-ink))` }}>
-            <Icon size={15} aria-hidden="true" />{style.label}{card.title ? `: ${card.title}` : ""}
-        </p>
-        <p className="mt-1 text-[15px] leading-7 text-r-ink">{card.text}</p>
+        <span aria-hidden="true" className={`absolute top-0.5 bottom-0.5 left-0 w-[3px] rounded-full transition-[opacity,box-shadow] duration-300 ${done ? "opacity-45" : ""}`}
+            style={card.kind === "zusatz" ? { backgroundImage: `repeating-linear-gradient(to bottom, ${color} 0 6px, transparent 6px 10px)` }
+                : { background: color, boxShadow: done ? "none" : `0 0 10px color-mix(in oklab, ${style.color} 55%, transparent)` }} />
+        <button type="button" onClick={() => { tick(); setManual({ done, open: !open }); }} aria-expanded={open}
+            className="flex min-h-8 w-full items-center gap-1.5 text-left text-[13px] font-semibold transition-colors duration-300 active:opacity-70"
+            style={{ color: done ? "var(--r-muted)" : `color-mix(in oklab, ${style.color} 80%, var(--r-ink))` }}>
+            <Icon size={15} className="shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1">{style.label}{card.title ? `: ${card.title}` : ""}</span>
+            <ChevronDown size={15} aria-hidden="true" className={`shrink-0 opacity-70 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
+        </button>
+        <AnimatePresence initial={false}>
+            {open && <motion.div key="text" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.28, ease }} className="overflow-hidden">
+                <p className={`pb-0.5 text-[15px] leading-7 transition-colors duration-300 ${done ? "text-r-muted/60" : "text-r-ink"}`}>{card.text}</p>
+            </motion.div>}
+        </AnimatePresence>
     </motion.div>;
 }
 
