@@ -82,23 +82,23 @@ Gilt für alle Welten und wird nie doppelt gefragt:
 
 ## Jury
 
-Abgabe: ein Foto vom fertigen Gericht, bis zu zwei Zwischenfotos und die Selbsteinschätzung: Geschmack 1–10, zwei Skalen mit 5 Stufen, Zeit und optional „Was lief schief?“. Die Skalen hängen vom Format ab (`checkScales` in `lib/reise.ts`): Essen Würzung (fad ↔ versalzen) und Garpunkt (roh ↔ übergart), Backen Süße & Aroma und Backgrad, Getränke Balance und Textur. Ist das Foto das Beispielbild aus der Lektion (auch neu gespeichert oder leicht beschnitten), lehnt der Server die Abgabe ab: Die Jury kann das KI-Bild nicht von einem echten Gericht unterscheiden und hat es im Test mit drei Sternen bewertet.
+Abgabe: ein Foto vom fertigen Gericht, bis zu zwei Zwischenfotos (freiwillig, je +10 % XP) und optional eine Notiz „Was hast du anders gemacht, was lief schief?“. Die Zeit fragt die Abgabe nur in Prüfungen und beim Mittagsansturm. Bis 18.12.2026 gab es eine Selbsteinschätzung (Geschmack 1–10, zwei Skalen, Zeit); sie fiel weg, weil die Geschmacksnote die eigene Vorliebe misst und nicht das Kochen, und weil die Skalen immer in der Mitte landeten. Ist das Foto das Beispielbild aus der Lektion (auch neu gespeichert oder leicht beschnitten), lehnt der Server die Abgabe ab: Die Jury kann das KI-Bild nicht von einem echten Gericht unterscheiden und hat es im Test mit drei Sternen bewertet.
 
 Die Jury (ein Vision-Aufruf pro Abgabe) läuft im Hintergrund, die App fragt den Stand ab. Jede Abgabe schaltet die nächste Station sofort frei, egal wie sie bewertet wird. Fällt die Jury aus, bleibt der Versuch mit den Fotos gespeichert und kann neu bewertet werden. Beim Nachkochen bekommt sie den letzten Versuch und den bisherigen Bestwert mit und misst „besser geworden“ am Bestwert.
 
 | Kriterium | Gewicht |
 |---|---|
 | Lernziel erreicht (Technik) | ×2 |
-| Geschmack & Würzung | ×1,5 |
-| Garpunkt & Textur | ×1 |
+| Garpunkt & Textur | ×1 – nur, was die Fotos zeigen; sonst zählt es nicht (`OPTIONAL_CRITERIA`) |
 | Optik & Anrichten | ×1 |
-| Rezepttreue & Sorgfalt | ×1 |
+
+Seit 18.12.2026 nur noch, was ein Foto zeigen kann. Vorher gab es auch Geschmack & Würzung (×1,5) und Rezepttreue & Sorgfalt (×1). Beim ersten Schweinekotelett hat die Jury eine blasse Kruste ein zweites Mal beim Geschmack abgezogen, beim Garpunkt einen Anschnitt verlangt, um den niemand gebeten hatte, und den weggelassenen Rosenkohl (mag die Person nicht) bei der Sorgfalt bestraft. Bewusste Änderungen am Rezept kosten jetzt nichts, solange die Technik des Lernziels noch zu sehen ist. Hängt das Lernziel am Garpunkt im Inneren (z. B. ein rosa Steak), bittet die Lektion vorher in einer Foto-Karte um den Anschnitt. Weitere Kategorien wurden bewusst verworfen: Jede Kategorie ist eine Stelle, an der die Jury einen Fehler finden muss, und sie gelten für alle Welten (auch Getränke und Overnight Oats).
 
 Der Score (0–100) ergibt die Sterne: ab 50 ★, ab 70 ★★, ab 80 ★★★ (bis 16.12.2026 ab 88 – das verlangte ein fast perfektes Gericht). Jeder Fehler zählt nur in einem Kriterium; Zwischenfotos sind bei Stationen freiwillig und ziehen nichts ab.
 
 Wer bewertet: Bis zur Gesellenprüfung „Dein Ausbilder“, danach „Dein Küchenchef“ (strenger). Prüfungen bewertet „Der Prüfungsausschuss“ mit eigenen Kriterien und Bestehen statt Sternen (siehe „Prüfungen“).
 
-- **Ehrliche Kommentare** (seit 12.12.2026, nach dem ersten echten Porridge: „wunderbar sämig“ neben einer 8 und zwei Sternen wirkte rätselhaft): Liegt ein Kriterium unter 9, sagt sein Kommentar immer, was zur 10 gefehlt hat; starke Lobworte nur bei 9 oder 10. Die Jury behauptet nur, was sie sieht oder was die Person angibt (ein Verhältnis oder eine Menge bestätigt sie nicht anhand eines Fotos), und geht auf jeden Punkt ein, den die Person unter „Was lief schief“ schreibt. Garpunkt und Textur misst sie an den „So erkennst du es“-Karten der Lektion. Gilt für Stationen, Prüfungen, Meister, Inspektor und Einspruch (`HONEST_COMMENTS`).
+- **Ehrliche Kommentare** (seit 12.12.2026, nach dem ersten echten Porridge: „wunderbar sämig“ neben einer 8 und zwei Sternen wirkte rätselhaft): Liegt ein Kriterium unter 10, sagt sein Kommentar immer, was zur 10 gefehlt hat, und ohne Fehler gibt es die 10 (bis 18.12.2026: unter 9 und „mindestens eine 9“, was eine glatte 9 für Perfektes nach sich zog). Starke Lobworte nur bei 9 oder 10. Die Jury behauptet nur, was sie sieht oder was die Person schreibt; was die Fotos nicht zeigen, bestätigt sie nicht und zieht dafür nichts ab. Sie geht auf jeden Punkt der Notiz ein. Garpunkt und Textur misst sie an den „So erkennst du es“-Karten der Lektion. Gilt für Stationen, Prüfungen, Meister, Inspektor und Einspruch (`HONEST_COMMENTS`).
 - **Der Weg zum nächsten Stern:** Unter den Sternen steht, wie viele Punkte zum nächsten Stern fehlen und bei welchen zwei Kriterien die meisten liegen (Abstand zur 10 mal Gewicht, `nextStarHint`).
 
 ## Fähigkeiten
@@ -127,8 +127,8 @@ So ist es gebaut (Phase 3):
 
 - **Ablauf in der App:** Intro (gedrückt halten) → Teil 1 Theorie → Teil 2 Aufgabe (öffnet erst nach der Theorie) → bei großen Prüfungen der Plan → Kochen mit Uhr → Abgabe. Die Uhr läuft auf dem Gerät weiter (`localStorage`) und ist nur eine Hilfe: Die Zeit gibt man bei der Abgabe an, sie ist Pflicht und wird aus der Uhr vorausgefüllt.
 - **Theorie:** 4 Fragen mit 3–4 Antworten aus Lernzielen, Lernkarten und Lexikon der Region, eine nach der anderen. Jede Antwort wird sofort aufgelöst und lässt sich nicht mehr ändern; die Optionen mischt der Server (die Modelle setzen die richtige gern nach vorn). Eine Nachprüfung stellt andere Fragen. Die Theorie ist ein eigenes Kriterium: 0–4 richtige ergeben 0/3/5/8/10 Punkte. Mit höchstens einer richtigen Antwort ist die Prüfung also verloren; die App sagt das gleich, kochen lohnt sich trotzdem (XP).
-- **Kriterien der Prüfung:** Theorie ×1, Technik der Region ×2, Geschmack & Würzung ×1,5, Garpunkt & Textur ×1, Optik & Anrichten ×1, Zeit & Sorgfalt ×1. Große Prüfungen: „Technik & Können“ statt „Technik der Region“ und zusätzlich „Planung“ bzw. „Menü & Zeitplan“ ×1,5.
-- **Strenge Jury:** „Der Prüfungsausschuss“. Über der Zeitvorgabe höchstens 5 Punkte bei Zeit & Sorgfalt, mehr als 25 % darüber höchstens 3; zeigt ein Pflicht-Zwischenfoto nicht, was verlangt war, höchstens 4. Im Test mit gezeichneten Testbildern hat sie alles als „kein echtes Essen“ erkannt und die überzogene Zeit bemerkt.
+- **Kriterien der Prüfung:** Theorie ×1, Technik der Region ×2, Garpunkt & Textur ×1 (nur, was die Fotos zeigen), Optik & Anrichten ×1, Zeit & Pflichtfotos ×1 (bis 18.12.2026 auch Geschmack & Würzung ×1,5). Große Prüfungen: „Technik & Können“ statt „Technik der Region“ und zusätzlich „Planung“ bzw. „Menü & Zeitplan“ ×1,5.
+- **Strenge Jury:** „Der Prüfungsausschuss“. In der Zeit und mit beiden Pflichtfotos gibt es bei Zeit & Pflichtfotos die 10, über der Zeitvorgabe höchstens 5, mehr als 25 % darüber höchstens 3; zeigt ein Pflicht-Zwischenfoto nicht, was verlangt war, höchstens 4. Im Test mit gezeichneten Testbildern hat sie alles als „kein echtes Essen“ erkannt und die überzogene Zeit bemerkt.
 - **Zeitvorgabe der Regionsprüfung:** Rezeptzeit +20 %, auf 5 Minuten aufgerundet, mindestens 15. Große Prüfungen: Die KI legt sie mit dem Warenkorb fest.
 - **Musterlösung:** Die Regionsprüfung kocht ein KI-Rezept ohne Anleitung (Aufgabe, Ziel, Zutaten, drei Hinweise, zwei Pflichtfotos, Zielbild). Das Rezept selbst sieht man erst nach dem Bestehen, erst dann lässt es sich speichern.
 - **Durchgefallen:** Die Prüfung ist abgeschlossen (kein zweiter Versuch). Neu angelegt werden eine Nachhilfe-Station (`role = "nachhilfe"`) zum schwächsten Kriterium – bei der Theorie mit Lernkarten genau zu diesem Stoff – und dahinter die Nachprüfung (`retake`), die wie eine neue Prüfung vorbereitet wird. Die Karte zeigt die alte Prüfung mit ✕, der Koch hüpft zur Nachhilfe.

@@ -9,7 +9,7 @@ export type ProfileInput = Pick<KitchenProfile, "allergies" | "dislikes" | "equi
  *  verlangt (Kontrollfotos, die Antwort an den Kochschüler). */
 export type SubmissionInput = {
     photo: string; step_photos: string[]; second_photo?: string | null; visit_photos?: string[]; explanation?: string;
-    check: { taste: number; scales: { label: string; value: string }[]; minutes: number | null; issue: string };
+    check: { minutes: number | null; issue: string };
 };
 /** first_time: Die Station war die aktuelle und ist jetzt erledigt. exam: Prüfung – was weitergeht, entscheidet erst die Jury. */
 export type SubmitResult = { attempt_id: string; first_time: boolean; exam: boolean };

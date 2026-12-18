@@ -567,7 +567,8 @@ class LearnAttempt(Base):
     xp: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     verdict: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     error: Mapped[str | None] = mapped_column(Text)
-    # Self-assessment: taste 1–10, the scales (Würzung, Garpunkt …) as label/value, minutes, what went wrong.
+    # What the person told the jury: minutes and a note (what they did differently or what went wrong). Older rows also
+    # hold taste 1–10 and the scales (Würzung, Garpunkt …), which the jury no longer uses.
     self_check: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     note: Mapped[str] = mapped_column(Text, nullable=False, default="")
     image_data: Mapped[str | None] = mapped_column(Text)

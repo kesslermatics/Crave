@@ -423,7 +423,7 @@ function Lesson({ stage, lesson, region, scrolled, context, onClose, onSave, onW
         <IngredientOverlay open={ingredient} onClose={() => setIngredient(null)} />
 
         <AnimatePresence>
-            {submitting && <Submit key="submit" title={lesson.title} minutesHint={lesson.minutes} recipeType={context.recipeType} visit={stage.visit ?? null} onClose={() => setSubmitting(false)}
+            {submitting && <Submit key="submit" title={lesson.title} minutesHint={lesson.minutes} visit={stage.visit ?? null} onClose={() => setSubmitting(false)}
                 photoHints={lesson.steps.flatMap((step) => step.cards.filter((card) => card.kind === "foto").map((card) => card.text))}
                 onSubmit={async (input) => { await context.onSubmit(stage, input); setSubmitting(false); }} />}
         </AnimatePresence>

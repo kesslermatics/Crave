@@ -7,34 +7,30 @@ import { Camera, ChefHat, ImagePlus, LoaderCircle, ScrollText, Timer, X } from "
 
 import { tick, warn } from "@/lib/haptics";
 import { compressImage } from "@/lib/image";
-import { StationVisit, checkScales, visitor } from "@/lib/reise";
+import { StationVisit, visitor } from "@/lib/reise";
 import { SubmissionInput } from "@/lib/reise-api";
 import { ease } from "@/components/reise-ui";
 import { VisitorIcon } from "@/components/reise-visit";
 
-const TASTE = ["", "ungenießbar", "schlecht", "mäßig", "geht so", "okay", "ordentlich", "gut", "sehr gut", "hervorragend", "grandios"];
 const MAX_STEP_PHOTOS = 2;
 
 /** Prüfung: Zwischenfotos und Zeit sind Pflicht, die Meisterprüfung braucht ein Foto pro Gang. */
 export type ExamSubmit = { limit: number | null; elapsed: number | null; courses: string[] };
 
 /**
- * Die Abgabe: Foto vom fertigen Gericht (Pflicht), bis zu zwei Zwischenfotos (je +10 % XP) und die
- * Selbsteinschätzung. Die Jury kann nicht probieren – Geschmack und Skalen sind ihre Zunge.
+ * Die Abgabe: Foto vom fertigen Gericht (Pflicht), bis zu zwei Zwischenfotos (je +10 % XP) und eine freiwillige Notiz,
+ * was anders lief. Die Jury bewertet nur, was die Fotos zeigen; die Zeit fragt sie nur in Prüfungen und beim Mittagsansturm.
  */
-export function Submit({ title, photoHints, minutesHint, recipeType, exam = null, visit = null, onClose, onSubmit }: {
-    title: string; photoHints: string[]; minutesHint: number | null; recipeType: string; exam?: ExamSubmit | null;
+export function Submit({ title, photoHints, minutesHint, exam = null, visit = null, onClose, onSubmit }: {
+    title: string; photoHints: string[]; minutesHint: number | null; exam?: ExamSubmit | null;
     /** Ein angekündigter Besuch: Kontrollfotos (Lebensmittelkontrolle, Tellerwäscher), Erklärung (Kochschüler), Zeit (Mittagsansturm). */
     visit?: StationVisit | null;
     onClose: () => void; onSubmit: (input: SubmissionInput) => Promise<void>;
 }) {
-    const scales = checkScales(recipeType);
     const courses = exam?.courses.length === 2 ? exam.courses : null;
     const [photo, setPhoto] = useState<string | null>(null);
     const [secondPhoto, setSecondPhoto] = useState<string | null>(null);
     const [stepPhotos, setStepPhotos] = useState<string[]>([]);
-    const [taste, setTaste] = useState(0);
-    const [picked, setPicked] = useState<number[]>(scales.map(() => 2));
     const [minutes, setMinutes] = useState(exam?.elapsed ? String(exam.elapsed) : "");
     const [issue, setIssue] = useState("");
     const [busy, setBusy] = useState(false);
@@ -45,6 +41,8 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
     const student = visit?.key === "schueler";
     const rush = visit?.key === "ansturm" ? visit.task.minutes ?? null : null;
     const limit = exam?.limit ?? rush;
+    // The time only counts in exams and the lunch rush; everywhere else the jury no longer asks for it.
+    const asksTime = Boolean(exam || rush);
     const parsed = Number.parseInt(minutes, 10);
     const minutesValue = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
     const overTime = Boolean(limit && minutesValue && minutesValue > limit);
@@ -73,8 +71,7 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
             : exam && stepPhotos.length < MAX_STEP_PHOTOS ? `Noch: ${MAX_STEP_PHOTOS - stepPhotos.length === 1 ? "1 Zwischenfoto" : `${MAX_STEP_PHOTOS} Zwischenfotos`}`
                 : missingVisitPhoto >= 0 ? `Noch: ${visitLabels.length > 1 ? `Kontrollfoto ${missingVisitPhoto + 1}` : "Foto für den Besuch"}`
                     : student && explanation.trim().length < 15 ? "Noch: Deine Erklärung für den Schüler"
-                        : !taste ? "Noch: Wie hat es geschmeckt?"
-                            : (exam || rush) && !minutesValue ? "Noch: Wie lange hast du gebraucht?" : "";
+                        : asksTime && !minutesValue ? "Noch: Wie lange hast du gebraucht?" : "";
 
     async function submit() {
         if (!photo || missing || busy) return;
@@ -84,10 +81,7 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
             await onSubmit({
                 photo, step_photos: stepPhotos, second_photo: courses ? secondPhoto : null,
                 visit_photos: visitPhotos.filter((item): item is string => Boolean(item)), explanation: student ? explanation.trim() : "",
-                check: {
-                    taste, scales: scales.map((scale, index) => ({ label: scale.label, value: scale.values[picked[index]] })),
-                    minutes: minutesValue, issue: issue.trim(),
-                },
+                check: { minutes: asksTime ? minutesValue : null, issue: issue.trim() },
             });
         } catch (caught) {
             warn();
@@ -113,7 +107,7 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
 
         <div className="mx-auto max-w-xl px-5 pt-5 pb-36">
             <h2 className="font-display text-2xl font-semibold text-r-ink">{courses ? "Deine Gänge" : "Dein Gericht"}</h2>
-            <p className="mt-1 text-sm leading-6 text-r-muted">Ein Foto von oben oder schräg, bei gutem Licht. Zeig auch den Anschnitt, wenn es um den Garpunkt geht.</p>
+            <p className="mt-1 text-sm leading-6 text-r-muted">Ein Foto von oben oder schräg, bei gutem Licht.</p>
             <div data-tut="abgabe-foto">{courses
                 ? <>
                     <DishPhoto photo={photo} label={`Gang 1 · ${courses[0]}`} prompt={`Gang 1 · ${courses[0]}`} onPick={(event) => pick(event, "photo")} />
@@ -172,58 +166,27 @@ export function Submit({ title, photoHints, minutesHint, recipeType, exam = null
                 </label>}
             </section>}
 
-            <h2 className="mt-9 font-display text-2xl font-semibold text-r-ink" data-tut="abgabe-einschaetzung">Deine Einschätzung</h2>
-            <p className="mt-1 text-sm leading-6 text-r-muted">Die Jury kann nicht probieren. Sei ehrlich – das bringt dich weiter als ein geschönter Score.</p>
+            <h2 className="mt-9 font-display text-2xl font-semibold text-r-ink" data-tut="abgabe-einschaetzung">Für die Jury</h2>
+            <p className="mt-1 text-sm leading-6 text-r-muted">Du kochst für dich: Was du bewusst weglässt oder tauschst, kostet nichts. Und was schiefging, beantwortet sie dir.</p>
 
-            <div className="mt-5" role="group" aria-labelledby="reise-taste">
-                <div className="flex items-baseline justify-between gap-3">
-                    <p id="reise-taste" className="text-sm font-semibold text-r-ink">Wie hat es geschmeckt?</p>
-                    <p className="text-sm font-semibold text-r-accent" aria-live="polite">{taste ? TASTE[taste] : ""}</p>
-                </div>
-                <div className="mt-2.5 grid grid-cols-5 gap-1.5">
-                    {Array.from({ length: 10 }, (_, index) => {
-                        const value = index + 1;
-                        return <button key={value} type="button" onClick={() => { tick(); setTaste(value); }} aria-pressed={taste === value} aria-label={`${value} – ${TASTE[value]}`}
-                            className={`h-11 rounded-xl text-sm font-bold tabular-nums transition active:scale-95 ${taste === value ? "bg-r-accent text-r-on-accent" : value < taste ? "bg-r-accent/20 text-r-ink" : "border border-r-line bg-r-surface text-r-ink"}`}>{value}</button>;
-                    })}
-                </div>
-            </div>
-
-            {scales.map((scale, scaleIndex) => <div key={scale.label} className="mt-6" role="radiogroup" aria-label={scale.label}>
-                <div className="flex items-baseline justify-between gap-3">
-                    <p className="text-sm font-semibold text-r-ink">{scale.label}</p>
-                    <p className="text-sm font-semibold text-r-accent">{scale.values[picked[scaleIndex]]}</p>
-                </div>
-                <div className="mt-2.5 flex gap-1.5">
-                    {scale.values.map((value, index) => {
-                        const on = picked[scaleIndex] === index;
-                        return <button key={value} type="button" role="radio" aria-checked={on} aria-label={value} onClick={() => { tick(); setPicked((current) => current.map((item, position) => position === scaleIndex ? index : item)); }}
-                            className={`h-11 flex-1 rounded-xl transition active:scale-95 ${on ? "bg-r-accent" : "border border-r-line bg-r-surface"}`}>
-                            <span className={`mx-auto block rounded-full ${index === 2 ? "h-2.5 w-2.5" : "h-1.5 w-1.5"} ${on ? "bg-r-on-accent" : "bg-r-muted/50"}`} aria-hidden="true" />
-                        </button>;
-                    })}
-                </div>
-                <div className="mt-1.5 flex justify-between text-[11px] text-r-muted"><span>{scale.values[0]}</span><span>{scale.values[4]}</span></div>
-            </div>)}
-
-            <label className="mt-6 block">
+            {asksTime && <label className="mt-6 block">
                 <span className="text-sm font-semibold text-r-ink">Wie lange hast du gebraucht?</span>
                 <span className="mt-2.5 flex items-center gap-2">
                     <input type="number" inputMode="numeric" min={1} max={1440} value={minutes} onChange={(event) => setMinutes(event.target.value)} placeholder={minutesHint ? String(minutesHint) : ""}
                         className={`h-12 w-28 rounded-2xl border bg-r-surface px-4 text-base text-r-ink outline-none placeholder:text-r-muted/60 focus:border-r-accent ${overTime ? "border-r-exam" : "border-r-line"}`} />
-                    <span className="text-sm text-r-muted">{exam ? `Minuten · Vorgabe ${exam.limit ?? "–"} Min.` : rush ? `Minuten · Ansturm: ${rush} Min.` : "Minuten · optional"}</span>
+                    <span className="text-sm text-r-muted">{exam ? `Minuten · Vorgabe ${exam.limit ?? "–"} Min.` : `Minuten · Ansturm: ${rush} Min.`}</span>
                 </span>
                 {exam && <span className={`mt-1.5 flex items-center gap-1.5 text-xs leading-5 ${overTime ? "text-r-exam" : "text-r-muted"}`}>
-                    <Timer size={13} aria-hidden="true" />{overTime ? "Über der Zeitvorgabe – das kostet Punkte bei „Zeit & Sorgfalt“. Bleib ehrlich." : exam.elapsed ? "Von deiner Uhr übernommen. Stimmt das?" : "Pflicht in der Prüfung – ehrlich bleiben."}
+                    <Timer size={13} aria-hidden="true" />{overTime ? "Über der Zeitvorgabe – das kostet Punkte bei „Zeit & Pflichtfotos“. Bleib ehrlich." : exam.elapsed ? "Von deiner Uhr übernommen. Stimmt das?" : "Pflicht in der Prüfung – ehrlich bleiben."}
                 </span>}
                 {!exam && rush && <span className={`mt-1.5 flex items-center gap-1.5 text-xs leading-5 ${overTime ? "text-r-exam" : "text-r-muted"}`}>
                     <Timer size={13} aria-hidden="true" />{overTime ? "Über der Zeit – kein Bonus vom Ansturm. Bleib trotzdem ehrlich." : "Pflicht beim Mittagsansturm – in der Zeit gibt es +30 Bonus-XP."}
                 </span>}
-            </label>
+            </label>}
 
             <label className="mt-6 block">
-                <span className="text-sm font-semibold text-r-ink">Was lief schief?</span>
-                <textarea value={issue} onChange={(event) => setIssue(event.target.value.slice(0, 500))} rows={3} placeholder="Optional – z. B. „Die Sauce ist nicht eingedickt.“"
+                <span className="text-sm font-semibold text-r-ink">Was hast du anders gemacht, was lief schief?</span>
+                <textarea value={issue} onChange={(event) => setIssue(event.target.value.slice(0, 500))} rows={3} placeholder="Optional – z. B. „Ohne Zwiebeln, mag ich nicht.“ oder „Die Sauce ist nicht eingedickt.“"
                     className="mt-2.5 w-full resize-none rounded-2xl border border-r-line bg-r-surface px-4 py-3 text-base leading-6 text-r-ink outline-none placeholder:text-r-muted/60 focus:border-r-accent" />
             </label>
             {error && <p role="alert" className="mt-4 rounded-2xl border border-r-exam/40 bg-r-exam/10 px-4 py-3 text-sm text-r-ink">{error}</p>}

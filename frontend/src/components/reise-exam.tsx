@@ -272,7 +272,7 @@ export function ExamView({ stage, exam, region, scrolled, context, onClose, onSa
         </AnimatePresence>
 
         <AnimatePresence>
-            {submitting && <Submit key="submit" title={exam.retake ? `Nachprüfung · ${region.name}` : `${EXAM_TITLES[type]} · ${region.name}`} photoHints={exam.photos} minutesHint={exam.minutes} recipeType={context.recipeType}
+            {submitting && <Submit key="submit" title={exam.retake ? `Nachprüfung · ${region.name}` : `${EXAM_TITLES[type]} · ${region.name}`} photoHints={exam.photos} minutesHint={exam.minutes}
                 exam={{ limit: exam.minutes, elapsed: timer.started ? Math.max(1, Math.ceil(timer.elapsed / 60_000)) : null, courses: exam.courses }}
                 onClose={() => setSubmitting(false)}
                 onSubmit={async (input) => { await context.onSubmit(stage, input); timer.reset(); setSubmitting(false); }} />}

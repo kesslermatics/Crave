@@ -84,7 +84,7 @@ export const TUTORIALS: readonly Tutorial[] = [
         key: "abgabe", title: "Die Abgabe", trigger: "abgabe-foto", steps: [
             { target: "abgabe-foto", text: "Ein **Foto** vom fertigen Teller. Gutes Licht hilft der Jury mehr als jeder Filter." },
             { target: "abgabe-zwischenfotos", text: "**Zwischenfotos** sind freiwillig und bringen je 10 % mehr XP. In Prüfungen sind sie Pflicht." },
-            { target: "abgabe-einschaetzung", text: "Die Jury kann nicht probieren. Sag ihr **ehrlich**, wie es geschmeckt hat – das bringt dich am weitesten.", pose: "erklaert" },
+            { target: "abgabe-einschaetzung", text: "Du kochst für **dich**: Lässt du etwas weg oder tauschst es, schreib es hier hin – das kostet nichts.", pose: "erklaert" },
         ],
     },
     {

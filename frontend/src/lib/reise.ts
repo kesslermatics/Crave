@@ -436,23 +436,6 @@ export function nextStarHint(score: number, criteria: Criterion[]) {
 export const weightedScore = (criteria: Criterion[]) =>
     Math.round(criteria.reduce((sum, c) => sum + c.score * c.weight, 0) / criteria.reduce((sum, c) => sum + c.weight, 0) * 10);
 
-/** Skalen der Selbsteinschätzung je nach Format der Welt (fünf Stufen, die Mitte ist „genau richtig“). */
-export type CheckScale = { label: string; values: [string, string, string, string, string] };
-export function checkScales(recipeType: string): CheckScale[] {
-    if (recipeType === "baking") return [
-        { label: "Süße & Aroma", values: ["zu wenig", "etwas wenig", "genau richtig", "etwas zu süß", "zu süß"] },
-        { label: "Backgrad", values: ["roh", "etwas zu hell", "genau richtig", "etwas zu dunkel", "verbrannt"] },
-    ];
-    if (recipeType === "cafe" || recipeType === "drink" || recipeType === "cocktail") return [
-        { label: "Balance", values: ["zu mild", "etwas mild", "genau richtig", "etwas kräftig", "zu kräftig"] },
-        { label: "Textur", values: ["zu dünn", "etwas dünn", "genau richtig", "etwas dick", "zu dick"] },
-    ];
-    return [
-        { label: "Würzung", values: ["fad", "etwas fad", "genau richtig", "etwas salzig", "versalzen"] },
-        { label: "Garpunkt", values: ["roh", "etwas zu wenig", "auf den Punkt", "etwas zu weit", "übergart"] },
-    ];
-}
-
 export type WorldDraft = {
     name: string; emoji: string; meal: string; recipe_type: string; tagline: string; rules: string[];
     limits: { max_kcal?: number | null; min_protein_g?: number | null; max_minutes?: number | null }; accent: string; icon_motif: string;
