@@ -4,7 +4,8 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "framer-motion";
 import { ArrowUp, Check, MessageCircle, Sparkles, X } from "lucide-react";
 
-import { apiUrl } from "@/lib/api";
+import { apiUrl, getToken, send as request } from "@/lib/api";
+import { useBackDismiss } from "@/lib/back-dismiss";
 import { diffRecipes, RecipeDiff, RecipeDraft } from "@/lib/recipe-diff";
 import { FormattedMessage } from "@/components/formatted-message";
 import { LoadingIndicator } from "@/components/loading-indicator";
@@ -19,19 +20,19 @@ type Review = { answer: string; recipe: RecipeDraft; diff: RecipeDiff };
 /** Wo der Verlauf eines Chats liegt: am gespeicherten Rezept oder, für einen Vorschlag, in der Sitzung. */
 export type ChatStore = { load: () => Promise<ChatLine[]>; save: (lines: ChatLine[]) => Promise<void> };
 
-const token = () => sessionStorage.getItem("crave_access_token");
+const token = () => getToken();
 
 export function recipeChatStore(recipeId: string): ChatStore {
     return {
         async load() {
-            const response = await fetch(`${apiUrl}/recipes/${recipeId}/chat`, { headers: { Authorization: `Bearer ${token()}` } });
+            const response = await request(`${apiUrl}/recipes/${recipeId}/chat`, { headers: { Authorization: `Bearer ${token()}` } });
             if (!response.ok) return [];
             const result: { messages?: ChatLine[] } = await response.json().catch(() => ({}));
             return result.messages ?? [];
         },
         async save(lines) {
             const messages = lines.map((line) => ({ role: line.role, content: line.content.slice(0, 8000) }));
-            await fetch(`${apiUrl}/recipes/${recipeId}/chat`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ messages }) });
+            await request(`${apiUrl}/recipes/${recipeId}/chat`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ messages }) });
         },
     };
 }
@@ -121,7 +122,7 @@ function useRecipeEditChat({ buildRecipe, onApply, appliedMessage = defaultAppli
         push({ role: "user", content: question });
         setInput(""); setError(""); setIsSending(true);
         try {
-            const response = await fetch(`${apiUrl}/ai/recipe-edit-intent`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ recipe: buildRecipe(), message: question, history: recent(history) }) });
+            const response = await request(`${apiUrl}/ai/recipe-edit-intent`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ recipe: buildRecipe(), message: question, history: recent(history) }) });
             const result: { is_change_request?: boolean; message?: string; detail?: string } = await response.json().catch(() => ({}));
             if (!response.ok || !result.message) throw new Error(result.detail ?? "Der Rezept-Chat ist momentan nicht verfügbar.");
             push({ role: "assistant", content: result.message });
@@ -138,7 +139,7 @@ function useRecipeEditChat({ buildRecipe, onApply, appliedMessage = defaultAppli
         setError(""); setIsGenerating(true);
         const current = buildRecipe();
         try {
-            const response = await fetch(`${apiUrl}/ai/recipe-draft`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ recipe: current, message: proposal.sourceMessage, history: recent(messages) }) });
+            const response = await request(`${apiUrl}/ai/recipe-draft`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ recipe: current, message: proposal.sourceMessage, history: recent(messages) }) });
             const result: { answer?: string; recipe?: RecipeDraft; detail?: string } = await response.json().catch(() => ({}));
             if (!response.ok || !result.recipe) throw new Error(result.detail ?? "Der Rezeptentwurf konnte nicht erstellt werden.");
             setProposal(null);
@@ -268,7 +269,7 @@ function Thread({ chat, applyLabel }: { chat: Chat; applyLabel: string }) {
 function Composer({ chat, className = "" }: { chat: Chat; className?: string }) {
     return <form onSubmit={(event) => chat.send(chat.input, event)} className={`flex items-center gap-2 rounded-full border border-espresso/10 bg-white py-1.5 pr-1.5 pl-5 shadow-[0_1px_2px_rgba(66,52,33,0.05)] transition focus-within:border-caramel/50 focus-within:ring-4 focus-within:ring-caramel/10 ${className}`}>
         <input value={chat.input} onChange={(event) => chat.setInput(event.target.value)} placeholder={chat.proposal ? "Erst den Vorschlag entscheiden" : chat.review ? "Erst die Änderungen entscheiden" : "z. B. Ersetze Zucker durch Erythrit"} enterKeyHint="send" aria-label="Frage oder Änderungswunsch an Crave" disabled={chat.locked} className="min-w-0 flex-1 bg-transparent py-2 text-base text-espresso outline-none placeholder:text-bark/50 disabled:opacity-60 sm:text-sm" />
-        <button disabled={chat.locked || !chat.input.trim()} aria-label="Senden" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-caramel text-white transition hover:bg-espresso active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:bg-espresso/15 disabled:text-espresso/40">
+        <button disabled={chat.locked || !chat.input.trim()} aria-label="Senden" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-caramel text-white transition hover:bg-espresso active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:bg-espresso/15 disabled:text-espresso/40 relative hit">
             <ArrowUp size={17} strokeWidth={2.5} aria-hidden="true" />
         </button>
     </form>;
@@ -329,6 +330,9 @@ function ChatSheet({ chat, title, intro, applyLabel, onClose }: { chat: Chat; ti
         if (element) element.scrollTo({ top: element.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
     }, [messages.length, isSending, deciding, error, reduceMotion]);
 
+    // Die Zurück-Taste des Handys schließt den Chat, statt die Rezeptseite zu verlassen.
+    useBackDismiss(onClose);
+
     useEffect(() => {
         const close = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
         const overflow = document.body.style.overflow;
@@ -348,7 +352,7 @@ function ChatSheet({ chat, title, intro, applyLabel, onClose }: { chat: Chat; ti
                     <span id="recipe-chat-title" className="block font-display text-lg leading-tight font-semibold text-espresso">Mit Crave anpassen</span>
                     <span className="block truncate text-xs text-bark">„{title}“</span>
                 </span>
-                <button type="button" onClick={onClose} aria-label="Schließen" className="-mr-2 grid h-10 w-10 place-items-center rounded-full text-bark transition hover:bg-espresso/[0.05] hover:text-espresso active:scale-90"><X size={18} strokeWidth={2.25} aria-hidden="true" /></button>
+                <button type="button" onClick={onClose} aria-label="Schließen" className="-mr-2 grid h-10 w-10 place-items-center rounded-full text-bark transition hover:bg-espresso/[0.05] hover:text-espresso active:scale-90 relative hit"><X size={18} strokeWidth={2.25} aria-hidden="true" /></button>
             </div>
 
             <div ref={list} className="flex-1 overflow-y-auto overscroll-contain px-4 py-5">

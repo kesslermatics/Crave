@@ -173,7 +173,7 @@ function ObjectionFlow({ attemptId, jury, chef, rank, onClose, onDone }: {
             initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", stiffness: 380, damping: 36 }}>
             <div className="flex items-center justify-between gap-3">
                 <h2 className="flex items-center gap-2 font-display text-2xl font-semibold text-r-ink"><Gavel size={20} className="text-r-exam" aria-hidden="true" />Einspruch</h2>
-                <button type="button" onClick={onClose} aria-label="Abbrechen" className="grid h-10 w-10 place-items-center rounded-full text-r-muted"><X size={18} aria-hidden="true" /></button>
+                <button type="button" onClick={onClose} aria-label="Abbrechen" className="grid h-10 w-10 place-items-center rounded-full text-r-muted relative hit"><X size={18} aria-hidden="true" /></button>
             </div>
             <p className="mt-1 text-sm leading-6 text-r-muted">{jury} sieht sich dein Gericht nochmal an. Hast du recht, geht der Score hoch – war das Urteil fair oder zeigt ein neues Foto Schwächen, kann er auch fallen. XP und Safran, die du schon hast, bleiben.</p>
             <label className="mt-4 block">

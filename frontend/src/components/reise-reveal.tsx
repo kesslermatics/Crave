@@ -73,7 +73,7 @@ function Waiting({ steps, progress, seconds, ready }: { steps: MakingStep[]; pro
             {steps.map((step) => <li key={step.key} className={`flex flex-col items-center gap-1 text-[13px] transition-colors duration-300 ${!done(step) && step.state === "waiting" ? "text-r-muted/60" : "text-r-ink"}`}>
                 <span className="grid h-5 place-items-center">
                     {done(step)
-                        ? <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 18 }}><Check size={18} strokeWidth={3} className="text-r-accent" aria-label="fertig" /></motion.span>
+                        ? <motion.span initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 500, damping: 18 }}><Check size={18} strokeWidth={3} className="text-r-accent" aria-label="fertig" /></motion.span>
                         : <motion.span aria-hidden="true" className={`block h-2 w-2 rounded-full ${step.state === "active" ? "bg-r-accent" : "bg-white/20"}`} animate={step.state === "active" ? { scale: [1, 1.7, 1] } : undefined} transition={{ duration: 1, repeat: Infinity }} />}
                 </span>
                 {STEP_TEXT[step.key].label}

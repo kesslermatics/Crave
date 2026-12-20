@@ -81,7 +81,7 @@ export function NutritionPanel({ values, nutrition, servings, recipeServings, to
     ].flatMap((extra) => extra.value === null ? [] : [{ label: extra.label, value: extra.value }]) : [];
 
     const modeButton = (value: "total" | "portion", label: string) => <button type="button" onClick={() => { if (mode !== value) tick(); setMode(value); }} aria-pressed={mode === value}
-        className={`relative rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors active:scale-95 ${mode === value ? theme.ink : theme.muted}`}>
+        className={`relative rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors active:scale-95 ${mode === value ? theme.ink : theme.muted} hit`}>
         {mode === value && <motion.span layoutId={switchId} className={`absolute inset-0 rounded-full ${theme.thumb}`} transition={{ type: "spring", stiffness: 500, damping: 38 }} aria-hidden="true" />}
         <span className="relative">{label}</span>
     </button>;
@@ -171,7 +171,7 @@ function Sources({ items, factor, tone }: { items: NutritionItem[]; factor: numb
         </ul>
 
         {(hidden > 0 || all) && <button type="button" onClick={() => { tick(); setAll(!all); }} aria-expanded={all}
-            className={`mt-3 inline-flex items-center gap-1 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 ${theme.link}`}>
+            className={`mt-3 inline-flex items-center gap-1 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 ${theme.link} relative hit`}>
             {all ? "Weniger zeigen" : `Noch ${hidden} Zutaten`}<ChevronDown size={16} strokeWidth={2.25} className={`transition-transform ${all ? "rotate-180" : ""}`} aria-hidden="true" />
         </button>}
         {(all || hidden === 0) && <p className={`mt-3 text-xs leading-5 ${theme.muted}`}>
@@ -196,7 +196,7 @@ function CalculateButton({ onCalculate, tone }: { onCalculate: () => Promise<voi
     }
     return <div className={`mt-5 border-t pt-4 ${theme.line}`}>
         <p className={`text-[13px] leading-5 ${theme.muted}`}>Diese Werte sind geschätzt oder von Hand eingetragen.</p>
-        <button type="button" onClick={calculate} disabled={busy} aria-busy={busy} className={`mt-1 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 ${theme.link}`}>
+        <button type="button" onClick={calculate} disabled={busy} aria-busy={busy} className={`mt-1 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 ${theme.link} relative hit`}>
             {busy ? <LoadingIndicator label="Zutaten werden berechnet…" /> : "Aus den Zutaten berechnen"}
         </button>
         {error && <p role="alert" className={`mt-1 text-sm font-medium ${theme.error}`}>{error}</p>}

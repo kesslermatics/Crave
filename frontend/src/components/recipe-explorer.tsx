@@ -9,7 +9,7 @@ import { Check, ChevronDown, Clock3, LayoutGrid, LucideIcon, Plus, Search, X } f
 import { ApplianceBadge } from "@/components/appliance-badge";
 import { NutritionLine } from "@/components/nutrition-panel";
 import { OvernightBadge } from "@/components/recipe-details";
-import { apiUrl } from "@/lib/api";
+import { apiUrl, getToken, send } from "@/lib/api";
 import { formatDuration } from "@/lib/duration";
 import { tick } from "@/lib/haptics";
 import { DIFFICULTY_LABELS } from "@/lib/recipe-details";
@@ -78,12 +78,12 @@ export function RecipeExplorer({ initialType }: { initialType?: string }) {
     useEffect(() => {
         const controller = new AbortController();
         const timer = window.setTimeout(async () => {
-            const token = sessionStorage.getItem("crave_access_token");
+            const token = getToken();
             if (!token) return;
             setIsSearching(true);
             try {
                 const params = query ? `?${new URLSearchParams({ search: query })}` : "";
-                const response = await fetch(`${apiUrl}/recipes${params}`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal });
+                const response = await send(`${apiUrl}/recipes${params}`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal });
                 if (!response.ok) throw new Error("Rezepte konnten nicht geladen werden.");
                 setData({ recipes: await response.json(), query });
                 setError("");
@@ -135,7 +135,7 @@ export function RecipeExplorer({ initialType }: { initialType?: string }) {
                         className="h-12 w-full rounded-full bg-white pr-11 pl-11 text-sm text-espresso shadow-[0_1px_2px_rgba(66,52,33,0.05),0_12px_30px_-22px_rgba(66,52,33,0.35)] ring-1 ring-espresso/[0.08] outline-none transition placeholder:text-bark/50 focus:ring-2 focus:ring-caramel/40 [&::-webkit-search-cancel-button]:hidden" />
                     <AnimatePresence>
                         {search && <motion.button key="clear" type="button" onClick={() => { tick(); setSearch(""); }} initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.7 }} transition={{ duration: 0.14 }}
-                            className="absolute top-1/2 right-2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-bark/60 transition-colors hover:bg-espresso/[0.05] hover:text-espresso active:bg-espresso/[0.08]" aria-label="Suche leeren">
+                            className="absolute top-1/2 right-2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-bark/60 transition-colors hover:bg-espresso/[0.05] hover:text-espresso active:bg-espresso/[0.08] hit" aria-label="Suche leeren">
                             <X size={16} strokeWidth={2.25} aria-hidden="true" />
                         </motion.button>}
                     </AnimatePresence>
@@ -147,7 +147,7 @@ export function RecipeExplorer({ initialType }: { initialType?: string }) {
                 {error && data && <motion.div key="error" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25, ease }} className="overflow-hidden">
                     <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-red-50 py-2.5 pr-2.5 pl-4 text-sm font-medium text-red-800">
                         {error}
-                        <button type="button" onClick={retry} className="shrink-0 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95">Erneut versuchen</button>
+                        <button type="button" onClick={retry} className="shrink-0 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95 relative hit">Erneut versuchen</button>
                     </div>
                 </motion.div>}
             </AnimatePresence>
@@ -223,7 +223,7 @@ function CategoryFilter({ value, counts, onChange }: { value: FilterOption; coun
                         {index === 1 && <div className="mx-3 my-1 h-px bg-espresso/[0.07]" aria-hidden="true" />}
                         <button ref={(element) => { optionRefs.current[index] = element; }} type="button" role="option" aria-selected={isActive}
                             onClick={() => { onChange(option); close(); }}
-                            className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition outline-none select-none focus-visible:bg-linen active:scale-[0.98] active:bg-linen ${isActive ? "text-espresso" : "text-bark hover:bg-linen hover:text-espresso"}`}>
+                            className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition outline-none select-none focus-visible:bg-linen active:scale-[0.98] active:bg-linen relative hit ${isActive ? "text-espresso" : "text-bark hover:bg-linen hover:text-espresso"}`}>
                             <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl transition-colors ${isActive ? "bg-caramel text-white" : "bg-cream/80 text-caramel"}`}><option.icon size={17} strokeWidth={2} aria-hidden="true" /></span>
                             <span className={`flex-1 ${isActive ? "font-semibold" : "font-medium"}`}>{option.label}</span>
                             {counts && <span className="text-xs text-bark/60 tabular-nums">{counts[option.type] ?? 0}</span>}
@@ -270,14 +270,14 @@ function EmptyState({ filter, query, newRecipeHref, onShowAll }: { filter: Filte
         <h2 className="mt-5 text-xl font-semibold tracking-[-0.03em] text-espresso">{query ? "Nichts gefunden" : isAll ? "Noch keine Rezepte" : `Noch keine ${filter.label}`}</h2>
         <p className="mt-2 text-sm leading-6 text-bark">{query ? `Für „${query}“ gibt es ${isAll ? "" : `in ${filter.label} `}noch kein Rezept.` : "Lege dein erstes Rezept an oder übernimm eins per Link – dann erscheint es hier."}</p>
         {!query && <Link href={newRecipeHref} onClick={tick} className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-caramel px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgba(153,97,48,0.6)] transition hover:bg-espresso active:scale-95"><Plus size={16} strokeWidth={2.5} aria-hidden="true" />Rezept hinzufügen</Link>}
-        {!isAll && <button type="button" onClick={onShowAll} className="mx-auto mt-3 flex rounded-full px-4 py-2 text-sm font-semibold text-caramel transition hover:bg-caramel/10 active:scale-95 active:bg-caramel/15">Alle Rezepte zeigen</button>}
+        {!isAll && <button type="button" onClick={onShowAll} className="mx-auto mt-3 flex rounded-full px-4 py-2 text-sm font-semibold text-caramel transition hover:bg-caramel/10 active:scale-95 active:bg-caramel/15 relative hit">Alle Rezepte zeigen</button>}
     </motion.div>;
 }
 
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
     return <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease }} role="alert" className="mt-6 rounded-[1.75rem] bg-red-50 px-5 py-5 text-sm text-red-800">
         <p className="font-medium">{message}</p>
-        <button type="button" onClick={onRetry} className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95">Erneut versuchen</button>
+        <button type="button" onClick={onRetry} className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95 relative hit">Erneut versuchen</button>
     </motion.div>;
 }
 

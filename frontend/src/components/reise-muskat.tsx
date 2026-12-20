@@ -408,7 +408,7 @@ function Bubble({ step, dock, count, index, last, onNext, onSkip }: {
             <div className="flex items-center justify-between gap-3">
                 <p className="text-[11px] font-bold tracking-[0.18em] text-[#f6c445]/80 uppercase">Muskat</p>
                 {count > 1 && <span className="flex items-center gap-1" aria-label={`Schritt ${index + 1} von ${count}`}>
-                    {Array.from({ length: count }, (_, dot) => <span key={dot} className={`h-1.5 rounded-full transition-all ${dot === index ? "w-4 bg-[#f6c445]" : dot < index ? "w-1.5 bg-[#f6c445]/50" : "w-1.5 bg-r-line"}`} />)}
+                    {Array.from({ length: count }, (_, dot) => <span key={dot} className={`h-1.5 rounded-full transition-[width,background-color] ${dot === index ? "w-4 bg-[#f6c445]" : dot < index ? "w-1.5 bg-[#f6c445]/50" : "w-1.5 bg-r-line"}`} />)}
                 </span>}
             </div>
             <p className="sr-only" aria-live="polite">{step.text.replaceAll("**", "")}</p>

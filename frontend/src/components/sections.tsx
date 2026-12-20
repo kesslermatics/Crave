@@ -101,7 +101,7 @@ export function Pantry() {
                     {pantry.map((item) => (
                         <span key={item} className="rounded-full bg-white px-4 py-2.5 text-sm font-semibold">{item}</span>
                     ))}
-                    <button aria-label="Add pantry item" className="grid h-10 w-10 place-items-center rounded-full border border-dashed border-caramel/60 text-caramel">+</button>
+                    <button aria-label="Add pantry item" className="grid h-10 w-10 place-items-center rounded-full border border-dashed border-caramel/60 text-caramel relative hit">+</button>
                 </div>
             </div>
         </section>

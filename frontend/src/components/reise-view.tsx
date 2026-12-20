@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- Welt-Icons sind generierte Data-URLs */
 
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { AnimatePresence, MotionConfig, animate, motion, useDragControls, useMotionValue } from "framer-motion";
 import { Archive, ArchiveRestore, BookOpen, Check, ChevronDown, Compass, LoaderCircle, Palette, Plus, RotateCcw, Sparkles, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
 
 import { dive, success, tick, warn } from "@/lib/haptics";
@@ -26,6 +26,8 @@ import { ChefPortrait, MetaLine, Notice, SectionTitle, XpBar, compactRules, cssV
 import { MuskatProvider, MuskatReplay, MuskatStage, SleepyMuskat, useMuskat } from "@/components/reise-muskat";
 import { AWAY_DAYS, TutorialStep } from "@/lib/muskat";
 import { Toast, useToast } from "@/components/toast";
+import { isOverlayEntry, useBackDismiss } from "@/lib/back-dismiss";
+import { useOverlayFocus } from "@/lib/overlay-focus";
 
 const WORLD_KEY = "crave_reise_world";
 /** Welten, deren Abzweigungs-Karte weggeklickt wurde („Später“); der Umschalter bleibt. */
@@ -209,7 +211,12 @@ function ReiseApp() {
 
     // Zurück-Taste/-Geste schließt die offene Ebene statt die Seite zu verlassen.
     useEffect(() => {
-        const onPop = () => { pushed.current = false; setLayer(null); setStreet(null); };
+        const onPop = () => {
+            // Zurück auf einem Blatt (das schließt sich selbst) oder auf der Ebene darunter: Ebene bleibt.
+            const state = window.history.state as { reiseLayer?: boolean } | null;
+            if (state?.reiseLayer || isOverlayEntry()) return;
+            pushed.current = false; setLayer(null); setStreet(null);
+        };
         window.addEventListener("popstate", onPop);
         return () => window.removeEventListener("popstate", onPop);
     }, []);
@@ -445,7 +452,7 @@ function ReiseApp() {
                 <div className="mx-auto max-w-2xl px-4 py-2.5">
                     <div className="flex items-center gap-2">
                         {worlds?.length
-                            ? <button type="button" onClick={() => { tick(); setDeleting(null); setSheet("worlds"); }} className="-ml-1 flex min-w-0 items-center gap-2.5 rounded-full py-1 pr-2.5 pl-1 transition active:scale-95"
+                            ? <button type="button" onClick={() => { tick(); setDeleting(null); setSheet("worlds"); }} className="-ml-1 flex min-w-0 items-center gap-2.5 rounded-full py-1 pr-2.5 pl-1 transition active:scale-95 relative hit"
                                 aria-label={`Welt wechseln${shownWorld ? `, aktuell ${shownWorld.name}` : ""}`}>
                                 <WorldIcon world={shownWorld ?? worlds.find((item) => item.id === worldId) ?? null} size="h-9 w-9" text="text-xl" />
                                 <span className="truncate font-display text-xl font-semibold">{shownWorld?.name ?? "Reise"}</span>
@@ -457,7 +464,7 @@ function ReiseApp() {
                                 <Star size={16} className="fill-r-gold text-r-gold drop-shadow-[0_0_6px_rgba(240,180,41,0.55)]" aria-hidden="true" /><span>{stars.earned}<span className="font-medium text-r-muted">/{stars.total}</span></span>
                             </span>}
                             {worlds?.length ? <button type="button" onClick={() => { tick(); setSheet("lexicon"); }} aria-label="Lexikon"
-                                className="grid h-9 w-9 place-items-center rounded-full bg-r-surface text-r-ink transition active:scale-90"><BookOpen size={17} aria-hidden="true" /></button> : null}
+                                className="grid h-9 w-9 place-items-center rounded-full bg-r-surface text-r-ink transition active:scale-90 relative hit"><BookOpen size={17} aria-hidden="true" /></button> : null}
                         </div>
                     </div>
                     <div className="mt-2 flex items-center gap-3">
@@ -577,11 +584,11 @@ function ReiseApp() {
                                     {deleting === item.id
                                         ? <span className="flex items-center gap-1 rounded-full border border-r-line bg-r-raised p-1 shadow-lg">
                                             <button type="button" onClick={() => removeWorld(item.id)} className="min-h-9 rounded-full bg-r-exam px-3 text-xs font-bold text-white">Löschen</button>
-                                            <button type="button" onClick={() => setDeleting(null)} aria-label="Abbrechen" className="grid h-9 w-9 place-items-center rounded-full text-r-muted"><X size={16} aria-hidden="true" /></button>
+                                            <button type="button" onClick={() => setDeleting(null)} aria-label="Abbrechen" className="grid h-9 w-9 place-items-center rounded-full text-r-muted relative hit"><X size={16} aria-hidden="true" /></button>
                                         </span>
                                         : <span className="flex items-center">
-                                            <button type="button" onClick={() => archiveWorld(item, true)} aria-label={`${item.name} archivieren`} className="grid h-10 w-10 place-items-center rounded-full text-r-muted transition active:scale-90"><Archive size={16} aria-hidden="true" /></button>
-                                            <button type="button" onClick={() => { tick(); setDeleting(item.id); }} aria-label={`${item.name} löschen`} className="grid h-10 w-10 place-items-center rounded-full text-r-muted transition active:scale-90"><Trash2 size={16} aria-hidden="true" /></button>
+                                            <button type="button" onClick={() => archiveWorld(item, true)} aria-label={`${item.name} archivieren`} className="grid h-10 w-10 place-items-center rounded-full text-r-muted transition active:scale-90 relative hit"><Archive size={16} aria-hidden="true" /></button>
+                                            <button type="button" onClick={() => { tick(); setDeleting(item.id); }} aria-label={`${item.name} löschen`} className="grid h-10 w-10 place-items-center rounded-full text-r-muted transition active:scale-90 relative hit"><Trash2 size={16} aria-hidden="true" /></button>
                                         </span>}
                                 </div>
                             </li>;
@@ -593,7 +600,7 @@ function ReiseApp() {
                     </button>
                     {archivedWorlds.length > 0 && <section className="mt-6">
                         <button type="button" onClick={() => { tick(); setArchiveOpen((open) => !open); }} aria-expanded={archiveOpen}
-                            className="flex w-full items-center gap-2 py-1 text-left text-sm font-semibold text-r-muted transition active:scale-[0.99]">
+                            className="flex w-full items-center gap-2 py-1 text-left text-sm font-semibold text-r-muted transition active:scale-[0.99] relative hit">
                             <Archive size={15} aria-hidden="true" />Archiv<span className="font-normal tabular-nums">· {archivedWorlds.length}</span>
                             <ChevronDown size={15} className={`ml-auto transition-transform ${archiveOpen ? "rotate-180" : ""}`} aria-hidden="true" />
                         </button>
@@ -608,13 +615,13 @@ function ReiseApp() {
                                     {deleting === item.id
                                         ? <span className="flex shrink-0 items-center gap-1 rounded-full border border-r-line bg-r-raised p-1 shadow-lg">
                                             <button type="button" onClick={() => removeWorld(item.id)} className="min-h-9 rounded-full bg-r-exam px-3 text-xs font-bold text-white">Löschen</button>
-                                            <button type="button" onClick={() => setDeleting(null)} aria-label="Abbrechen" className="grid h-9 w-9 place-items-center rounded-full text-r-muted"><X size={16} aria-hidden="true" /></button>
+                                            <button type="button" onClick={() => setDeleting(null)} aria-label="Abbrechen" className="grid h-9 w-9 place-items-center rounded-full text-r-muted relative hit"><X size={16} aria-hidden="true" /></button>
                                         </span>
                                         : <span className="flex shrink-0 items-center gap-0.5">
                                             <button type="button" onClick={() => archiveWorld(item, false)} className="flex min-h-9 items-center gap-1.5 rounded-full bg-r-accent/15 px-3 text-xs font-bold text-r-accent transition active:scale-95">
                                                 <ArchiveRestore size={14} aria-hidden="true" />Zurückholen
                                             </button>
-                                            <button type="button" onClick={() => { tick(); setDeleting(item.id); }} aria-label={`${item.name} löschen`} className="grid h-9 w-9 place-items-center rounded-full text-r-muted transition active:scale-90"><Trash2 size={15} aria-hidden="true" /></button>
+                                            <button type="button" onClick={() => { tick(); setDeleting(item.id); }} aria-label={`${item.name} löschen`} className="grid h-9 w-9 place-items-center rounded-full text-r-muted transition active:scale-90 relative hit"><Trash2 size={15} aria-hidden="true" /></button>
                                         </span>}
                                 </li>)}
                             </motion.ul>}
@@ -795,17 +802,28 @@ function Welcome({ chef, onCreate }: { chef: Chef; onCreate: () => void }) {
     </Centered>;
 }
 
-/** Unteres Blatt, lässt sich nach unten wegwischen. */
+/**
+ * Unteres Blatt. Gezogen wird am Griff und am Titel (ein schneller Wisch reicht), der Inhalt darunter
+ * scrollt ganz normal. Der Hintergrund hellt beim Ziehen mit auf. Die Zurück-Taste und Escape schließen es.
+ */
 function Sheet({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+    const controls = useDragControls();
+    const shade = useMotionValue(1);
+    const panel = useRef<HTMLDivElement>(null);
+    useBackDismiss(onClose);
+    useOverlayFocus(panel, onClose);
     return <motion.div className="fixed inset-0 z-[65]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-        <button type="button" aria-label="Schließen" onClick={onClose} className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" />
-        <motion.div role="dialog" aria-modal="true" aria-label={title}
-            className="absolute inset-x-0 bottom-0 mx-auto max-h-[85vh] max-w-xl overflow-y-auto rounded-t-[2rem] border border-b-0 border-r-line bg-r-raised px-5 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl"
+        <motion.button type="button" aria-label="Schließen" onClick={onClose} style={{ opacity: shade }} className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" />
+        <motion.div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}
+            className="absolute inset-x-0 bottom-0 mx-auto max-h-[85dvh] max-w-xl overflow-y-auto overscroll-contain rounded-t-[2rem] border border-b-0 border-r-line bg-r-raised px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl outline-none"
             initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", stiffness: 380, damping: 36 }}
-            drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
-            onDragEnd={(_, info) => { if (info.offset.y > 80 || info.velocity.y > 500) onClose(); }}>
-            <span className="mx-auto block h-1.5 w-10 rounded-full bg-r-line" aria-hidden="true" />
-            <h2 className="mt-4 mb-4 font-display text-2xl font-semibold">{title}</h2>
+            drag="y" dragListener={false} dragControls={controls} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
+            onDrag={(_, info) => shade.set(1 - Math.min(1, Math.max(0, info.offset.y) / 400))}
+            onDragEnd={(_, info) => { if (info.offset.y > 80 || info.velocity.y > 500) onClose(); else animate(shade, 1, { duration: 0.2 }); }}>
+            <div className="cursor-grab touch-none pt-3 select-none active:cursor-grabbing" onPointerDown={(event) => controls.start(event)}>
+                <span className="mx-auto block h-1.5 w-10 rounded-full bg-r-line" aria-hidden="true" />
+                <h2 className="mt-4 pb-4 font-display text-2xl font-semibold">{title}</h2>
+            </div>
             {children}
         </motion.div>
     </motion.div>;

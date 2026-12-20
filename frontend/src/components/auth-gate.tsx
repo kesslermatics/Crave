@@ -3,18 +3,16 @@
 import { useRouter } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
 
-import { apiUrl } from "@/lib/api";
+import { apiUrl, clearToken, getToken, send } from "@/lib/api";
 import { LoadingIndicator } from "@/components/loading-indicator";
 
-const tokenKey = "crave_access_token";
-
-// Merkt sich das bereits geprüfte Token für die Dauer der Browser-Session (im Speicher),
+// Merkt sich das bereits geprüfte Token für die Dauer der Sitzung (im Speicher),
 // damit Seitenwechsel nicht jedes Mal einen Vollbild-Ladezustand zeigen.
 let verifiedToken: string | null = null;
 
 function isAlreadyVerified() {
     if (typeof window === "undefined" || verifiedToken === null) return false;
-    return sessionStorage.getItem(tokenKey) === verifiedToken;
+    return getToken() === verifiedToken;
 }
 
 /**
@@ -26,10 +24,10 @@ export function AuthGate({ children, allowOffline = false }: { children: ReactNo
     const [isAuthorised, setIsAuthorised] = useState(isAlreadyVerified);
 
     useEffect(() => {
-        const token = sessionStorage.getItem(tokenKey);
+        const token = getToken();
         const rejectSession = () => {
             verifiedToken = null;
-            sessionStorage.removeItem(tokenKey);
+            clearToken();
             router.replace("/login");
         };
         if (!token) {
@@ -43,7 +41,7 @@ export function AuthGate({ children, allowOffline = false }: { children: ReactNo
         }
 
         // Bereits geprüft: Inhalt sofort zeigen, Token aber im Hintergrund erneut validieren.
-        void fetch(`${apiUrl}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+        void send(`${apiUrl}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
             .then((response) => {
                 // Nur ein abgelehntes Token meldet ab – Serverfehler (5xx) sollen niemanden ausloggen.
                 if (response.status === 401 || response.status === 403) {
@@ -58,7 +56,7 @@ export function AuthGate({ children, allowOffline = false }: { children: ReactNo
     }, [allowOffline, router]);
 
     if (!isAuthorised) {
-        return <main className="grid min-h-screen place-items-center bg-linen text-sm font-semibold">
+        return <main className="grid min-h-dvh place-items-center bg-linen text-sm font-semibold">
             {/* Verzögert eingeblendet, damit schnelle Prüfungen nicht aufblitzen */}
             <span className="animate-fade-in [animation-delay:400ms]"><LoadingIndicator label="Dein Crave-Konto wird geprüft…" /></span>
         </main>;

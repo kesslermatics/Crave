@@ -2,7 +2,9 @@
 /* eslint-disable @next/next/no-img-element -- Viertel, Trucks und Projekte sind kleine feste Bilder */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, animate, motion, useDragControls, useMotionValue, useReducedMotion } from "framer-motion";
+import { useBackDismiss } from "@/lib/back-dismiss";
+import { useOverlayFocus } from "@/lib/overlay-focus";
 import { BookOpen, Building2, Check, ChevronRight, Clapperboard, Crown, Hammer, Landmark, LoaderCircle, Lock, Medal, Radio, Sparkles, Store, Swords, Trophy, Truck as TruckIcon, UserRound } from "lucide-react";
 
 import { celebrate, pop, success, tick, warn } from "@/lib/haptics";
@@ -207,15 +209,22 @@ function DistrictSheet({ district, empire, busy, onClose, onBuy, onStreet, onPro
     district: EmpireDistrict; empire: Empire; busy: string | null; onClose: () => void; onBuy: () => void; onStreet: () => void;
     onPromote: (key: string, policy: string) => void; onPolicy: (policy: string) => void; onDismiss: () => void; onWish: () => void;
 }) {
+    // Gezogen wird oben (Bild bzw. Griff und Titel), darunter scrollt der Inhalt. Zurück-Taste und Escape schließen.
+    const controls = useDragControls();
+    const shade = useMotionValue(1);
+    const panel = useRef<HTMLDivElement>(null);
+    useBackDismiss(onClose);
+    useOverlayFocus(panel, onClose);
     const reduceMotion = useReducedMotion();
     const missing = Math.max(0, district.price - empire.euro);
     return <motion.div className="fixed inset-0 z-[68]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-        <button type="button" aria-label="Schließen" onClick={onClose} className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" />
-        <motion.div role="dialog" aria-modal="true" aria-label={district.name}
-            className="absolute inset-x-0 bottom-0 mx-auto max-h-[92vh] max-w-xl overflow-y-auto rounded-t-[2rem] border border-b-0 border-r-line bg-r-raised pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl"
+        <motion.button type="button" aria-label="Schließen" onClick={onClose} style={{ opacity: shade }} className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" />
+        <motion.div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={district.name}
+            className="absolute inset-x-0 bottom-0 mx-auto max-h-[92dvh] max-w-xl overflow-y-auto overscroll-contain rounded-t-[2rem] outline-none border border-b-0 border-r-line bg-r-raised pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl"
             initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", stiffness: 360, damping: 36 }}
-            drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }} onDragEnd={(_, info) => { if (info.offset.y > 80 || info.velocity.y > 500) onClose(); }}>
-            <div className="relative h-[220px] overflow-hidden" style={{ background: `radial-gradient(110% 90% at 50% 100%, color-mix(in oklab, ${district.color} 30%, #1d140e), #160f0a 70%)` }}>
+            drag="y" dragListener={false} dragControls={controls} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
+            onDrag={(_, info) => shade.set(1 - Math.min(1, Math.max(0, info.offset.y) / 400))} onDragEnd={(_, info) => { if (info.offset.y > 80 || info.velocity.y > 500) onClose(); else animate(shade, 1, { duration: 0.2 }); }}>
+            <div className="relative h-[220px] cursor-grab touch-none overflow-hidden select-none active:cursor-grabbing" onPointerDown={(event) => controls.start(event)} style={{ background: `radial-gradient(110% 90% at 50% 100%, color-mix(in oklab, ${district.color} 30%, #1d140e), #160f0a 70%)` }}>
                 <span className="absolute top-3 left-1/2 z-10 block h-1.5 w-10 -translate-x-1/2 rounded-full bg-white/25" aria-hidden="true" />
                 <motion.img src={stadtSrc(district.key)} alt="" className="absolute bottom-[-24px] left-1/2 h-[250px] w-[250px] -translate-x-1/2 object-cover"
                     style={{ maskImage: FADE, WebkitMaskImage: FADE, filter: district.unlocked ? undefined : "grayscale(0.7) brightness(0.65)" }}
@@ -299,7 +308,7 @@ function Manager({ district, empire, busy, onPromote, onPolicy, onDismiss }: {
                     {people.map((person, index) => <li key={`${person.key}-${index}`}>
                         <button type="button" role="radio" aria-checked={choice === person.key} onClick={() => { tick(); setChoice(person.key); }}
                             className="flex w-full items-center gap-3 border-b border-r-line/60 py-2.5 text-left last:border-b-0">
-                            {person.key === "guenther" ? <img src={rivalSrc(3)} alt="" className="h-10 w-10 rounded-full object-cover" />
+                            {person.key === "guenther" ? <img loading="lazy" decoding="async" src={rivalSrc(3)} alt="" className="h-10 w-10 rounded-full object-cover" />
                                 : <StaffPortrait person={{ key: person.key, name: person.name, role: "service" }} size={40} />}
                             <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold text-r-ink">{person.name}</span>
                                 <span className="block truncate text-xs text-r-muted">{person.role}{person.restaurant ? ` · ${person.restaurant}` : ""} · {person.trait}</span></span>
@@ -422,7 +431,7 @@ function TruckCard({ truck, empire, busy, notify, run }: {
         <div className="mt-4 flex items-center justify-between gap-3">
             <span className="text-sm"><span className="block font-semibold text-r-ink">Fahrer</span><span className="text-r-muted">{euro(empire.driver_wage)} am Tag, sucht den besten Stopp</span></span>
             <button type="button" role="switch" aria-checked={truck.driver} aria-label="Fahrer anstellen" onClick={() => { tick(); edit({ driver: !truck.driver }); }}
-                className={`relative h-8 w-14 shrink-0 rounded-full transition ${truck.driver ? "bg-r-gold" : "bg-r-line"}`}>
+                className={`relative h-8 w-14 shrink-0 rounded-full transition hit ${truck.driver ? "bg-r-gold" : "bg-r-line"}`}>
                 <motion.span className="absolute top-1 block h-6 w-6 rounded-full bg-white shadow" animate={{ left: truck.driver ? 28 : 4 }} transition={{ type: "spring", stiffness: 500, damping: 30 }} />
             </button>
         </div>
@@ -618,7 +627,7 @@ export function ShowChatOverlay({ stageId }: { stageId: string }) {
     const visible = chat.messages.slice(Math.max(0, shown - 6), shown);
     return <motion.div className="fixed bottom-[calc(6.5rem+env(safe-area-inset-bottom))] left-3 z-20 w-[min(17rem,70vw)] overflow-hidden rounded-2xl border border-white/10 bg-[#0e0b12]/85 shadow-2xl backdrop-blur-md"
         initial={reduceMotion ? false : { opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}>
-        <button type="button" onClick={() => { tick(); setOpen((value) => !value); }} className="flex w-full items-center gap-2 px-3 py-2 text-left" aria-expanded={open}>
+        <button type="button" onClick={() => { tick(); setOpen((value) => !value); }} className="flex w-full items-center gap-2 px-3 py-2 text-left relative hit" aria-expanded={open}>
             <span className="flex items-center gap-1.5 rounded bg-[#e91e4f] px-1.5 py-0.5 text-[11px] font-black tracking-wider text-white"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />LIVE</span>
             <span className="text-xs text-white/70 tabular-nums">{viewers.toLocaleString("de-DE")} Zuschauer</span>
         </button>
@@ -703,7 +712,7 @@ export function BranchSection({ restaurantId, level, notify, onOpened }: { resta
         <p className="mt-1.5 text-sm leading-6 text-r-muted">Gleiches Gericht, gleicher Name, eine Stufe kleiner, ein eigenes Team. Ein Probekochen hier hebt auch alle Filialen. Kostet {euro(price)}.</p>
         {options.length === 0 ? <p className="mt-3 text-sm text-r-muted">In deinen Vierteln ist gerade kein Platz frei.</p>
             : <ul className="mt-2">{options.map((district) => <li key={district.key} className="flex items-center gap-3 border-b border-r-line/60 py-2.5 last:border-b-0">
-                <img src={stadtSrc(district.key)} alt="" className="h-12 w-12 object-cover" style={{ maskImage: FADE, WebkitMaskImage: FADE }} />
+                <img loading="lazy" decoding="async" src={stadtSrc(district.key)} alt="" className="h-12 w-12 object-cover" style={{ maskImage: FADE, WebkitMaskImage: FADE }} />
                 <span className="min-w-0 flex-1"><span className="block text-[15px] font-semibold text-r-ink">{district.name}</span><span className="block text-xs text-r-muted">{district.lots - district.used} frei</span></span>
                 {empire.euro >= price && <HoldButton duration={1.1} onComplete={async () => {
                     if (busy) return;

@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { ArrowUp, Sparkles } from "lucide-react";
 
-import { apiUrl } from "@/lib/api";
+import { apiUrl, getToken, send } from "@/lib/api";
 import { FormattedMessage } from "@/components/formatted-message";
 import { LoadingIndicator } from "@/components/loading-indicator";
 import { success, tick, warn } from "@/lib/haptics";
@@ -26,8 +26,8 @@ export function RecipeChat({ recipe, editable = false, onDraft }: { recipe: Reci
         const updated = [...messages, { role: "user" as const, content: question }];
         setMessages(updated); setMessage(""); setError(""); setIsSending(true);
         try {
-            const token = sessionStorage.getItem("crave_access_token");
-            const response = await fetch(`${apiUrl}/ai/${editable ? "recipe-draft" : "recipe-chat"}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ recipe, message: question, history: messages }) });
+            const token = getToken();
+            const response = await send(`${apiUrl}/ai/${editable ? "recipe-draft" : "recipe-chat"}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ recipe, message: question, history: messages }) });
             const result: { answer?: string; recipe?: RecipeContext; detail?: string } = await response.json().catch(() => ({}));
             if (!response.ok || !result.answer) throw new Error(result.detail ?? "Der Rezept-Chat ist momentan nicht verfügbar.");
             setMessages((items) => [...items, { role: "assistant", content: result.answer! }]);
@@ -67,7 +67,7 @@ export function RecipeChat({ recipe, editable = false, onDraft }: { recipe: Reci
 
         <form onSubmit={submit} className="mt-6 flex items-center gap-2 rounded-full border border-espresso/10 bg-white py-1.5 pr-1.5 pl-5 shadow-[0_1px_2px_rgba(66,52,33,0.05)] transition focus-within:border-caramel/50 focus-within:ring-4 focus-within:ring-caramel/10">
             <input value={message} onChange={(event) => setMessage(event.target.value)} enterKeyHint="send" placeholder={editable ? "z. B. Ersetze Joghurt durch Skyr" : "z. B. Welche Käse-Alternative passt?"} aria-label={editable ? "Änderungswunsch an Crave" : "Frage an Crave"} className="min-w-0 flex-1 bg-transparent py-2 text-sm text-espresso outline-none placeholder:text-bark/50" />
-            <button disabled={isSending || !message.trim()} aria-label="Senden" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-caramel text-white transition hover:bg-espresso active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:bg-espresso/15 disabled:text-espresso/40">
+            <button disabled={isSending || !message.trim()} aria-label="Senden" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-caramel text-white transition hover:bg-espresso active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:bg-espresso/15 disabled:text-espresso/40 relative hit">
                 <ArrowUp size={17} strokeWidth={2.5} aria-hidden="true" />
             </button>
         </form>

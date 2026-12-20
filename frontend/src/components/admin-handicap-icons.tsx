@@ -1,10 +1,12 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- icons are generated data URLs */
 import { useCallback, useEffect, useState } from "react";
+import { AnimatePresence } from "framer-motion";
 import { Check, RefreshCw, Wand2 } from "lucide-react";
 import { eventApi } from "@/lib/events";
 import { loadHandicapIcons } from "@/components/handicap-icons";
 import { LoadingIndicator } from "@/components/loading-indicator";
+import { ConfirmPanel } from "@/components/event-stage";
 
 type Preview = { handicap_id: string; title: string; image_data: string; style_hint: string; prompt: string };
 type Status = { icons: Record<string, string>; total: number; done: number; approved: boolean; generating: boolean; preview: Preview | null };
@@ -37,9 +39,10 @@ export function AdminHandicapIcons() {
             setSelected(result.handicap_id);
         } catch (caught) { setError((caught as Error).message); } finally { setBusy(""); }
     }
+    // Freigeben fragt erst nach: es erzeugt alle Icons neu (und ersetzt einen bisherigen Stil).
+    const [confirmApprove, setConfirmApprove] = useState(false);
     async function approve() {
-        const restyle = state?.approved ? " Alle bisherigen Icons in einem anderen Stil werden ersetzt." : "";
-        if (!window.confirm(`Diesen Stil für alle ${state?.total ?? ""} Handicaps verwenden?${restyle}`)) return;
+        setConfirmApprove(false);
         setBusy("approve"); setError("");
         try { await eventApi("/admin/handicap-icons/approve", { method: "POST" }); await load(); }
         catch (caught) { setError((caught as Error).message); } finally { setBusy(""); }
@@ -72,10 +75,12 @@ export function AdminHandicapIcons() {
                     <button type="button" onClick={preview} disabled={busy !== ""} className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-espresso/15 px-5 py-3 text-sm font-semibold text-espresso disabled:opacity-50">
                         {busy === "preview" ? <LoadingIndicator label="Probe wird gemalt…" /> : state.preview ? <><RefreshCw size={16} aria-hidden="true" /> Neue Probe</> : <><Wand2 size={16} aria-hidden="true" /> Stil-Probe generieren</>}
                     </button>
-                    {state.preview && <button type="button" onClick={approve} disabled={busy !== ""} className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-caramel px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">
+                    {state.preview && <button type="button" onClick={() => setConfirmApprove(true)} disabled={busy !== ""} className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-caramel px-6 py-3 text-sm font-semibold text-white disabled:opacity-50">
                         {busy === "approve" ? <LoadingIndicator light label="Wird gestartet…" /> : <><Check size={16} aria-hidden="true" /> Passt – alle generieren</>}
                     </button>}
                 </div>
+                <AnimatePresence>{confirmApprove && state.preview && <div className="mt-4"><ConfirmPanel variant="light" title={`Diesen Stil für alle ${state.total ?? ""} Handicaps verwenden?`} confirmLabel="Alle generieren" busyLabel="Wird gestartet …"
+                    onConfirm={() => void approve()} onCancel={() => setConfirmApprove(false)}>{state.approved ? "Alle bisherigen Icons in einem anderen Stil werden ersetzt." : "Danach werden alle Icons in diesem Stil gemalt."}</ConfirmPanel></div>}</AnimatePresence>
                 {state.preview && (styleHint.trim() !== state.preview.style_hint || (selected && selected !== state.preview.handicap_id)) && <p className="mt-3 text-xs text-bark">Änderungen an Stil oder Handicap gelten erst nach „Neue Probe“.</p>}
             </div>
         </>}

@@ -16,9 +16,9 @@ export function CookbookView({ id }: { id: string }) {
     const [book, setBook] = useState<Cookbook | null>(null);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => { reiseApi.cookbook(id).then(setBook).catch((caught) => setError(caught instanceof Error ? caught.message : "Das Kochbuch lädt gerade nicht.")); }, [id]);
-    if (!book) return <main className="grid min-h-screen place-items-center bg-[#f6efe0] px-6 text-center font-display text-xl text-[#2a1f14]">{error ?? "Das Kochbuch wird aufgeschlagen …"}</main>;
+    if (!book) return <main className="grid min-h-dvh place-items-center bg-[#f6efe0] px-6 text-center font-display text-xl text-[#2a1f14]">{error ?? "Das Kochbuch wird aufgeschlagen …"}</main>;
     const date = new Date(book.date).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
-    return <main className="min-h-screen bg-[#e9e0cd] py-8 text-[#2a1f14] print:bg-white print:py-0">
+    return <main className="min-h-dvh bg-[#e9e0cd] py-8 text-[#2a1f14] print:bg-white print:py-0">
         <div className="fixed top-4 right-4 z-10 print:hidden">
             <button type="button" onClick={() => window.print()} className="flex min-h-12 items-center gap-2 rounded-full bg-[#2a1f14] px-5 text-sm font-bold text-[#f6efe0] shadow-xl">
                 <Printer size={17} aria-hidden="true" />Als PDF speichern

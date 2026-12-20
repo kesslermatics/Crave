@@ -2,7 +2,9 @@
 /* eslint-disable @next/next/no-img-element -- Ladenfronten sind generierte Data-URLs, die Porträts kleine feste Bilder */
 
 import { ReactNode, createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, animate, motion, useDragControls, useMotionValue, useReducedMotion } from "framer-motion";
+import { useBackDismiss } from "@/lib/back-dismiss";
+import { useOverlayFocus } from "@/lib/overlay-focus";
 
 import { pop, tick } from "@/lib/haptics";
 import { Restaurant, StaffMember, StaffRole, staffSrc } from "@/lib/reise";
@@ -298,15 +300,24 @@ export function Pips({ level, tone, size = 6 }: { level: number; tone: string; s
 
 /** Unteres Blatt über Straße und Lokal; lässt sich nach unten wegwischen. */
 export function StreetSheet({ title, children, onClose, wide = false }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
+    // Gezogen wird oben (Bild bzw. Griff und Titel), darunter scrollt der Inhalt. Zurück-Taste und Escape schließen.
+    const controls = useDragControls();
+    const shade = useMotionValue(1);
+    const panel = useRef<HTMLDivElement>(null);
+    useBackDismiss(onClose);
+    useOverlayFocus(panel, onClose);
     return <motion.div className="fixed inset-0 z-[68]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-        <button type="button" aria-label="Schließen" onClick={onClose} className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
-        <motion.div role="dialog" aria-modal="true" aria-label={title}
-            className={`absolute inset-x-0 bottom-0 mx-auto max-h-[90vh] max-w-xl overflow-y-auto rounded-t-[2rem] border border-b-0 border-r-line bg-r-raised pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl ${wide ? "" : "px-5"}`}
+        <motion.button type="button" aria-label="Schließen" onClick={onClose} style={{ opacity: shade }} className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
+        <motion.div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}
+            className={`absolute inset-x-0 bottom-0 mx-auto max-h-[90dvh] max-w-xl overflow-y-auto overscroll-contain rounded-t-[2rem] border border-b-0 border-r-line bg-r-raised pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl outline-none ${wide ? "" : "px-5"}`}
             initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", stiffness: 380, damping: 36 }}
-            drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
-            onDragEnd={(_, info) => { if (info.offset.y > 80 || info.velocity.y > 500) onClose(); }}>
-            <span className="mx-auto block h-1.5 w-10 rounded-full bg-r-line" aria-hidden="true" />
-            <h2 className={`mt-4 mb-4 font-display text-2xl font-semibold ${wide ? "px-5" : ""}`}>{title}</h2>
+            drag="y" dragListener={false} dragControls={controls} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
+            onDrag={(_, info) => shade.set(1 - Math.min(1, Math.max(0, info.offset.y) / 400))}
+            onDragEnd={(_, info) => { if (info.offset.y > 80 || info.velocity.y > 500) onClose(); else animate(shade, 1, { duration: 0.2 }); }}>
+            <div className="cursor-grab touch-none pt-3 select-none active:cursor-grabbing" onPointerDown={(event) => controls.start(event)}>
+                <span className="mx-auto block h-1.5 w-10 rounded-full bg-r-line" aria-hidden="true" />
+                <h2 className={`mt-4 pb-4 font-display text-2xl font-semibold ${wide ? "px-5" : ""}`}>{title}</h2>
+            </div>
             {children}
         </motion.div>
     </motion.div>;

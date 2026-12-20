@@ -208,7 +208,7 @@ export function VisitCard({ visit, compact = false }: { visit: VisitResult; comp
             <Heart size={16} className="fill-[#ec4899] text-[#ec4899]" aria-hidden="true" /><CountUp to={visit.likes} duration={1.6} /> Likes
         </p>}
         {visit.badge && <div className="mt-3 flex items-center gap-3">
-            <motion.span initial={reduceMotion ? false : { scale: 0, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 14, delay: 0.2 }}
+            <motion.span initial={reduceMotion ? false : { scale: 0.5, opacity: 0, rotate: -40 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 14, delay: 0.2 }}
                 className="grid h-12 w-12 shrink-0 place-items-center rounded-full border-4 border-white/70 shadow-lg" style={{ background: BADGES[visit.badge].color }}>
                 <ShieldCheck size={22} className="text-white" aria-hidden="true" />
             </motion.span>
@@ -249,7 +249,7 @@ export function InspectionCard({ visit }: { visit: VisitResult }) {
             {Array.from({ length: needed }, (_, index) => {
                 const earned = index < passes;
                 const fresh = visit.passed && index === passes - 1;
-                return <motion.span key={index} className="relative" initial={fresh && !reduceMotion ? { scale: 0, rotate: -90 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 12, delay: 0.3 }}>
+                return <motion.span key={index} className="relative" initial={fresh && !reduceMotion ? { scale: 0.5, opacity: 0, rotate: -90 } : false} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 12, delay: 0.3 }}>
                     <Star size={34} strokeWidth={1.6} className={earned ? "fill-r-gold text-r-gold drop-shadow-[0_3px_8px_var(--r-gold)]" : "fill-r-line text-r-muted/40"} aria-hidden="true" />
                     {fresh && !reduceMotion && <Burst colors={["var(--r-gold)", "#ffffff"]} count={16} distance={90} delay={0.3} />}
                 </motion.span>;

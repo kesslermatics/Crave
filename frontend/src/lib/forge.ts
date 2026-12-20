@@ -1,22 +1,22 @@
-import { apiUrl } from "@/lib/api";
+import { apiUrl, getToken, send } from "@/lib/api";
 import type { TextIngredient } from "@/lib/recipe-text";
 
 /** Forge, the training and nutrition app: a recipe sent there waits on its Home until it is tracked. */
 
-const authHeaders = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${sessionStorage.getItem("crave_access_token")}` });
+const authHeaders = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` });
 
 let available: Promise<boolean> | null = null;
 
 /** Whether the account has a Forge account with the same e-mail (asked once per page load). */
 export function forgeAvailable(): Promise<boolean> {
-    available ??= fetch(`${apiUrl}/forge/status`, { headers: authHeaders() })
+    available ??= send(`${apiUrl}/forge/status`, { headers: authHeaders() })
         .then(async (response) => response.ok && (await response.json()).available === true)
         .catch(() => false);
     return available;
 }
 
 export async function sendToForge(recipe: { title: string; servings: number; portions: number; ingredients: TextIngredient[]; recipeId?: string }): Promise<void> {
-    const response = await fetch(`${apiUrl}/forge/recipes`, {
+    const response = await send(`${apiUrl}/forge/recipes`, {
         method: "POST",
         headers: authHeaders(),
         body: JSON.stringify({
@@ -38,7 +38,7 @@ export type ForgeNumbers = { kcal: number; protein: number; carbs: number; fat: 
 export type ForgeOpen = { date: string; time: string; remaining: ForgeNumbers | null; meals: { name: string; tracked: boolean }[] };
 
 export async function forgeRemaining(): Promise<ForgeOpen> {
-    const response = await fetch(`${apiUrl}/forge/remaining`, { headers: authHeaders() });
+    const response = await send(`${apiUrl}/forge/remaining`, { headers: authHeaders() });
     const payload: unknown = await response.json().catch(() => null);
     if (!response.ok) {
         const detail = payload && typeof payload === "object" && "detail" in payload && typeof payload.detail === "string" ? payload.detail : null;

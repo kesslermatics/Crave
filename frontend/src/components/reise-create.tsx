@@ -55,7 +55,7 @@ function Choices({ options, isOn, onToggle, multi }: { options: string[]; isOn: 
             return <button key={option} type="button" aria-pressed={on} onClick={() => { tick(); onToggle(option); }}
                 className="flex min-h-11 items-center gap-2.5 border-b border-r-line/60 py-2 text-left transition active:opacity-60">
                 <span aria-hidden="true" className={`grid h-5 w-5 shrink-0 place-items-center border-2 transition-colors ${multi ? "rounded-md" : "rounded-full"} ${on ? "border-r-accent bg-r-accent text-r-on-accent" : "border-r-line"}`}>
-                    {on && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 600, damping: 20 }}>
+                    {on && <motion.span initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 600, damping: 20 }}>
                         {multi ? <Check size={12} strokeWidth={3.5} /> : <span className="block h-2 w-2 rounded-full bg-r-on-accent" />}
                     </motion.span>}
                 </span>
@@ -240,7 +240,7 @@ export function WorldCreator({ profile, onProfileSaved, onClose, onCreated }: {
                         <ul className="mt-1">
                             {EXAMPLES.map((example) => <li key={example}>
                                 <button type="button" onClick={() => { tick(); setText(example); }}
-                                    className="flex w-full items-center gap-2 border-b border-r-line/60 py-2.5 text-left text-[15px] text-r-ink transition active:opacity-60">
+                                    className="flex w-full items-center gap-2 border-b border-r-line/60 py-2.5 text-left text-[15px] text-r-ink transition active:opacity-60 relative hit">
                                     <Sparkles size={15} className="shrink-0 text-r-accent" aria-hidden="true" /><span className="min-w-0 flex-1">{example}</span>
                                 </button>
                             </li>)}

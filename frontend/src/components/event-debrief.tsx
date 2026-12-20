@@ -61,7 +61,7 @@ export function EventDebrief({ eventId }: { eventId: string }) {
             {sending && <TypingBubble label="Der Coach schaut sich alles an…" />}
             <div ref={endRef} />
         </div>
-        {messages.length === 0 && !sending && <div className="flex flex-wrap gap-2">{SUGGESTIONS.map((suggestion) => <button key={suggestion} type="button" onClick={() => void ask(suggestion)} className="rounded-full bg-white px-4 py-2 text-left text-sm font-medium text-espresso ring-1 ring-espresso/10 transition hover:ring-caramel/40 active:scale-[0.97]">{suggestion}</button>)}</div>}
+        {messages.length === 0 && !sending && <div className="flex flex-wrap gap-2">{SUGGESTIONS.map((suggestion) => <button key={suggestion} type="button" onClick={() => void ask(suggestion)} className="rounded-full bg-white px-4 py-2 text-left text-sm font-medium text-espresso ring-1 ring-espresso/10 transition hover:ring-caramel/40 active:scale-[0.97] relative hit">{suggestion}</button>)}</div>}
         {error && <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">{error}</p>}
         <div className="mt-5">
             <ChatComposer value={question} onChange={setQuestion} onSubmit={submit} placeholder="z. B. Warum war unser Dessert zu flüssig?" label="Frage für die Nachbesprechung" sendLabel="Frage senden" canSend={!sending && question.trim().length >= 2} />

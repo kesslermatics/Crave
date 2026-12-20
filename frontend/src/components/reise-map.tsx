@@ -628,7 +628,7 @@ function StationNode({ node, center, shaking, sparkle, crowded, onClick }: { nod
         {/* Angekündigter Besuch: sein Icon wartet an der Station. */}
         {station.visit && <motion.img src={visitorSrc(station.visit.key)} alt="" aria-hidden="true" draggable={false}
             className={`pointer-events-none absolute -bottom-3 h-10 w-10 rounded-full border-2 border-r-gold object-cover shadow-[0_6px_14px_-4px_rgba(0,0,0,0.6)] ${labelLeft ? "-left-4" : "-right-4"}`}
-            initial={reduceMotion ? false : { scale: 0 }} animate={reduceMotion ? { scale: 1 } : { scale: 1, y: [0, -4, 0] }}
+            initial={reduceMotion ? false : { scale: 0.5, opacity: 0 }} animate={reduceMotion ? { scale: 1, opacity: 1 } : { scale: 1, opacity: 1, y: [0, -4, 0] }}
             transition={reduceMotion ? undefined : { scale: { type: "spring", stiffness: 400, damping: 14, delay: 0.4 }, y: { duration: 2.2, repeat: Infinity, ease: "easeInOut" } }} />}
 
         {/* Der Rivale war hier (Phase 8): gekreuzte Klingen, golden nach einem Sieg, sonst wartet die Revanche. */}
@@ -637,7 +637,7 @@ function StationNode({ node, center, shaking, sparkle, crowded, onClick }: { nod
         {/* Für ein Thema oder einen Feiertag gekocht: dessen Emoji oben an der Station, auf der Seite der Beschriftung. */}
         {station.special && <motion.span aria-hidden="true" title={station.special.label}
             className={`pointer-events-none absolute -top-2 grid h-8 w-8 place-items-center rounded-full border border-r-gold/60 bg-r-raised text-base leading-none shadow-[0_6px_14px_-4px_rgba(0,0,0,0.6)] ${labelLeft ? "-left-3" : "-right-3"}`}
-            initial={reduceMotion ? false : { scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 420, damping: 14, delay: 0.5 }}>
+            initial={reduceMotion ? false : { scale: 0.5, opacity: 0, rotate: -30 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 420, damping: 14, delay: 0.5 }}>
             {station.special.emoji}
         </motion.span>}
 
@@ -647,7 +647,7 @@ function StationNode({ node, center, shaking, sparkle, crowded, onClick }: { nod
             const glyph = index === 0 ? 26 : 20;
             return <motion.span key={emoji} aria-hidden="true" className="pointer-events-none absolute leading-none drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)] select-none"
                 style={{ fontSize: glyph, left: size / 2 + side * (size / 2 + (index === 0 ? 16 : 6)) - glyph / 2, top: index === 0 ? -12 : size - 10 }}
-                initial={reduceMotion ? false : { scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 320, damping: 14, delay: 0.3 + index * 0.15 }}>
+                initial={reduceMotion ? false : { scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 320, damping: 14, delay: 0.3 + index * 0.15 }}>
                 <motion.span className="block" animate={reduceMotion ? undefined : { y: [0, -6, 0], rotate: [side * -6, side * 6, side * -6] }}
                     transition={{ duration: 3.4 + index * 0.9, repeat: Infinity, ease: "easeInOut", delay: index * 0.6 }}>{emoji}</motion.span>
             </motion.span>;

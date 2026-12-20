@@ -393,7 +393,7 @@ function TeamRow({ role, name, what, detail, fresh, onHire, onPerson }: {
         </div>
         <div className="-my-1 flex min-w-0 flex-1 gap-3 overflow-x-auto py-1 [scrollbar-width:none]">
             {members.map((member) => <motion.button key={member.key} type="button" onClick={() => onPerson(member)} className="flex w-16 shrink-0 flex-col items-center"
-                initial={fresh === member.key ? { scale: 0, rotate: -20 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 14, delay: 0.25 }}
+                initial={fresh === member.key ? { scale: 0.5, opacity: 0, rotate: -20 } : false} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 14, delay: 0.25 }}
                 whileTap={{ scale: 0.92 }} aria-label={`${member.name}, ${member.role_name}, Stufe ${member.level}`}>
                 <StaffPortrait person={member} size={56} className="ring-2 ring-offset-2 ring-offset-r-bg" />
                 <span className="mt-1.5 w-full truncate text-center text-xs font-semibold text-r-ink">{firstName(member.name)}</span>
@@ -832,7 +832,7 @@ function Shop({ detail, busy, onBuy }: { detail: RestaurantDetail; busy: boolean
                     const done = item.price === null;
                     const short = !done && (item.price ?? 0) > detail.euro;
                     return <li key={item.key} className="flex items-center gap-3 border-b border-r-line/60 py-2.5 last:border-b-0">
-                        <img src={interiorSrc(item.key)} alt="" className={`h-12 w-12 shrink-0 object-contain ${item.owned ? "" : "opacity-50 grayscale"}`} />
+                        <img loading="lazy" decoding="async" src={interiorSrc(item.key)} alt="" className={`h-12 w-12 shrink-0 object-contain ${item.owned ? "" : "opacity-50 grayscale"}`} />
                         <span className="min-w-0 flex-1">
                             <span className="block text-[15px] font-semibold text-r-ink">{item.name}{item.max > 1 && <span className="ml-1.5 text-xs font-normal text-r-muted tabular-nums">{item.owned}/{item.max}</span>}</span>
                             <span className="block text-sm leading-5 text-r-muted">{item.text}</span>
@@ -840,7 +840,7 @@ function Shop({ detail, busy, onBuy }: { detail: RestaurantDetail; busy: boolean
                         {done
                             ? <span className="shrink-0 text-sm text-r-muted">{item.key === "tisch" && detail.next_level ? "voll – erst ausbauen" : "✓"}</span>
                             : <motion.button type="button" whileTap={{ scale: 0.94 }} disabled={busy || short} onClick={() => { tick(); onBuy(item.key); }}
-                                className={`flex shrink-0 items-center gap-1 rounded-full px-3 py-2 text-sm font-bold tabular-nums transition disabled:opacity-45 ${short ? "text-r-muted" : "bg-[linear-gradient(135deg,#d99a1e,#f6c445)] text-[#2a1a05]"}`}>
+                                className={`flex shrink-0 items-center gap-1 rounded-full px-3 py-2 text-sm font-bold tabular-nums transition disabled:opacity-45 relative hit ${short ? "text-r-muted" : "bg-[linear-gradient(135deg,#d99a1e,#f6c445)] text-[#2a1a05]"}`}>
                                 <Coin size={15} />{item.price}
                             </motion.button>}
                     </li>;
@@ -887,7 +887,7 @@ function Ads({ detail, now, busy, onRun }: { detail: RestaurantDetail; now: numb
                         <span className="block text-sm text-r-muted">{ad.running && ad.until ? `läuft noch ${untilText(ad.until, now)}` : !ad.allowed ? "erst ab dem Bistro" : `+${ad.percent} % Gäste · ${ad.hours >= 48 ? `${ad.hours / 24} Tage` : `${ad.hours} Std.`}`}</span>
                     </span>
                     {!ad.running && <motion.button type="button" whileTap={{ scale: 0.94 }} disabled={busy || short || !ad.allowed || Boolean(running)} onClick={() => { tick(); onRun(ad.key); }}
-                        className="flex shrink-0 items-center gap-1 rounded-full border border-r-gold/60 px-3 py-2 text-sm font-bold text-r-gold tabular-nums transition disabled:opacity-40"><Coin size={15} />{ad.cost}</motion.button>}
+                        className="flex shrink-0 items-center gap-1 rounded-full border border-r-gold/60 px-3 py-2 text-sm font-bold text-r-gold tabular-nums transition disabled:opacity-40 relative hit"><Coin size={15} />{ad.cost}</motion.button>}
                 </li>;
             })}
         </ul>
@@ -1082,7 +1082,7 @@ function MenuEditor({ detail, busy, onSave, onDevelop, onClose }: {
 export function MichelinStars({ count, size = 16, className = "" }: { count: number; size?: number; className?: string }) {
     const reduceMotion = useReducedMotion();
     return <span className={`flex items-center justify-center gap-1 ${className}`} aria-label={`${count} ${count === 1 ? "Stern" : "Sterne"} vom Inspektor`}>
-        {Array.from({ length: count }, (_, index) => <motion.span key={index} initial={reduceMotion ? false : { scale: 0, rotate: -40 }} animate={{ scale: 1, rotate: 0 }}
+        {Array.from({ length: count }, (_, index) => <motion.span key={index} initial={reduceMotion ? false : { scale: 0.5, opacity: 0, rotate: -40 }} animate={{ scale: 1, opacity: 1, rotate: 0 }}
             transition={{ type: "spring", stiffness: 420, damping: 12, delay: 0.2 + index * 0.12 }}>
             <Star size={size} className="fill-r-gold text-r-gold drop-shadow-[0_0_8px_rgba(240,180,41,0.8)]" aria-hidden="true" />
         </motion.span>)}

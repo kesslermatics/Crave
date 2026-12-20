@@ -17,6 +17,7 @@ import { CopyIngredients } from "@/components/copy-ingredients";
 import { EventDebrief } from "@/components/event-debrief";
 import { ConfirmPanel, DayTrack, GiftBox, Stage, StageLabel, day, ease, playerName, plural, stageOf } from "@/components/event-stage";
 import { AnswerBubble, ChatComposer, QuestionBubble, TypingBubble } from "@/components/event-chat";
+import { useBackDismiss } from "@/lib/back-dismiss";
 
 type Revealed = { day_index: number; items: DropItem[]; teaser: string | null };
 
@@ -108,6 +109,8 @@ function RevealModal({ drop, onClose, startAtSummary = false }: { drop: Revealed
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, [onClose, next]);
+    // Die Zurück-Taste des Handys schließt die Enthüllung, statt das Event zu verlassen.
+    useBackDismiss(onClose);
     const item = drop.items[Math.min(step, count - 1)];
     const buttonLabel = count > 1 && step < count - 1 ? `Nächste Zutat (${step + 2}/${count})` : count > 1 && step === count - 1 ? "Alles ansehen" : "Fertig";
     return <motion.div className="fixed inset-0 z-[60] flex items-end justify-center bg-espresso/70 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-5" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
@@ -211,7 +214,7 @@ function SaveRecipeButton({ eventId, recipeId }: { eventId: string; recipeId: st
     }
     if (state.id) return <p className="mt-5 flex flex-wrap items-center gap-2 text-sm font-semibold text-espresso"><Check size={16} className="text-caramel" aria-hidden="true" />{state.already ? "Schon in deinen Rezepten" : "In deinen Rezepten gespeichert"}<Link href={`/recipes/${state.id}`} className="text-caramel underline">Ansehen</Link></p>;
     return <div className="mt-5">
-        <button type="button" onClick={save} disabled={state.busy} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-espresso px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-caramel disabled:opacity-70">
+        <button type="button" onClick={save} disabled={state.busy} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-espresso px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-caramel disabled:opacity-70 relative hit">
             {state.busy ? <LoadingIndicator light label="Wird gespeichert…" /> : <><BookmarkPlus size={16} aria-hidden="true" />Als Rezept speichern</>}
         </button>
         {state.error && <p role="alert" className="mt-2 text-sm text-red-700">{state.error}</p>}
@@ -307,7 +310,7 @@ function DropTile({ drop, isToday, opening, disabled, onOpen, onView }: { drop: 
 function MyIngredients({ title, items, withheld, carted, onCart }: { title: string; items: DropItem[]; withheld: boolean; carted: Set<number>; onCart: (indices: number[]) => void }) {
     return <section className="mt-9" aria-labelledby="mine-title">
         <SectionHeading id="mine-title" aside={items.length > 0 && <button type="button" onClick={() => onCart(items.map((_, index) => index))}
-            className="-mr-2 flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-caramel transition hover:bg-caramel/10 active:scale-95 active:bg-caramel/15">
+            className="-mr-2 flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-caramel transition hover:bg-caramel/10 active:scale-95 active:bg-caramel/15 relative hit">
             <ShoppingBasket size={14} strokeWidth={2.25} aria-hidden="true" />Alle auf die Liste
         </button>}>{title}</SectionHeading>
         {items.length === 0
@@ -321,7 +324,7 @@ function MyIngredients({ title, items, withheld, carted, onCart }: { title: stri
                 </span>
                 <span className="shrink-0 text-sm font-medium text-bark tabular-nums">{formatAmount(item.amount, item.unit)}</span>
                 <button type="button" onClick={() => onCart([index])} aria-label={carted.has(index) ? `${item.name} ist auf der Einkaufsliste` : `${item.name} zur Einkaufsliste`}
-                    className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition active:scale-90 ${carted.has(index) ? "bg-saffron/30 text-espresso" : "text-bark hover:bg-linen hover:text-espresso"}`}>
+                    className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition active:scale-90 relative hit ${carted.has(index) ? "bg-saffron/30 text-espresso" : "text-bark hover:bg-linen hover:text-espresso"}`}>
                     <motion.span key={String(carted.has(index))} initial={carted.has(index) ? { scale: 0.4 } : false} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 600, damping: 22 }} className="grid">
                         {carted.has(index) ? <Check size={17} strokeWidth={2.5} aria-hidden="true" /> : <ShoppingBasket size={17} aria-hidden="true" />}
                     </motion.span>
@@ -449,7 +452,7 @@ function DishProgress({ event, sticky }: { event: EventData; sticky: boolean }) 
                 const tone = status.tone === "good" ? "bg-green-50 text-green-700" : status.tone === "done" ? "bg-red-50 text-red-700" : status.tone === "busy" ? "bg-saffron/35 text-espresso motion-safe:animate-shimmer" : isActive ? "bg-white/15 text-white/80" : "bg-espresso/[0.05] text-bark";
                 return <li key={recipe.id} className="shrink-0">
                     <button type="button" onClick={() => document.getElementById(`dish-${recipe.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })} aria-current={isActive ? "true" : undefined}
-                        className={`flex h-9 items-center gap-2 rounded-full pr-2 pl-1.5 text-xs font-semibold transition-colors active:scale-95 ${isActive ? "bg-espresso text-white" : "bg-white text-espresso ring-1 ring-espresso/[0.08]"}`}>
+                        className={`flex h-9 items-center gap-2 rounded-full pr-2 pl-1.5 text-xs font-semibold transition-colors active:scale-95 relative hit ${isActive ? "bg-espresso text-white" : "bg-white text-espresso ring-1 ring-espresso/[0.08]"}`}>
                         <span className={`grid h-6 w-6 place-items-center rounded-full text-[11px] tabular-nums ${isActive ? "bg-white/15" : "bg-cream text-caramel"}`} aria-hidden="true">
                             {status.tone === "done" || status.tone === "good" ? <Check size={12} strokeWidth={3} /> : index + 1}
                         </span>
@@ -574,7 +577,7 @@ export function EventDetail({ eventId }: { eventId: string }) {
         {error
             ? <div role="alert" className="mt-6 rounded-[1.75rem] bg-red-50 px-5 py-5 text-sm text-red-800">
                 <p className="font-medium">{error}</p>
-                <button type="button" onClick={() => { setError(""); void load(); }} className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95">Erneut versuchen</button>
+                <button type="button" onClick={() => { setError(""); void load(); }} className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95 relative hit">Erneut versuchen</button>
             </div>
             : <DetailSkeleton />}
     </Frame>;

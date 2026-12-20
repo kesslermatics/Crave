@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { apiUrl } from "@/lib/api";
+import { apiUrl, getToken, send } from "@/lib/api";
 import { formatQuantity } from "@/lib/amount";
 
 export const sectionOrder = ["produce", "chilled", "meat_fish", "bakery", "pantry", "frozen", "drinks", "other"] as const;
@@ -98,7 +98,7 @@ const flushDelayMs = 600;
 
 /** Nutzer-ID aus dem Token (nur zur Trennung der lokalen Daten, keine Sicherheitsprüfung). */
 function currentUserId(): string {
-    const token = window.sessionStorage.getItem("crave_access_token");
+    const token = getToken();
     if (token) {
         try {
             const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { sub?: unknown };
@@ -235,7 +235,7 @@ const toServer = (item: ShoppingItem) => ({
  */
 export async function syncShoppingList(fetcher: typeof fetch = fetch): Promise<void> {
     if (syncInFlight) { syncAgain = true; return; }
-    const token = window.sessionStorage.getItem("crave_access_token");
+    const token = getToken();
     if (!token || navigator.onLine === false) { setStatus("offline"); markLoaded(); return; }
 
     const user = currentUserId();
@@ -364,8 +364,8 @@ export function replaceShoppingList(items: ShoppingItem[]) { write(items); }
 
 /** Lässt die KI Freitext oder Rezeptzutaten in saubere Einträge mit Abteilung umwandeln. */
 export async function parseShoppingInput(input: { text: string } | { ingredients: { name: string; amount: number | null; unit: string }[] }): Promise<ShoppingDraft[]> {
-    const token = sessionStorage.getItem("crave_access_token");
-    const response = await fetch(`${apiUrl}/ai/shopping-items`, {
+    const token = getToken();
+    const response = await send(`${apiUrl}/ai/shopping-items`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(input),

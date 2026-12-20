@@ -12,7 +12,7 @@ import { LoadingIndicator } from "@/components/loading-indicator";
 import { NutritionLine } from "@/components/nutrition-panel";
 import { MIN_PROMPT_LENGTH, SuggestionComposer } from "@/components/suggestion-composer";
 import { Toast, toastActionClass, useToast } from "@/components/toast";
-import { apiUrl } from "@/lib/api";
+import { apiUrl, getToken, send } from "@/lib/api";
 import { formatDuration } from "@/lib/duration";
 import { forgeAvailable, forgeRemaining, openNumbersText, type ForgeOpen } from "@/lib/forge";
 import { dive, pop, success, tick, warn } from "@/lib/haptics";
@@ -156,8 +156,8 @@ export function HomeSuggestions() {
     useEffect(() => {
         if (!historyToLoad) return;
         const controller = new AbortController();
-        const token = sessionStorage.getItem("crave_access_token");
-        fetch(`${apiUrl}/ai/suggestion-history/${historyToLoad}`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+        const token = getToken();
+        send(`${apiUrl}/ai/suggestion-history/${historyToLoad}`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
             .then(async (response) => { if (!response.ok) throw new Error("Diese Suche konnte nicht geladen werden."); return response.json(); })
             .then((result: SearchHistoryDetail) => { setHistory(result.iterations); setActiveIteration(result.iterations.length - 1); setCurrentSessionId(result.id); setNotice(null); router.replace("/"); })
             .catch((caught) => {
@@ -207,8 +207,8 @@ export function HomeSuggestions() {
         if (kind === "new") { setActiveIteration(0); window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" }); }
         if (kind === "refine") { setActiveIteration(history.length); scrollToRound(history.length); }
         try {
-            const token = sessionStorage.getItem("crave_access_token");
-            const response = await fetch(`${apiUrl}/ai/recipe-suggestions`, {
+            const token = getToken();
+            const response = await send(`${apiUrl}/ai/recipe-suggestions`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
                 body: JSON.stringify({ prompt: text, history_id: kind === "new" ? null : currentSessionId, load_more: kind === "more", exclude_titles: kind === "more" ? lastRound?.recipes.map((recipe) => recipe.title) ?? [] : [], images: photos, fit_forge: fitForge }),
@@ -363,7 +363,7 @@ export function HomeSuggestions() {
                                     extraSlots={isLast && pending?.kind === "more" ? 2 : 0} onToggle={() => toggleRound(index)} onOpenRecipe={openSuggestion}>
                                     {round && isLast && <>
                                         <motion.button type="button" onClick={() => submit("more")} disabled={pending !== null} whileTap={pending ? undefined : { scale: 0.95 }}
-                                            className="mt-4 -ml-3 inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-caramel transition-colors hover:bg-caramel/10 active:bg-caramel/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-50">
+                                            className="mt-4 -ml-3 inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-caramel transition-colors hover:bg-caramel/10 active:bg-caramel/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-50 relative hit">
                                             {pending?.kind === "more" ? <LoadingIndicator label="Weitere Ideen entstehen…" /> : <><Plus size={16} strokeWidth={2.5} aria-hidden="true" />2 weitere Ideen</>}
                                         </motion.button>
                                         <NoticeSlot notice={notice} at="more" onRetry={() => submit("more")} />
@@ -642,7 +642,7 @@ function NoticeBox({ notice, onRetry }: { notice: Notice; onRetry?: () => void }
         <div role={isHint ? "status" : "alert"} className={`mt-4 flex items-center justify-between gap-3 rounded-2xl py-2.5 pr-2.5 pl-4 text-sm ${isHint ? "bg-cream/80 text-bark" : "bg-red-50 text-red-800"}`}>
             <p className="py-1 font-medium">{notice.message}</p>
             {onRetry && <button type="button" onClick={() => { tick(); onRetry(); }}
-                className="shrink-0 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95">Erneut versuchen</button>}
+                className="shrink-0 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95 relative hit">Erneut versuchen</button>}
         </div>
     </motion.div>;
 }

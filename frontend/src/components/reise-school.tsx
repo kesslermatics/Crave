@@ -2,7 +2,9 @@
 /* eslint-disable @next/next/no-img-element -- Meister, ihre Ausrüstung und das Haus sind kleine feste Bilder */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, animate, motion, useDragControls, useMotionValue, useReducedMotion } from "framer-motion";
+import { useBackDismiss } from "@/lib/back-dismiss";
+import { useOverlayFocus } from "@/lib/overlay-focus";
 import { Award, ChevronRight, GraduationCap, Lock, RotateCcw, Sparkles, Trophy } from "lucide-react";
 
 import { celebrate, pop, success, tick, warn } from "@/lib/haptics";
@@ -194,7 +196,7 @@ function Elevator({ floors, active, onJump }: { floors: SchoolFloor[]; active: S
             {floors.map((floor) => {
                 const on = floor.key === active;
                 return <button key={floor.key} type="button" onClick={() => onJump(floor.key)} aria-label={`${floor.name} (${FLOOR_NUMBER[floor.key] === "EG" ? "Erdgeschoss" : `${FLOOR_NUMBER[floor.key]}. Etage`})`}
-                    aria-current={on ? "true" : undefined} className="relative grid h-9 w-9 place-items-center rounded-full text-[12px] font-bold tabular-nums">
+                    aria-current={on ? "true" : undefined} className="relative grid h-9 w-9 place-items-center rounded-full text-[12px] font-bold tabular-nums hit">
                     {on && <motion.span layoutId="elevator" className="absolute inset-0 rounded-full bg-r-gold shadow-[0_0_14px_rgba(240,180,41,0.6)]" transition={{ type: "spring", stiffness: 420, damping: 32 }} />}
                     <span className={`relative ${on ? "text-[#2a1a05]" : "text-r-muted"}`}>{FLOOR_NUMBER[floor.key]}</span>
                 </button>;
@@ -255,21 +257,28 @@ function MasterSheet({ master, school, booked, onClose, onBuy, onReplan, onCook 
     master: SchoolMaster; school: School; booked: string | null; onClose: () => void; onBuy: (course: SchoolCourse) => void; onReplan: (course: SchoolCourse) => void;
     onCook: (station: SchoolStation) => void;
 }) {
+    // Gezogen wird oben (Bild bzw. Griff und Titel), darunter scrollt der Inhalt. Zurück-Taste und Escape schließen.
+    const controls = useDragControls();
+    const shade = useMotionValue(1);
+    const panel = useRef<HTMLDivElement>(null);
+    useBackDismiss(onClose);
+    useOverlayFocus(panel, onClose);
     const reduceMotion = useReducedMotion();
     return <motion.div className="fixed inset-0 z-[68]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-        <button type="button" aria-label="Schließen" onClick={onClose} className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" />
-        <motion.div role="dialog" aria-modal="true" aria-label={master.name}
-            className="absolute inset-x-0 bottom-0 mx-auto max-h-[92vh] max-w-xl overflow-y-auto rounded-t-[2rem] border border-b-0 border-r-line bg-r-raised pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl"
+        <motion.button type="button" aria-label="Schließen" onClick={onClose} style={{ opacity: shade }} className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" />
+        <motion.div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={master.name}
+            className="absolute inset-x-0 bottom-0 mx-auto max-h-[92dvh] max-w-xl overflow-y-auto overscroll-contain rounded-t-[2rem] outline-none border border-b-0 border-r-line bg-r-raised pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl"
             initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", stiffness: 360, damping: 36 }}
-            drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
-            onDragEnd={(_, info) => { if (info.offset.y > 80 || info.velocity.y > 500) onClose(); }}>
-            <div className="relative h-[210px] overflow-hidden" style={{ background: `radial-gradient(120% 90% at 50% 100%, color-mix(in oklab, ${master.color} 38%, #2a1d14), #1d140e 70%)` }}>
+            drag="y" dragListener={false} dragControls={controls} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
+            onDrag={(_, info) => shade.set(1 - Math.min(1, Math.max(0, info.offset.y) / 400))}
+            onDragEnd={(_, info) => { if (info.offset.y > 80 || info.velocity.y > 500) onClose(); else animate(shade, 1, { duration: 0.2 }); }}>
+            <div className="relative h-[210px] cursor-grab touch-none overflow-hidden select-none active:cursor-grabbing" onPointerDown={(event) => controls.start(event)} style={{ background: `radial-gradient(120% 90% at 50% 100%, color-mix(in oklab, ${master.color} 38%, #2a1d14), #1d140e 70%)` }}>
                 <span className="absolute top-3 left-1/2 z-10 block h-1.5 w-10 -translate-x-1/2 rounded-full bg-white/25" aria-hidden="true" />
                 <motion.img src={masterSrc(master.picture, true)} alt="" draggable={false} className="absolute bottom-0 left-[8%] h-[205px] w-[205px] object-contain object-bottom select-none"
                     onError={(event) => { event.currentTarget.src = masterSrc(master.picture); }}
                     initial={reduceMotion ? false : { y: 140, rotate: -4 }} animate={{ y: 0, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 17, delay: 0.12 }} />
                 <motion.span className="absolute top-12 right-5 max-w-[46%] origin-bottom-left rounded-2xl rounded-bl-sm bg-[#fff7e6] px-3.5 py-2 font-display text-[1.15rem] leading-tight font-bold text-[#2a1a05] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.8)]"
-                    initial={reduceMotion ? false : { scale: 0, rotate: -8 }} animate={{ scale: 1, rotate: -3 }} transition={{ type: "spring", stiffness: 420, damping: 14, delay: 0.42 }}>
+                    initial={reduceMotion ? false : { scale: 0.5, opacity: 0, rotate: -8 }} animate={{ scale: 1, opacity: 1, rotate: -3 }} transition={{ type: "spring", stiffness: 420, damping: 14, delay: 0.42 }}>
                     {master.shout}
                 </motion.span>
             </div>

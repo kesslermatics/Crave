@@ -127,6 +127,17 @@ textarea,
   }
 }
 
+/* Small controls keep their look but get a 44px target for a thumb. The control must be positioned. */
+.hit::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+
 /* Strikethrough that draws from left to right, also across multiple lines.
    Usage: <span class="strike" data-checked="true">…</span> */
 .strike {

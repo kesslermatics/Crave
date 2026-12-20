@@ -228,7 +228,7 @@ export function ShoppingList() {
                                 <button type="button" onClick={share} className={iconButton} aria-label="Liste teilen oder exportieren" title="Teilen"><Share2 size={18} strokeWidth={2} aria-hidden="true" /></button>
                                 <button type="button" onClick={requestClear} title="Liste leeren"
                                     aria-label={confirmClear ? "Zum Bestätigen erneut tippen: ganze Liste leeren" : "Liste leeren"}
-                                    className={`flex h-10 min-w-10 items-center justify-center rounded-full px-[11px] transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 ${confirmClear ? "bg-red-600 text-white" : "text-bark hover:bg-red-50 hover:text-red-700"}`}>
+                                    className={`flex h-10 min-w-10 items-center justify-center rounded-full px-[11px] transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 relative hit ${confirmClear ? "bg-red-600 text-white" : "text-bark hover:bg-red-50 hover:text-red-700"}`}>
                                     <Trash2 size={18} strokeWidth={2} aria-hidden="true" />
                                     <AnimatePresence initial={false}>
                                         {confirmClear && <motion.span key="label" initial={{ width: 0, opacity: 0 }} animate={{ width: "auto", opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={collapse} className="overflow-hidden text-sm font-semibold whitespace-nowrap">
@@ -267,7 +267,7 @@ export function ShoppingList() {
                         className="h-10 min-w-0 flex-1 bg-transparent text-base text-espresso outline-none placeholder:text-bark/45" />
                     {/* pointerdown abfangen: Das Feld behält den Fokus, die Tastatur bleibt für den nächsten Eintrag offen. */}
                     <motion.button type="submit" disabled={!hasText} aria-label="Hinzufügen" onPointerDown={(event) => event.preventDefault()} whileTap={{ scale: 0.86 }}
-                        className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 ${hasText ? "bg-caramel text-white hover:bg-espresso" : "bg-espresso/[0.07] text-espresso/35"}`}>
+                        className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 relative hit ${hasText ? "bg-caramel text-white hover:bg-espresso" : "bg-espresso/[0.07] text-espresso/35"}`}>
                         <ArrowUp size={18} strokeWidth={2.5} aria-hidden="true" />
                     </motion.button>
                 </form>

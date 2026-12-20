@@ -17,7 +17,7 @@ import { useStepTips } from "@/components/recipe-step-tips";
 import { OvernightBadge, PrepCard, RecipeFacts } from "@/components/recipe-details";
 import { Roll } from "@/components/roll";
 import { Toast, toastActionClass, useToast } from "@/components/toast";
-import { apiUrl } from "@/lib/api";
+import { apiUrl, getToken, send } from "@/lib/api";
 import { addShoppingItems, parseShoppingInput, shareText, syncShoppingList, type ShoppingDraft } from "@/lib/shopping-list";
 import { recipeShareText } from "@/lib/recipe-text";
 import { CopyIngredients } from "@/components/copy-ingredients";
@@ -100,7 +100,7 @@ function ServingStepper({ servings, original, onChange }: { servings: number; or
         </div>
         <AnimatePresence initial={false}>
             {servings !== original && <motion.button key="reset" type="button" onClick={() => { tick(); onChange(original); }} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.16 }}
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium text-bark transition-colors hover:bg-espresso/[0.05] hover:text-espresso active:bg-espresso/[0.07]">
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium text-bark transition-colors hover:bg-espresso/[0.05] hover:text-espresso active:bg-espresso/[0.07] relative hit">
                 <RotateCcw size={12} strokeWidth={2.25} aria-hidden="true" />Original ({original})
             </motion.button>}
         </AnimatePresence>
@@ -158,7 +158,7 @@ async function generateRecipeImage(recipe: Recipe, token: string | null): Promis
         details: recipe.details, tags: recipe.tags,
     };
     try {
-        const response = await fetch(`${apiUrl}/ai/recipe-image`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(context) });
+        const response = await send(`${apiUrl}/ai/recipe-image`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(context) });
         const result: { image_data?: string } = await response.json().catch(() => ({}));
         return response.ok && result.image_data ? result.image_data : null;
     } catch {
@@ -176,7 +176,7 @@ function FullView({ recipe, proposal, onCalculate, children }: { recipe: Recipe;
         tick();
         setError("");
         try {
-            const token = sessionStorage.getItem("crave_access_token");
+            const token = getToken();
             let imageData = recipe.image_data;
             if (!imageData) {
                 setSavePhase("image");
@@ -184,7 +184,7 @@ function FullView({ recipe, proposal, onCalculate, children }: { recipe: Recipe;
                 imageData = await generateRecipeImage(recipe, token);
             }
             setSavePhase("saving");
-            const response = await fetch(`${apiUrl}/recipes`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ ...recipe, image_data: imageData }) });
+            const response = await send(`${apiUrl}/recipes`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ ...recipe, image_data: imageData }) });
             const result: { id?: string; detail?: string } = await response.json().catch(() => ({}));
             if (!response.ok || !result.id) throw new Error(result.detail ?? "Das Rezept konnte nicht gespeichert werden.");
             sessionStorage.removeItem("crave_selected_suggestion");
@@ -264,10 +264,10 @@ function FullView({ recipe, proposal, onCalculate, children }: { recipe: Recipe;
     }
 
     const shoppingActions = <div className="mt-5 flex flex-wrap gap-2">
-        <button type="button" onClick={addToShoppingList} disabled={isAddingToList} className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full bg-espresso px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-caramel active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-80">
+        <button type="button" onClick={addToShoppingList} disabled={isAddingToList} className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full bg-espresso px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-caramel active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-80 relative hit">
             {isAddingToList ? <LoadingIndicator label="Wird hinzugefügt…" light /> : <><ShoppingBasket size={16} strokeWidth={2.25} aria-hidden="true" />Zur Einkaufsliste</>}
         </button>
-        <button type="button" onClick={shareRecipe} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-bark ring-1 ring-espresso/10 transition hover:bg-white hover:text-espresso active:scale-[0.97] active:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40" aria-label="Ganzes Rezept teilen oder kopieren">
+        <button type="button" onClick={shareRecipe} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-bark ring-1 ring-espresso/10 transition hover:bg-white hover:text-espresso active:scale-[0.97] active:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 relative hit" aria-label="Ganzes Rezept teilen oder kopieren">
             <Share2 size={16} strokeWidth={2.25} aria-hidden="true" />Rezept teilen
         </button>
         <CopyIngredients key={servings} ingredients={recipe.ingredients} baseServings={originalServings} initialServings={servings} title={recipe.title} recipeId={recipe.id ?? undefined} />
@@ -357,8 +357,8 @@ function DeleteRecipeButton({ recipeId, title }: { recipeId: string; title: stri
         setError("");
         setIsDeleting(true);
         try {
-            const token = sessionStorage.getItem("crave_access_token");
-            const response = await fetch(`${apiUrl}/recipes/${recipeId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+            const token = getToken();
+            const response = await send(`${apiUrl}/recipes/${recipeId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
             if (!response.ok) {
                 const result: { detail?: string } = await response.json().catch(() => ({}));
                 throw new Error(result.detail ?? "Das Rezept konnte nicht gelöscht werden.");
@@ -380,7 +380,7 @@ function DeleteRecipeButton({ recipeId, title }: { recipeId: string; title: stri
                 </ConfirmPanel>
                 : <motion.div key="button" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} className="flex justify-center">
                     <button type="button" onClick={() => { tick(); setConfirming(true); }}
-                        className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-bark/70 transition hover:bg-red-50 hover:text-red-700 active:scale-95 active:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300">
+                        className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-bark/70 transition hover:bg-red-50 hover:text-red-700 active:scale-95 active:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 relative hit">
                         <Trash2 size={15} strokeWidth={2} aria-hidden="true" />Rezept löschen
                     </button>
                 </motion.div>}
@@ -393,24 +393,24 @@ export function StoredRecipeDetail({ recipeId }: { recipeId: string }) {
     const [recipe, setRecipe] = useState<Recipe | null>(null);
     const chatStore = useMemo(() => recipeChatStore(recipeId), [recipeId]);
     const [error, setError] = useState("");
-    useEffect(() => { const token = sessionStorage.getItem("crave_access_token"); fetch(`${apiUrl}/recipes/${recipeId}`, { headers: { Authorization: `Bearer ${token}` } }).then(async (response) => { if (!response.ok) throw new Error("Das Rezept konnte nicht geladen werden."); return response.json(); }).then(setRecipe).catch((caught) => setError(caught instanceof Error ? caught.message : "Das Rezept konnte nicht geladen werden.")); }, [recipeId]);
+    useEffect(() => { const token = getToken(); send(`${apiUrl}/recipes/${recipeId}`, { headers: { Authorization: `Bearer ${token}` } }).then(async (response) => { if (!response.ok) throw new Error("Das Rezept konnte nicht geladen werden."); return response.json(); }).then(setRecipe).catch((caught) => setError(caught instanceof Error ? caught.message : "Das Rezept konnte nicht geladen werden.")); }, [recipeId]);
     if (error) return <Notice action={<Link href="/recipes" className="mt-4 inline-block text-sm font-semibold text-caramel hover:text-espresso">Zu deinen Rezepten</Link>}><span className="text-red-800">{error}</span></Notice>;
     if (!recipe) return <RecipeSkeleton />;
 
     // Bestätigte Chat-Änderungen werden direkt gespeichert; das Bild bleibt, wie es ist.
     async function saveEdit(next: RecipeDraft) {
         if (!recipe) return;
-        const token = sessionStorage.getItem("crave_access_token");
+        const token = getToken();
         const payload = { ...recipe, ...next, image_data: recipe.image_data, appliance: next.appliance ?? recipe.appliance ?? "none" };
-        const response = await fetch(`${apiUrl}/recipes/${recipeId}`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
+        const response = await send(`${apiUrl}/recipes/${recipeId}`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
         const result: Recipe & { detail?: string } = await response.json().catch(() => ({}));
         if (!response.ok || !result.id) throw new Error(result.detail ?? "Die Änderungen konnten nicht gespeichert werden.");
         setRecipe(result);
     }
 
     async function calculateNutrition() {
-        const token = sessionStorage.getItem("crave_access_token");
-        const response = await fetch(`${apiUrl}/recipes/${recipeId}/nutrition`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+        const token = getToken();
+        const response = await send(`${apiUrl}/recipes/${recipeId}/nutrition`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
         const result: Recipe & { detail?: string } = await response.json().catch(() => ({}));
         if (!response.ok || !result.id) throw new Error(result.detail ?? "Die Nährwerte konnten gerade nicht berechnet werden.");
         setRecipe(result);

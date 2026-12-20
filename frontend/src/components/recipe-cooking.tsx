@@ -157,11 +157,11 @@ export function IngredientChecklist({ ingredients, checked, onToggle, cart, info
                         : <span className="flex min-w-0 flex-1 items-center gap-3 py-3 text-[15px]">{label}</span>}
                     {ingredient.note && <button type="button" onClick={() => { tick(); setNotes((list) => noteOpen ? list.filter((item) => item !== index) : [...list, index]); }}
                         aria-expanded={noteOpen} aria-label={`${ingredient.name}: ${noteOpen ? "Erklärung zuklappen" : "Was ist das?"}`}
-                        className={`grid h-10 w-8 shrink-0 place-items-center rounded-full transition active:scale-90 ${t.toggle}`}>
+                        className={`grid h-10 w-8 shrink-0 place-items-center rounded-full transition active:scale-90 ${t.toggle} relative hit`}>
                         <ChevronDown size={16} className={`transition-transform duration-300 ${noteOpen ? "rotate-180" : ""}`} aria-hidden="true" />
                     </button>}
                     {open && <button type="button" onClick={() => { tick(); open(); }} aria-label={`${ingredient.name} im Zutatenbuch`}
-                        className={`grid h-10 w-9 shrink-0 place-items-center rounded-full transition active:scale-90 ${t.toggle}`}><BookOpen size={16} aria-hidden="true" /></button>}
+                        className={`grid h-10 w-9 shrink-0 place-items-center rounded-full transition active:scale-90 ${t.toggle} relative hit`}><BookOpen size={16} aria-hidden="true" /></button>}
                     {cart && <CartButton name={ingredient.name} active={cart.has(index)} onClick={() => cart.add(index)}
                         className={`-mr-2 grid h-10 w-10 shrink-0 place-items-center rounded-full transition active:scale-90 ${cart.has(index) ? t.cartOn : t.cartOff}`} />}
                 </div>
@@ -199,7 +199,7 @@ export function StepChecklist({ steps, factor, units, done, current, started, fi
             </AnimatePresence>
             <AnimatePresence initial={false}>
                 {started && <motion.button key="reset" type="button" onClick={onReset} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.16 }}
-                    className={`-mr-2 inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 font-medium transition-colors ${t.reset}`}>
+                    className={`-mr-2 inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 font-medium transition-colors ${t.reset} relative hit`}>
                     <RotateCcw size={12} strokeWidth={2.25} aria-hidden="true" />Zurücksetzen
                 </motion.button>}
             </AnimatePresence>

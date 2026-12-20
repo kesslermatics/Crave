@@ -113,7 +113,7 @@ export function ExtraForm({ world, onAdded }: { world: World; onAdded: (world: W
             </motion.article>)}
         </div>
         <div className="mt-3 flex justify-center gap-1.5" aria-hidden="true">
-            {result.ideas.map((idea, index) => <span key={idea.title} className={`h-1.5 rounded-full transition-all ${index === active ? "w-5 bg-r-accent" : "w-1.5 bg-r-line"}`} />)}
+            {result.ideas.map((idea, index) => <span key={idea.title} className={`h-1.5 rounded-full transition-[width,background-color] ${index === active ? "w-5 bg-r-accent" : "w-1.5 bg-r-line"}`} />)}
         </div>
         <Problem text={problem} />
         {busy === "ideas" ? <Working lines={EXTRA_LINES} icon={<Sparkles size={20} aria-hidden="true" />} />
@@ -146,7 +146,7 @@ export function ExtraForm({ world, onAdded }: { world: World; onAdded: (world: W
                 <span className="block text-xs text-r-muted">{photo ? "Tippen zum Ändern" : "Optional – auch ohne Text"}</span>
             </span>
             {photo && <button type="button" onClick={(event) => { event.preventDefault(); tick(); setPhoto(null); }} aria-label="Foto entfernen"
-                className="grid h-10 w-10 place-items-center rounded-full text-r-muted active:opacity-60"><X size={18} aria-hidden="true" /></button>}
+                className="grid h-10 w-10 place-items-center rounded-full text-r-muted active:opacity-60 relative hit"><X size={18} aria-hidden="true" /></button>}
             <input type="file" accept="image/*" onChange={pick} className="sr-only" aria-label="Foto vom Kühlschrank" disabled={busy !== null} />
         </label>
         <div className="mt-2">

@@ -6,6 +6,7 @@ import { ArrowLeft, Check, Gift, Sparkles, Trash2, Users } from "lucide-react";
 import { EVENT_CATEGORIES, eventApi, formatDay } from "@/lib/events";
 import { LoadingIndicator } from "@/components/loading-indicator";
 import { AdminHandicapIcons } from "@/components/admin-handicap-icons";
+import { ConfirmPanel } from "@/components/event-stage";
 
 type AdminUser = { id: string; email: string };
 type AdminEvent = { id: string; title: string; status: string; progress: string; images_pending: boolean; start_date: string; cook_date: string; participants: string[] };
@@ -112,10 +113,15 @@ export function AdminEvents() {
         } catch (caught) { setError((caught as Error).message); } finally { setBusy(false); }
     }
 
+    // Löschen fragt erst in der Zeile nach (endgültig: Pakete und Tipps sind danach weg).
+    const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+    const [deleting, setDeleting] = useState(false);
     async function removeEvent(id: string) {
-        if (!window.confirm("Event endgültig löschen? Alle Pakete und Tipps gehen verloren.")) return;
+        setDeleting(true);
         await eventApi(`/admin/events/${id}`, { method: "DELETE" }).catch((caught: Error) => setError(caught.message));
         await loadEvents();
+        setDeleting(false);
+        setConfirmDelete(null);
     }
 
     const toggle = (list: string[], value: string) => list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
@@ -186,13 +192,15 @@ export function AdminEvents() {
 
         <section className="mt-14" aria-labelledby="admin-events-title">
             <h2 id="admin-events-title" className="text-lg font-semibold text-espresso">Deine Events</h2>
-            {events.length === 0 ? <p className="mt-3 text-sm text-bark">Noch keine Events.</p> : <ul className="mt-4 space-y-3">{events.map((event) => <li key={event.id} className="flex items-start justify-between gap-3 rounded-3xl bg-white p-5 shadow-[0_1px_2px_rgba(66,52,33,0.06)]">
+            {events.length === 0 ? <p className="mt-3 text-sm text-bark">Noch keine Events.</p> : <ul className="mt-4 space-y-3">{events.map((event) => <li key={event.id} className="flex flex-wrap items-start justify-between gap-3 rounded-3xl bg-white p-5 shadow-[0_1px_2px_rgba(66,52,33,0.06)]">
                 <div className="min-w-0">
                     <Link href={`/events/${event.id}`} className="font-semibold text-espresso hover:text-caramel">{event.title}</Link>
                     <p className="mt-0.5 break-words text-xs text-bark">{formatDay(event.start_date)} → {formatDay(event.cook_date)} · {event.participants.join(", ")}</p>
                     <p className="mt-2 text-sm">{event.status === "generating" || event.images_pending ? <LoadingIndicator label={event.progress || "Läuft…"} /> : event.status === "failed" ? <span className="text-red-700">{event.progress}</span> : <span className="text-bark">Läuft – Rezepte bleiben geheim.</span>}</p>
                 </div>
-                <button type="button" onClick={() => removeEvent(event.id)} aria-label={`${event.title} löschen`} className="-mr-2 -mt-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-bark hover:bg-red-50 hover:text-red-700"><Trash2 size={16} aria-hidden="true" /></button>
+                <button type="button" onClick={() => setConfirmDelete(event.id)} aria-label={`${event.title} löschen`} className="-mr-2 -mt-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-bark hover:bg-red-50 hover:text-red-700"><Trash2 size={16} aria-hidden="true" /></button>
+                <AnimatePresence>{confirmDelete === event.id && <div className="basis-full"><ConfirmPanel title={`„${event.title}“ löschen?`} confirmLabel="Löschen" busyLabel="Wird gelöscht …" busy={deleting}
+                    onConfirm={() => void removeEvent(event.id)} onCancel={() => setConfirmDelete(null)}>Alle Pakete und Tipps gehen verloren.</ConfirmPanel></div>}</AnimatePresence>
             </li>)}</ul>}
         </section>
         <AdminHandicapIcons />

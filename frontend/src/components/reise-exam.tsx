@@ -397,7 +397,7 @@ function Theory({ stageId, questions, onChanged }: { stageId: string; questions:
                 : done && <motion.div key="summary" initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-4 border-t border-r-line/70 pt-4">
                     <div className="flex items-center justify-between gap-3">
                         <p className="text-sm font-semibold text-r-ink"><span className="font-display text-2xl tabular-nums">{right} von {questions.length}</span> richtig</p>
-                        <button type="button" onClick={() => { tick(); setReview((value) => !value); }} aria-expanded={review} className="flex h-10 items-center gap-1 rounded-full px-3 text-xs font-semibold text-r-muted transition active:scale-95">
+                        <button type="button" onClick={() => { tick(); setReview((value) => !value); }} aria-expanded={review} className="flex h-10 items-center gap-1 rounded-full px-3 text-xs font-semibold text-r-muted transition active:scale-95 relative hit">
                             Ansehen<ChevronDown size={14} className={`transition-transform ${review ? "rotate-180" : ""}`} aria-hidden="true" />
                         </button>
                     </div>

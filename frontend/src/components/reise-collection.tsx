@@ -44,7 +44,7 @@ export function SkillNet({ skills }: { skills: SkillInfo[] }) {
             {[2, 4, 6, 8, 10].map((level) => <polygon key={level} fill="none" stroke="var(--r-line)" strokeWidth={1}
                 points={keys.map((_, index) => { const p = at(index, (level / 10) * NET.radius); return `${p.x},${p.y}`; }).join(" ")} />)}
             {keys.map((key, index) => { const p = at(index, NET.radius); return <line key={key} x1={NET.cx} y1={NET.cy} x2={p.x} y2={p.y} stroke="var(--r-line)" strokeWidth={1} />; })}
-            <motion.g initial={reduceMotion ? false : { scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.9, ease, delay: 0.15 }}
+            <motion.g initial={reduceMotion ? false : { scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.9, ease, delay: 0.15 }}
                 style={{ transformOrigin: `${NET.cx}px ${NET.cy}px` }}>
                 <polygon points={shape} fill="var(--r-accent)" fillOpacity={0.22} stroke="var(--r-accent)" strokeWidth={2} strokeLinejoin="round" />
                 {points.map((p, index) => (byKey.get(keys[index])?.level ?? 0) > 0 && <circle key={keys[index]} cx={p.x} cy={p.y} r={picked === keys[index] ? 6 : 4}
@@ -56,10 +56,11 @@ export function SkillNet({ skills }: { skills: SkillInfo[] }) {
                 const anchor = Math.abs(cos) < 0.2 ? "middle" : cos > 0 ? "start" : "end";
                 const level = byKey.get(key)?.level ?? 0;
                 // Großzügige, unsichtbare Trefferfläche um Beschriftung und Ecke.
-                return <g key={key} role="button" tabIndex={0} aria-label={`${SKILLS[key]}: Stufe ${level}`} className="cursor-pointer outline-none"
+                return <g key={key} role="button" tabIndex={0} aria-label={`${SKILLS[key]}: Stufe ${level}`} className="group cursor-pointer outline-none"
                     onClick={() => { tick(); setPicked(picked === key ? null : key); }}
                     onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPicked(picked === key ? null : key); } }}>
-                    <circle cx={p.x} cy={p.y} r={20} fill="transparent" />
+                    {/* Mit der Tastatur angesteuert: ein goldener Ring zeigt, welche Fertigkeit gewählt ist. */}
+                    <circle cx={p.x} cy={p.y} r={20} fill="transparent" className="stroke-r-gold opacity-0 group-focus-visible:opacity-100" strokeWidth={2} />
                     <text x={p.x} y={p.y} dy="0.35em" textAnchor={anchor} fontSize={10.5} fontWeight={picked === key ? 700 : 600}
                         fill={picked === key ? "var(--r-ink)" : level > 0 ? "var(--r-ink)" : "var(--r-muted)"} opacity={level > 0 || picked === key ? 1 : 0.6}>{SHORT[key]}</text>
                 </g>;
@@ -93,7 +94,7 @@ export function GearGrid({ gear }: { gear: KitchenProfile["gear"] }) {
                         aria-label={`${name}${has ? "" : " (noch nicht verdient)"}`}
                         className={`relative block aspect-square w-full rounded-full transition active:scale-95 ${picked === key ? "shadow-[0_0_0_2px_var(--r-accent)]" : ""}`}>
                         {has && <span aria-hidden="true" className="absolute -inset-1 rounded-full bg-[radial-gradient(circle,color-mix(in_oklab,var(--r-gold)_40%,transparent),transparent_70%)] blur-sm" />}
-                        <img src={gearSrc(key)} alt="" className={`relative h-full w-full rounded-full object-cover ${has ? "" : "opacity-20 blur-[1px] grayscale"}`} draggable={false} />
+                        <img loading="lazy" decoding="async" src={gearSrc(key)} alt="" className={`relative h-full w-full rounded-full object-cover ${has ? "" : "opacity-20 blur-[1px] grayscale"}`} draggable={false} />
                         {!has && <Lock size={15} className="absolute inset-0 m-auto text-r-muted" aria-hidden="true" />}
                     </button>
                     <p className={`mt-1.5 line-clamp-2 text-center text-[11px] leading-tight ${has ? "font-semibold text-r-ink" : "text-r-muted"}`}>{name}</p>
@@ -169,7 +170,7 @@ export function Certificates({ certificates }: { certificates: Certificate[] }) 
                 <button type="button" onClick={() => { tick(); setOpen(certificate); }} aria-label={`${certificate.title} ansehen`}
                     className="flex w-full items-center gap-3 border-b border-r-line/70 py-3 text-left transition active:opacity-70">
                     {certificate.photo
-                        ? <img src={certificate.photo} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+                        ? <img loading="lazy" decoding="async" src={certificate.photo} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
                         : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-r-gold text-[#3a2a00]"><Award size={26} aria-hidden="true" /></span>}
                     <span className="min-w-0">
                         <span className="block font-display text-lg leading-tight font-semibold text-r-gold">{certificate.title}</span>
@@ -196,7 +197,7 @@ function CertificateView({ certificate, onClose }: { certificate: Certificate; o
         <motion.div onClick={(event) => event.stopPropagation()} className="relative w-full max-w-sm overflow-hidden rounded-[1.75rem] border-[6px] border-double border-r-gold/70 bg-[radial-gradient(circle_at_50%_0%,#3a2d1c,#1d1610_75%)] px-6 pt-7 pb-6 text-center shadow-2xl"
             initial={reduceMotion ? false : { scale: 0.85, rotate: -3, y: 30 }} animate={{ scale: 1, rotate: 0, y: 0 }} exit={{ scale: 0.9, opacity: 0 }} transition={{ type: "spring", stiffness: 280, damping: 22 }}>
             <ShineSweep every={6} />
-            <button type="button" onClick={onClose} aria-label="Schließen" className="absolute top-3 right-3 grid h-10 w-10 place-items-center rounded-full text-r-muted"><X size={18} aria-hidden="true" /></button>
+            <button type="button" onClick={onClose} aria-label="Schließen" className="absolute top-3 right-3 grid h-10 w-10 place-items-center rounded-full text-r-muted hit"><X size={18} aria-hidden="true" /></button>
             <p className="text-[11px] font-semibold tracking-[0.3em] text-r-gold uppercase">Urkunde</p>
             <p className="mt-1 font-display text-4xl font-semibold text-r-ink">{certificate.title}</p>
             <p className="mx-auto mt-3 max-w-[16rem] text-sm leading-6 text-r-muted">Hiermit bestätigt der Prüfungsausschuss: Du hast die {EXAM_OF[certificate.rank] ?? "Prüfung"} bestanden.</p>

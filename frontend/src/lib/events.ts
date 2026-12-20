@@ -1,4 +1,4 @@
-import { apiUrl } from "@/lib/api";
+import { ApiError, apiUrl, errorText, getToken, send } from "@/lib/api";
 
 export type DropItem = { name: string; amount: number | null; unit: string; image_data: string | null; handicap: { id: string; title: string } | null };
 export type Drop = { day_index: number; date: string; state: "locked" | "available" | "revealed"; items?: DropItem[]; teaser?: string | null };
@@ -40,19 +40,16 @@ export const EVENT_CATEGORIES = [
     { key: "getraenk", label: "Getränk" },
 ];
 
-/** Authenticated JSON request; throws the backend's German error message. */
+/** Authenticated JSON request; throws the backend's German error message (or a German sentence for the status). */
 export async function eventApi<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
-    const response = await fetch(`${apiUrl}${path}`, {
+    const response = await send(`${apiUrl}${path}`, {
         method: init?.method ?? "GET",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionStorage.getItem("crave_access_token")}` },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
         body: init?.body === undefined ? undefined : JSON.stringify(init.body),
     });
     if (response.status === 204) return undefined as T;
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        const detail = Array.isArray(data.detail) ? data.detail[0]?.msg?.replace(/^Value error, /, "") : data.detail;
-        throw new Error(detail || "Das hat nicht geklappt. Bitte versuche es erneut.");
-    }
+    if (!response.ok) throw new ApiError(errorText(data, response.status), response.status);
     return data as T;
 }
 

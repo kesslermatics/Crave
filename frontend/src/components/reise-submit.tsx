@@ -130,7 +130,7 @@ export function Submit({ title, photoHints, minutesHint, exam = null, visit = nu
                     if (image) return <div key={index} className="relative aspect-square overflow-hidden rounded-[1.4rem] border border-r-line">
                         <img src={image} alt={`Zwischenfoto ${index + 1}`} className="h-full w-full object-cover" />
                         <button type="button" onClick={() => { tick(); setStepPhotos((current) => current.filter((_, position) => position !== index)); }} aria-label={`Zwischenfoto ${index + 1} entfernen`}
-                            className="absolute top-2 right-2 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur transition active:scale-90"><X size={16} aria-hidden="true" /></button>
+                            className="absolute top-2 right-2 grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur transition active:scale-90 hit"><X size={16} aria-hidden="true" /></button>
                     </div>;
                     const next = index === stepPhotos.length;
                     return <label key={index} className={`flex aspect-square flex-col items-center justify-center gap-2 rounded-[1.4rem] border-2 border-dashed border-r-line text-xs font-semibold transition ${next ? "cursor-pointer bg-r-surface text-r-muted active:scale-[0.98]" : "text-r-muted/40"}`}>
@@ -172,7 +172,7 @@ export function Submit({ title, photoHints, minutesHint, exam = null, visit = nu
             {asksTime && <label className="mt-6 block">
                 <span className="text-sm font-semibold text-r-ink">Wie lange hast du gebraucht?</span>
                 <span className="mt-2.5 flex items-center gap-2">
-                    <input type="number" inputMode="numeric" min={1} max={1440} value={minutes} onChange={(event) => setMinutes(event.target.value)} placeholder={minutesHint ? String(minutesHint) : ""}
+                    <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={4} value={minutes} onChange={(event) => setMinutes(event.target.value.replace(/[^0-9]/g, ""))} placeholder={minutesHint ? String(minutesHint) : ""}
                         className={`h-12 w-28 rounded-2xl border bg-r-surface px-4 text-base text-r-ink outline-none placeholder:text-r-muted/60 focus:border-r-accent ${overTime ? "border-r-exam" : "border-r-line"}`} />
                     <span className="text-sm text-r-muted">{exam ? `Minuten · Vorgabe ${exam.limit ?? "–"} Min.` : `Minuten · Ansturm: ${rush} Min.`}</span>
                 </span>

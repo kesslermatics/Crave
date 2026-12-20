@@ -42,7 +42,7 @@ export function ChatComposer({ id, value, onChange, onSubmit, placeholder, label
         <input id={id} ref={inputRef} value={value} onChange={(event) => onChange(event.target.value)} maxLength={800} placeholder={placeholder} aria-label={label} enterKeyHint="send" autoComplete="off"
             className="h-10 min-w-0 flex-1 bg-transparent text-base text-espresso outline-none placeholder:text-bark/45" />
         <motion.button type="submit" disabled={!canSend} aria-label={sendLabel} onPointerDown={(event) => event.preventDefault()} whileTap={{ scale: 0.86 }}
-            className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors duration-200 ${canSend ? "bg-caramel text-white" : "bg-espresso/[0.07] text-espresso/35"}`}>
+            className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors duration-200 relative hit ${canSend ? "bg-caramel text-white" : "bg-espresso/[0.07] text-espresso/35"}`}>
             <ArrowUp size={18} strokeWidth={2.5} aria-hidden="true" />
         </motion.button>
     </form>;

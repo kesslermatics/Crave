@@ -13,7 +13,7 @@ const penaltyText = (value: number) => value < 0 ? `−${Math.abs(value)}` : Str
 
 function Pips({ value, animate = false }: { value: number; animate?: boolean }) {
     // −1 = perfect: the jury pays a point back.
-    if (value < 0) return <motion.span initial={animate ? { scale: 0 } : false} animate={{ scale: 1 }} transition={{ delay: animate ? 0.25 : 0, type: "spring", stiffness: 400, damping: 12 }}
+    if (value < 0) return <motion.span initial={animate ? { scale: 0.5, opacity: 0 } : false} animate={{ scale: 1, opacity: 1 }} transition={{ delay: animate ? 0.25 : 0, type: "spring", stiffness: 400, damping: 12 }}
         className="flex items-center gap-1 rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-bold text-green-700" aria-label={`Perfekt: ${value} Strafpunkt`}><Star size={12} fill="currentColor" aria-hidden="true" />Perfekt {"−"}{Math.abs(value)}</motion.span>;
     return <span className="flex gap-1" aria-label={`${value} von 3 Strafpunkten`}>{[0, 1, 2].map((i) => <motion.span key={i} aria-hidden="true"
         initial={animate ? { scale: 0.3, backgroundColor: "rgba(66,52,33,0.1)" } : false}
@@ -86,7 +86,7 @@ function DishReveal({ event, judged }: { event: EventDetail; judged: JudgedDish 
     return <div className="mt-4" aria-live={animate ? "polite" : undefined}>
         <div className="flex min-h-8 items-center justify-between gap-3">
             <p className="text-[11px] font-semibold tracking-[0.16em] text-caramel uppercase">Urteil der Jury</p>
-            {verdictShown && <motion.span initial={animate ? { scale: 0 } : false} animate={{ scale: 1 }} className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold tabular-nums ${judged.penalty < 0 ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>{penaltyText(judged.penalty)} / 10 Strafpunkte</motion.span>}
+            {verdictShown && <motion.span initial={animate ? { scale: 0.5, opacity: 0 } : false} animate={{ scale: 1, opacity: 1 }} className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold tabular-nums ${judged.penalty < 0 ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>{penaltyText(judged.penalty)} / 10 Strafpunkte</motion.span>}
         </div>
         {visible >= 1 && <ul className={`mt-3 grid gap-2 ${photos.length > 1 ? "grid-cols-2" : ""}`}>{photos.map((photo, index) => <motion.li key={photo.email} className="min-w-0" initial={animate ? { opacity: 0, rotate: index % 2 ? 6 : -6, scale: 0.8 } : false} animate={{ opacity: 1, rotate: 0, scale: 1 }} transition={{ delay: animate ? 0.2 + index * 0.15 : 0 }}>
             {photo.image_data && <img src={photo.image_data} alt={`Ergebnis von ${photo.is_me ? "dir" : playerName(photo.email)}`} className="block aspect-square w-full max-w-full rounded-2xl object-cover" />}

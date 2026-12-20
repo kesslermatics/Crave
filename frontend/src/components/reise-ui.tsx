@@ -237,7 +237,7 @@ export function Attempts({ attempts, tone, emoji, image, exam = false, onWatch }
                     initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.3 }} />
             </svg>
             {points.map((point, index) => <motion.span key={index} className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-r-accent bg-r-bg"
-                style={{ left: `${point.x}%`, top: `${(point.y / 48) * 100}%` }} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.4 + index * 0.15, type: "spring", stiffness: 500, damping: 18 }} />)}
+                style={{ left: `${point.x}%`, top: `${(point.y / 48) * 100}%` }} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.4 + index * 0.15, type: "spring", stiffness: 500, damping: 18 }} />)}
         </div>}
         <div className="-mx-5 mt-3 flex snap-x gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
             {attempts.map((attempt, index) => {
@@ -247,7 +247,7 @@ export function Attempts({ attempts, tone, emoji, image, exam = false, onWatch }
                     className="relative w-40 shrink-0 snap-start pt-2 text-left transition active:scale-[0.97]">
                     {isBest && <Crown size={22} fill="currentColor" aria-label="Bestwert" className="absolute top-0 left-3 z-10 -rotate-12 text-r-gold drop-shadow-[0_3px_8px_rgba(240,180,41,0.6)]" />}
                     <span className={`relative grid aspect-square place-items-center overflow-hidden rounded-[1.25rem] ${isBest ? "shadow-[0_0_0_2px_var(--r-gold),0_12px_28px_-12px_var(--r-gold)]" : attempt.phase === "failed" ? "shadow-[0_0_0_2px_color-mix(in_oklab,var(--r-exam)_60%,transparent)]" : ""}`} style={{ background: tint(tone, 30) }}>
-                        {picture ? <img src={picture} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <span className="text-5xl">{emoji}</span>}
+                        {picture ? <img loading="lazy" decoding="async" src={picture} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <span className="text-5xl">{emoji}</span>}
                         {attempt.phase === "judging" && <span className="absolute inset-0 grid place-items-center bg-black/45"><LoaderCircle size={26} className="animate-spin text-white" aria-hidden="true" /></span>}
                     </span>
                     <span className="mt-2.5 block text-xs text-r-muted">Versuch {index + 1} · {shortDate(attempt.date)}</span>
@@ -312,7 +312,7 @@ function ForgeButton({ dish, items, notify }: { dish: { title: string; servings?
     };
 
     return <button type="button" onClick={() => void send()} disabled={state !== "idle"}
-        className="-ml-1 flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-r-accent transition active:scale-95 active:bg-r-accent/10">
+        className="-ml-1 flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-r-accent transition active:scale-95 active:bg-r-accent/10 relative hit">
         {state === "sent" ? <Check size={14} aria-hidden="true" /> : state === "busy" ? <LoaderCircle size={14} className="animate-spin" aria-hidden="true" /> : <Send size={13} aria-hidden="true" />}
         {state === "sent" ? "In Forge" : state === "busy" ? "Sende…" : "An Forge"}
     </button>;
@@ -336,7 +336,7 @@ export function IngredientList({ items, source, notify, checked, onToggle, forge
         {(items.length > 1 || forge) && <div className="mt-1.5 flex items-center justify-between gap-2">
             {forge ? <ForgeButton dish={forge} items={items} notify={notify} /> : <span />}
             {items.length > 1 && <button type="button" onClick={() => cart.add(items.map(draft))}
-                className="-mr-1 flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-r-accent transition active:scale-95 active:bg-r-accent/10">
+                className="-mr-1 flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-r-accent transition active:scale-95 active:bg-r-accent/10 relative hit">
                 {all ? <Check size={14} aria-hidden="true" /> : <ShoppingBasket size={14} aria-hidden="true" />}{all ? "Alles auf der Einkaufsliste" : "Alle auf die Einkaufsliste"}
             </button>}
         </div>}

@@ -7,7 +7,7 @@ import { FormEvent, KeyboardEvent, ReactNode, useEffect, useRef, useState } from
 import { AnimatePresence, MotionConfig, Reorder, motion, useDragControls } from "framer-motion";
 import { ChevronDown, ChevronLeft, Copy, GripVertical, ImagePlus, Info, Link2, Plus, Sparkles, X } from "lucide-react";
 
-import { apiUrl } from "@/lib/api";
+import { apiUrl, getToken, send } from "@/lib/api";
 import { recipeListHref } from "@/lib/recipe-filter";
 import { RecipeDraft } from "@/lib/recipe-diff";
 import type { RecipeNutrition } from "@/lib/nutrition";
@@ -155,8 +155,8 @@ export function RecipeEditor({ initialType, recipeId }: { initialType?: string; 
 	useEffect(() => {
 		if (!editId) return;
 		const controller = new AbortController();
-		const token = sessionStorage.getItem("crave_access_token");
-		fetch(`${apiUrl}/recipes/${editId}`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+		const token = getToken();
+		send(`${apiUrl}/recipes/${editId}`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
 			.then(async (response) => { if (!response.ok) throw new Error("Das Rezept konnte nicht geladen werden."); return response.json(); })
 			.then((recipe) => applyRecipe(recipe))
 			.catch((caught) => { if ((caught as Error).name !== "AbortError") setError(caught instanceof Error ? caught.message : "Das Rezept konnte nicht geladen werden."); })
@@ -238,10 +238,10 @@ export function RecipeEditor({ initialType, recipeId }: { initialType?: string; 
 		if (!importUrl && importText.trim().length < 20) { fail("Füge bitte einen vollständigen Rezepttext oder einen Link ein.", "recipe-import"); return; }
 		setError(""); setIsImporting(true);
 		try {
-			const token = sessionStorage.getItem("crave_access_token");
+			const token = getToken();
 			// Nur ein Link im Feld → das Backend liest die Seite aus; sonst wird der Text übernommen.
 			const source = importUrl ? { source_url: importUrl } : { source_text: importText };
-			const response = await fetch(`${apiUrl}/ai/recipe-import`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ ...source, recipe_type: isTypeChosen ? type : null }) });
+			const response = await send(`${apiUrl}/ai/recipe-import`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ ...source, recipe_type: isTypeChosen ? type : null }) });
 			const result: { recipe?: Record<string, unknown>; detail?: unknown; warnings?: string[] } = await response.json().catch(() => ({}));
 			setImportNotice(Array.isArray(result.warnings) ? result.warnings.join(" ") : "");
 			if (!response.ok || !result.recipe) {
@@ -354,8 +354,8 @@ export function RecipeEditor({ initialType, recipeId }: { initialType?: string; 
 		setError("");
 		if (kind === "description") setIsWriting(true); else setIsImaging(true);
 		try {
-			const token = sessionStorage.getItem("crave_access_token");
-			const response = await fetch(`${apiUrl}/ai/recipe-${kind}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(context) });
+			const token = getToken();
+			const response = await send(`${apiUrl}/ai/recipe-${kind}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(context) });
 			const result: { detail?: string; description?: string; image_data?: string } = await response.json().catch(() => ({}));
 			if (!response.ok) throw new Error(result.detail ?? "Die KI ist gerade nicht verfügbar.");
 			if (kind === "description" && result.description) setDescription(result.description);
@@ -375,9 +375,9 @@ export function RecipeEditor({ initialType, recipeId }: { initialType?: string; 
 		const form = new FormData(event.currentTarget);
 		const payload = { ...buildContext(), description, image_data: imageData || null, servings: number(form, "servings"), difficulty: value(form, "difficulty"), is_ai_generated: Boolean(prefillValues?.is_ai_generated), appliance: value(form, "appliance") || "none", nutrition: (prefillValues?.nutrition ?? null) as RecipeNutrition | null };
 		try {
-			const token = sessionStorage.getItem("crave_access_token");
+			const token = getToken();
 			const shouldOverwrite = Boolean(editId) && !saveAsDuplicateRef.current;
-			const response = await fetch(shouldOverwrite ? `${apiUrl}/recipes/${editId}` : `${apiUrl}/recipes`, { method: shouldOverwrite ? "PUT" : "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
+			const response = await send(shouldOverwrite ? `${apiUrl}/recipes/${editId}` : `${apiUrl}/recipes`, { method: shouldOverwrite ? "PUT" : "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
 			const result: { id?: string; detail?: string } = await response.json().catch(() => ({}));
 			if (!response.ok) throw new Error(result.detail ?? "Das Rezept konnte nicht gespeichert werden.");
 			success();
@@ -448,7 +448,7 @@ export function RecipeEditor({ initialType, recipeId }: { initialType?: string; 
 						<label htmlFor="recipe-description" className={labelClass}>Beschreibung</label>
 						<div className="relative mt-1.5">
 							<textarea id="recipe-description" value={description} onChange={(event) => setDescription(event.target.value)} required placeholder="Was macht dieses Rezept besonders?" className={`${fieldBase} min-h-32 resize-none pb-12 leading-6`} />
-							<motion.button type="button" onClick={() => generate("description")} disabled={isWriting} whileTap={isWriting ? undefined : { scale: 0.94 }} className="absolute right-2 bottom-2 inline-flex items-center gap-1.5 rounded-full bg-saffron/35 px-3 py-1.5 text-xs font-semibold text-espresso transition-colors hover:bg-saffron/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-60">
+							<motion.button type="button" onClick={() => generate("description")} disabled={isWriting} whileTap={isWriting ? undefined : { scale: 0.94 }} className="absolute right-2 bottom-2 inline-flex items-center gap-1.5 rounded-full bg-saffron/35 px-3 py-1.5 text-xs font-semibold text-espresso transition-colors hover:bg-saffron/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-60 hit">
 								{isWriting ? <LoadingIndicator label="Schreibt…" /> : <><Sparkles size={13} strokeWidth={2.25} aria-hidden="true" />Mit KI schreiben</>}
 							</motion.button>
 						</div>
@@ -522,13 +522,13 @@ export function RecipeEditor({ initialType, recipeId }: { initialType?: string; 
 					{error && <motion.div key="error" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }} transition={{ duration: 0.25, ease }}
 						role="alert" className="mb-2 flex items-start gap-3 rounded-2xl bg-red-50 py-3 pr-2 pl-4 text-sm font-medium text-red-800 shadow-[0_12px_30px_-16px_rgba(153,27,27,0.45)] ring-1 ring-red-100">
 						<p className="flex-1 py-0.5">{error}</p>
-						<button type="button" onClick={() => setError("")} className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-red-800/70 transition hover:bg-red-100 active:scale-90" aria-label="Meldung schließen"><X size={15} strokeWidth={2.25} aria-hidden="true" /></button>
+						<button type="button" onClick={() => setError("")} className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-red-800/70 transition hover:bg-red-100 active:scale-90 relative hit" aria-label="Meldung schließen"><X size={15} strokeWidth={2.25} aria-hidden="true" /></button>
 					</motion.div>}
 				</AnimatePresence>
 				<div className="flex items-center justify-end gap-2 rounded-full border border-espresso/10 bg-white/85 p-1.5 shadow-[0_16px_40px_-16px_rgba(66,52,33,0.4)] backdrop-blur-md">
 					<p className="mr-auto hidden pl-4 text-xs text-bark sm:block">{editId ? "Änderungen werden erst beim Speichern übernommen." : "Alles bereit? Dann speichern."}</p>
-					{editId && <button type="submit" onClick={() => { saveAsDuplicateRef.current = true; }} disabled={isSaving} className="inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold text-bark transition hover:bg-espresso/[0.05] hover:text-espresso active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-60"><Copy size={15} strokeWidth={2.25} aria-hidden="true" />Als Kopie</button>}
-					<button type="submit" onClick={() => { saveAsDuplicateRef.current = false; }} disabled={isSaving} className="inline-flex flex-1 items-center justify-center rounded-full bg-caramel px-6 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgba(153,97,48,0.6)] transition hover:bg-espresso active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-60 sm:flex-none">{isSaving ? <LoadingIndicator label="Wird gespeichert…" light /> : editId ? "Änderungen speichern" : "Rezept speichern"}</button>
+					{editId && <button type="submit" onClick={() => { saveAsDuplicateRef.current = true; }} disabled={isSaving} className="inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold text-bark transition hover:bg-espresso/[0.05] hover:text-espresso active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-60 relative hit"><Copy size={15} strokeWidth={2.25} aria-hidden="true" />Als Kopie</button>}
+					<button type="submit" onClick={() => { saveAsDuplicateRef.current = false; }} disabled={isSaving} className="inline-flex flex-1 items-center justify-center rounded-full bg-caramel px-6 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgba(153,97,48,0.6)] transition hover:bg-espresso active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-60 sm:flex-none relative hit">{isSaving ? <LoadingIndicator label="Wird gespeichert…" light /> : editId ? "Änderungen speichern" : "Rezept speichern"}</button>
 				</div>
 			</div>
 		</form>

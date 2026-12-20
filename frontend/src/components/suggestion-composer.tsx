@@ -169,7 +169,7 @@ export function SuggestionComposer({ value, onChange, images, onImagesChange, on
                         {images.map((image, index) => <motion.li key={keys[index]} layout initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }} transition={thumbSpring}
                             className="relative h-16 w-16 overflow-hidden rounded-xl bg-cream ring-1 ring-espresso/10">
                             <Image src={image} alt={`Foto ${index + 1}`} fill unoptimized className="object-cover" />
-                            <button type="button" onClick={() => removePhoto(index)} className="absolute top-1 right-1 grid h-6 w-6 place-items-center rounded-full bg-espresso/75 text-white backdrop-blur transition hover:bg-espresso active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label={`Foto ${index + 1} entfernen`}>
+                            <button type="button" onClick={() => removePhoto(index)} className="absolute top-1 right-1 grid h-6 w-6 place-items-center rounded-full bg-espresso/75 text-white backdrop-blur transition hover:bg-espresso active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white hit" aria-label={`Foto ${index + 1} entfernen`}>
                                 <X size={13} strokeWidth={2.5} aria-hidden="true" />
                             </button>
                         </motion.li>)}
@@ -194,7 +194,7 @@ export function SuggestionComposer({ value, onChange, images, onImagesChange, on
 
         <div className="flex items-center justify-between gap-2 px-3 pt-1 pb-3">
             <button type="button" onClick={() => { tick(); fileRef.current?.click(); }} disabled={images.length >= MAX_PHOTOS || isProcessing} title="Foto von Zutaten oder Kühlschrank hinzufügen"
-                className="inline-flex min-h-10 items-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-bark transition hover:bg-linen hover:text-espresso active:scale-95 active:bg-espresso/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-50">
+                className="inline-flex min-h-10 items-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-bark transition hover:bg-linen hover:text-espresso active:scale-95 active:bg-espresso/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-50 relative hit">
                 <Camera size={18} strokeWidth={2} aria-hidden="true" />
                 <span className="tabular-nums">{images.length ? `${images.length}/${MAX_PHOTOS} Fotos` : "Foto"}</span>
                 <span className="sr-only">von Zutaten oder Kühlschrank hinzufügen</span>
@@ -203,7 +203,7 @@ export function SuggestionComposer({ value, onChange, images, onImagesChange, on
             <input ref={fileRef} type="file" accept="image/*" multiple onChange={addPhotos} className="hidden" tabIndex={-1} aria-hidden="true" />
             {/* Nicht „disabled“, solange nur Text fehlt: Ein Tipp erklärt dann, was noch fehlt. */}
             <motion.button ref={submitRef} type="submit" disabled={isBusy} aria-disabled={!isReady || undefined} whileTap={isBusy ? undefined : { scale: 0.95 }}
-                className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-[background-color,color,box-shadow] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 focus-visible:ring-offset-2 ${isLoading
+                className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-[background-color,color,box-shadow] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 focus-visible:ring-offset-2 relative hit ${isLoading
                     ? "bg-caramel text-white"
                     : isReady && !disabled ? "bg-caramel text-white shadow-[0_8px_22px_-8px_rgba(153,97,48,0.7),0_0_0_4px_rgba(240,180,41,0.18)] hover:bg-espresso" : "bg-espresso/[0.08] text-espresso/45"}`}>
                 <AnimatePresence mode="wait" initial={false}>

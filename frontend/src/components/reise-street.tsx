@@ -43,11 +43,11 @@ export function StreetButton({ rank, street, onOpen }: { rank: number; street: S
     const ready = street?.restaurants.some((restaurant) => restaurant.phase === "ready" && restaurant.cash >= Math.max(1, restaurant.cap * 0.5)) ?? false;
     return <button type="button" onClick={(event) => { tick(); onOpen(event.currentTarget); }} data-tut={unlocked ? "strasse-knopf" : undefined}
         aria-label={unlocked ? `Deine Straße${ready ? " – Kassen zum Leeren" : ""}` : "Deine Straße – ab der Gesellenprüfung"}
-        className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-r-surface text-r-ink transition active:scale-90">
+        className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-r-surface text-r-ink transition active:scale-90 hit">
         <Store size={17} className={unlocked ? "" : "opacity-45"} aria-hidden="true" />
         <AnimatePresence>
-            {ready && <motion.span key="coin" className="absolute -top-1 -right-1" initial={{ scale: 0 }} exit={{ scale: 0 }}
-                animate={reduceMotion ? { scale: 1 } : { scale: 1, y: [0, -3, 0] }} transition={{ y: { duration: 1.1, repeat: Infinity, repeatDelay: 1.6 }, scale: { type: "spring", stiffness: 500, damping: 16 } }}>
+            {ready && <motion.span key="coin" className="absolute -top-1 -right-1" initial={{ scale: 0.5, opacity: 0 }} exit={{ scale: 0.5, opacity: 0 }}
+                animate={reduceMotion ? { scale: 1, opacity: 1 } : { scale: 1, opacity: 1, y: [0, -3, 0] }} transition={{ y: { duration: 1.1, repeat: Infinity, repeatDelay: 1.6 }, scale: { type: "spring", stiffness: 500, damping: 16 } }}>
                 <Coin size={15} />
             </motion.span>}
         </AnimatePresence>
@@ -228,7 +228,7 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
             {/* Der Stadtplan (Phase 11): ein schwebender Knopf oben links im Himmel der Szene. */}
             {(street?.slots ?? 0) > 0 && <div className="relative z-10 mx-auto h-0 max-w-2xl">
                 <motion.button type="button" whileTap={{ scale: 0.94 }} onClick={(event) => { tick(); setCityFrom(centerOf(event.currentTarget)); }} aria-label="Stadtplan öffnen"
-                    className="absolute top-3 left-4 flex min-h-10 items-center gap-2 rounded-full bg-r-bg/70 py-1.5 pr-4 pl-3 text-sm font-semibold text-r-gold shadow-[0_10px_24px_-10px_rgba(0,0,0,0.8)] ring-1 ring-r-gold/40 backdrop-blur">
+                    className="absolute top-3 left-4 flex min-h-10 items-center gap-2 rounded-full bg-r-bg/70 py-1.5 pr-4 pl-3 text-sm font-semibold text-r-gold shadow-[0_10px_24px_-10px_rgba(0,0,0,0.8)] ring-1 ring-r-gold/40 backdrop-blur hit">
                     <MapIcon size={17} aria-hidden="true" />{district === "altstadt" ? "Stadtplan" : `${here?.short ?? "Stadt"} · Stadtplan`}
                 </motion.button>
             </div>}
@@ -506,8 +506,8 @@ function CoinBubble({ amount, full, register, onCollect }: { amount: number; ful
     return <span className="absolute top-0 left-1/2 z-10 -translate-x-1/2">
         <motion.button ref={register} type="button" onClick={(event) => { event.stopPropagation(); onCollect(event.currentTarget); }} aria-label={`${amount} € einsammeln`}
             className="relative flex min-h-11 min-w-11 flex-col items-center"
-            initial={{ scale: 0, y: 10 }} exit={{ scale: 0, opacity: 0 }}
-            animate={full && !reduceMotion ? { scale: 1, y: [0, -9, 0] } : { scale: 1, y: 0 }}
+            initial={{ scale: 0.5, opacity: 0, y: 10 }} exit={{ scale: 0.5, opacity: 0 }}
+            animate={full && !reduceMotion ? { scale: 1, opacity: 1, y: [0, -9, 0] } : { scale: 1, opacity: 1, y: 0 }}
             transition={full ? { y: { duration: 0.9, repeat: Infinity, ease: "easeInOut" }, scale: { type: "spring", stiffness: 500, damping: 15 } } : { type: "spring", stiffness: 500, damping: 15 }}
             whileTap={{ scale: 0.85 }}>
             {full && <motion.span aria-hidden="true" className="absolute top-0 left-1/2 h-12 w-12 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(246,196,69,0.55),transparent_70%)]"

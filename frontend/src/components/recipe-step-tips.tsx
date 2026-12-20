@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Lightbulb, RotateCcw } from "lucide-react";
 
 import { LoadingIndicator } from "@/components/loading-indicator";
-import { apiUrl } from "@/lib/api";
+import { apiUrl, getToken, send } from "@/lib/api";
 import { pop, tick, warn } from "@/lib/haptics";
 
 /*
@@ -58,9 +58,9 @@ export function useStepTips(recipe: TipRecipe) {
             // Nur was die Erklärung braucht – nicht das Bild und nicht die übrigen Felder des Rezepts.
             const { title, recipe_type, ingredients, instructions, total_time_minutes, calories, protein_g, carbs_g, fat_g, details, tags } = recipe;
             const context = { title, recipe_type, ingredients, instructions, total_time_minutes, calories, protein_g, carbs_g, fat_g, details, tags };
-            const response = await fetch(`${apiUrl}/ai/step-tip`, {
+            const response = await send(`${apiUrl}/ai/step-tip`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionStorage.getItem("crave_access_token")}` },
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
                 body: JSON.stringify({ recipe: context, step: index }),
             });
             const result: { tip?: string; detail?: string } = await response.json().catch(() => ({}));
@@ -86,7 +86,7 @@ export function useStepTips(recipe: TipRecipe) {
     const aside = (index: number) => {
         const isOpen = open.includes(index);
         return <button type="button" onClick={() => toggle(index)} aria-expanded={isOpen} aria-label={isOpen ? `Erklärung zu Schritt ${index + 1} zuklappen` : `Erklär mir Schritt ${index + 1}`}
-            className={`-mr-2 grid h-10 w-10 place-items-center rounded-full transition active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 ${isOpen ? "bg-saffron/30 text-espresso" : "text-bark/60 hover:bg-cream hover:text-espresso"}`}>
+            className={`-mr-2 grid h-10 w-10 place-items-center rounded-full transition active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 relative hit ${isOpen ? "bg-saffron/30 text-espresso" : "text-bark/60 hover:bg-cream hover:text-espresso"}`}>
             <Lightbulb size={17} strokeWidth={2.1} aria-hidden="true" />
         </button>;
     };
@@ -102,7 +102,7 @@ export function useStepTips(recipe: TipRecipe) {
                         ? <div className="mt-2 text-sm text-bark"><LoadingIndicator label="Crave schaut sich den Schritt an…" /></div>
                         : tip.phase === "error"
                             ? <div className="mt-1.5 flex items-center justify-between gap-3 text-sm text-red-800">{tip.text}
-                                <button type="button" onClick={() => { tick(); void load(index); }} className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold text-bark hover:bg-white"><RotateCcw size={12} aria-hidden="true" />Nochmal</button>
+                                <button type="button" onClick={() => { tick(); void load(index); }} className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold text-bark hover:bg-white relative hit"><RotateCcw size={12} aria-hidden="true" />Nochmal</button>
                             </div>
                             : <motion.p initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease }} className="mt-1.5 text-[15px] leading-7 text-espresso/90">{tip.text}</motion.p>}
                 </div>

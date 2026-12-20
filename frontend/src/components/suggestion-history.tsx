@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, History, Layers, Plus } from "lucide-react";
 
-import { apiUrl } from "@/lib/api";
+import { apiUrl, getToken, send } from "@/lib/api";
 import { tick } from "@/lib/haptics";
 
 type SearchHistory = { id: string; title: string; created_at: string; updated_at: string; iteration_count: number };
@@ -52,8 +52,8 @@ export function SuggestionHistory() {
     const [error, setError] = useState("");
 
     const load = useCallback((signal?: AbortSignal) => {
-        const token = sessionStorage.getItem("crave_access_token");
-        fetch(`${apiUrl}/ai/suggestion-history`, { headers: { Authorization: `Bearer ${token}` }, signal })
+        const token = getToken();
+        send(`${apiUrl}/ai/suggestion-history`, { headers: { Authorization: `Bearer ${token}` }, signal })
             .then(async (response) => { if (!response.ok) throw new Error("Der Verlauf konnte nicht geladen werden."); return response.json(); })
             .then((items: SearchHistory[]) => { setData({ items, now: new Date() }); setError(""); })
             .catch((caught) => { if ((caught as Error).name !== "AbortError") setError(caught instanceof Error ? caught.message : "Der Verlauf konnte nicht geladen werden."); });
@@ -85,7 +85,7 @@ export function SuggestionHistory() {
                 <AnimatePresence mode="wait" initial={false}>
                     {view === "error" && <motion.div key="error" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease }} role="alert" className="mt-7 rounded-[1.75rem] bg-red-50 px-5 py-5 text-sm text-red-800">
                         <p className="font-medium">{error}</p>
-                        <button type="button" onClick={() => { tick(); setError(""); load(); }} className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95">Erneut versuchen</button>
+                        <button type="button" onClick={() => { tick(); setError(""); load(); }} className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95 relative hit">Erneut versuchen</button>
                     </motion.div>}
 
                     {view === "loading" && <ListSkeleton key="loading" />}

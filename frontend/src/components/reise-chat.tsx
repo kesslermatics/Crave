@@ -92,7 +92,7 @@ export function ChatSheet({ stageId, jury, master = null, dish, messages, onMess
                     <span className="block font-display text-lg leading-tight font-semibold text-r-ink">{jury}</span>
                     <span className="block truncate text-xs text-r-muted">Fragen zu „{dish}“</span>
                 </span>
-                <button type="button" onClick={onClose} aria-label="Schließen" className="grid h-10 w-10 place-items-center rounded-full text-r-muted"><X size={18} aria-hidden="true" /></button>
+                <button type="button" onClick={onClose} aria-label="Schließen" className="grid h-10 w-10 place-items-center rounded-full text-r-muted relative hit"><X size={18} aria-hidden="true" /></button>
             </div>
 
             <div ref={list} className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
@@ -125,7 +125,7 @@ export function ChatSheet({ stageId, jury, master = null, dish, messages, onMess
                 {photo && <motion.div initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} className="overflow-hidden px-4">
                     <span className="relative mb-2 inline-block">
                         <img src={photo} alt="Foto für die Frage" className="h-16 w-16 rounded-xl object-cover" />
-                        <button type="button" onClick={() => setPhoto(null)} aria-label="Foto entfernen" className="absolute -top-2 -right-2 grid h-6 w-6 place-items-center rounded-full bg-r-bg text-r-ink shadow"><X size={13} aria-hidden="true" /></button>
+                        <button type="button" onClick={() => setPhoto(null)} aria-label="Foto entfernen" className="absolute -top-2 -right-2 grid h-6 w-6 place-items-center rounded-full bg-r-bg text-r-ink shadow hit"><X size={13} aria-hidden="true" /></button>
                     </span>
                 </motion.div>}
             </AnimatePresence>

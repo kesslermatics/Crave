@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 
-import { apiUrl } from "@/lib/api";
+import { apiUrl, send, setToken } from "@/lib/api";
 
 type AuthMode = "login" | "signup";
 
@@ -28,7 +28,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         setIsSubmitting(true);
 
         try {
-            const response = await fetch(`${apiUrl}/auth/${mode}`, {
+            const response = await send(`${apiUrl}/auth/${mode}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email, password }),
@@ -47,7 +47,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             if (!payload.access_token) {
                 throw new Error("Der Server hat keinen Zugriffstoken zurückgegeben.");
             }
-            sessionStorage.setItem("crave_access_token", payload.access_token);
+            setToken(payload.access_token);
             router.replace("/?login=success");
         } catch (caughtError) {
             setError(caughtError instanceof Error ? caughtError.message : "Etwas ist schiefgelaufen. Bitte versuche es erneut.");

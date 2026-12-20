@@ -24,8 +24,6 @@ const tabs: Tab[] = [
 /** Seiten ohne Navigation (vor dem Anmelden). */
 const bareRoutes = ["/login", "/signup", "/reise/kochbuch"];
 
-const pillSpring = { type: "spring", stiffness: 500, damping: 38, mass: 0.9 } as const;
-
 const isTextField = (element: Element | null) =>
     element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement
     || (element instanceof HTMLInputElement && !["checkbox", "radio", "range", "button", "submit", "reset", "file", "color", "image"].includes(element.type))
@@ -68,6 +66,11 @@ export function MobileNav() {
     const keyboardOpen = useKeyboardOpen();
     // In der dunklen Reise wird auch die Leiste dunkel, sonst reißt sie die Bühne auf.
     const dark = pathname.startsWith("/reise");
+    // Der helle Punkt hinter dem aktiven Symbol. Die Reise (Emblem) zeigt ihren eigenen Zustand; dort blendet der
+    // Punkt aus und bleibt, wo er war, damit er beim nächsten Tab von dort aus weitergleitet.
+    const activeIndex = tabs.findIndex((tab) => !tab.emblem && tab.matches(pathname));
+    const [pillIndex, setPillIndex] = useState(Math.max(activeIndex, 0));
+    if (activeIndex >= 0 && activeIndex !== pillIndex) setPillIndex(activeIndex);
 
     if (bareRoutes.some((route) => pathname.startsWith(route))) return null;
 
@@ -84,7 +87,14 @@ export function MobileNav() {
     return <MotionConfig reducedMotion="user">
         <nav aria-label="Schnellnavigation" className={`fixed inset-x-0 bottom-0 z-40 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:hidden ${keyboardOpen ? "translate-y-full" : ""}`}>
             <div className={`border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150 transition-colors duration-300 ${dark ? "border-white/[0.07] bg-[#15110d]/85" : "border-espresso/[0.07] bg-linen/85"}`}>
-                <ul className="mx-auto grid max-w-md grid-cols-5 px-1">
+                <ul className="relative mx-auto grid max-w-md grid-cols-5 px-1">
+                    {/* Gleitet per transform statt als Layout-Animation: bleibt flüssig, während die neue Seite lädt. */}
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-1 left-1">
+                        <span className="absolute inset-y-0 left-0 w-1/5 transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+                            style={{ transform: `translateX(${pillIndex * 100}%)` }}>
+                            <span className={`absolute top-2 left-1/2 h-8 w-12 -translate-x-1/2 rounded-full transition-[opacity,background-color] duration-200 ${activeIndex >= 0 ? "opacity-100" : "opacity-0"} ${dark ? "bg-white/12" : "bg-saffron/25"}`} />
+                        </span>
+                    </span>
                     {tabs.map((tab) => {
                         const active = tab.matches(pathname);
                         const badge = tab.href === "/einkaufsliste" && shoppingCount > 0 ? (shoppingCount > 99 ? "99+" : String(shoppingCount)) : null;
@@ -94,12 +104,11 @@ export function MobileNav() {
                                 aria-label={badge ? `${tab.label}, ${badge} offen` : undefined}
                                 className="group flex flex-col items-center gap-1 pt-2 pb-1.5 select-none [-webkit-touch-callout:none] focus-visible:outline-none">
                                 <span className="relative grid h-8 w-12 place-items-center">
-                                    {active && <motion.span layoutId="mobile-nav-pill" transition={pillSpring} className={`absolute inset-0 rounded-full ${dark ? "bg-white/12" : "bg-saffron/25"}`} />}
                                     <span className="absolute inset-0 rounded-full ring-caramel/50 group-focus-visible:ring-2" aria-hidden="true" />
                                     <tab.icon size={22} strokeWidth={active ? 2.2 : 1.8} aria-hidden="true"
                                         className={`relative transition duration-200 group-active:scale-[0.84] ${active ? (dark ? "text-[#f8f1e3]" : "text-espresso") : (dark ? "text-[#f8f1e3]/55" : "text-bark/65")}`} />
                                     <AnimatePresence initial={false}>
-                                        {badge && <motion.span key="badge" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={{ type: "spring", stiffness: 600, damping: 26 }}
+                                        {badge && <motion.span key="badge" initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.5, opacity: 0 }} transition={{ type: "spring", stiffness: 600, damping: 26 }}
                                             className={`absolute -top-0.5 right-0 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-caramel px-1 text-[10px] leading-none font-semibold text-white tabular-nums ring-2 ${dark ? "ring-[#15110d]" : "ring-linen"}`} aria-hidden="true">
                                             <motion.span key={badge} initial={{ scale: 1.5, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 500, damping: 22 }}>{badge}</motion.span>
                                         </motion.span>}

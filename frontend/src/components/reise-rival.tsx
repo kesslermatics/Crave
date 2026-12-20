@@ -206,7 +206,7 @@ function Plates({ duel, score, photo, decided, counting }: { duel: RivalDuel; sc
             </span>
         </motion.div>)}
         <motion.span aria-hidden="true" className="absolute top-[42%] left-1/2 grid h-14 w-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white/80 bg-[#120c08] font-display text-xl font-black text-white shadow-[0_0_30px_rgba(226,81,58,0.6)]"
-            initial={reduceMotion ? false : { scale: 0, rotate: -90 }} animate={{ scale: decided ? 0.8 : 1, rotate: 0 }} transition={{ type: "spring", stiffness: 420, damping: 14, delay: 0.25 }}>VS</motion.span>
+            initial={reduceMotion ? false : { scale: 0.5, opacity: 0, rotate: -90 }} animate={{ scale: decided ? 0.8 : 1, opacity: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 420, damping: 14, delay: 0.25 }}>VS</motion.span>
     </div>;
 }
 
@@ -251,7 +251,7 @@ export function RivalCard({ duel, score, photo }: { duel: RivalDuel; score: numb
                 <p className={`mt-3 font-display text-[2.1rem] leading-none font-semibold tabular-nums ${side.won ? "text-r-gold" : "text-r-ink"}`}>{side.points}</p>
             </motion.div>)}
             <motion.span aria-hidden="true" className="absolute top-[36%] left-1/2 z-20 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-[#f3ece0] bg-[#1a120d] font-display text-lg font-black text-[#f3ece0] italic shadow-[0_0_0_4px_rgba(26,18,13,0.6),0_10px_24px_rgba(0,0,0,0.6)]"
-                initial={reduceMotion ? false : { scale: 0, rotate: -40 }} animate={{ scale: 1, rotate: -8 }} transition={{ delay: 0.3, type: "spring", stiffness: 500, damping: 14 }}>VS</motion.span>
+                initial={reduceMotion ? false : { scale: 0.5, opacity: 0, rotate: -40 }} animate={{ scale: 1, opacity: 1, rotate: -8 }} transition={{ delay: 0.3, type: "spring", stiffness: 500, damping: 14 }}>VS</motion.span>
         </div>
 
         <p className="mt-6 text-[15px] leading-7 text-r-ink">{comparison}</p>

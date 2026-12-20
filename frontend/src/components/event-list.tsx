@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { MotionConfig, motion } from "framer-motion";
 import { ArrowRight, Check, ChevronRight, Gift, Settings, Skull } from "lucide-react";
 
-import { apiUrl } from "@/lib/api";
+import { apiUrl, getToken, send } from "@/lib/api";
 import { EventSummary, eventApi, formatDay } from "@/lib/events";
 import { DayTrack, Stage, StageLabel, day, ease, plural, stageOf, todayInBerlin } from "@/components/event-stage";
 
@@ -29,7 +29,7 @@ export function EventList() {
 
     useEffect(() => {
         load();
-        fetch(`${apiUrl}/auth/me`, { headers: { Authorization: `Bearer ${sessionStorage.getItem("crave_access_token")}` } })
+        send(`${apiUrl}/auth/me`, { headers: { Authorization: `Bearer ${getToken()}` } })
             .then((response) => response.json()).then((me) => setIsAdmin(Boolean(me.is_admin))).catch(() => undefined);
         // Jeden Tag gibt es neue Päckchen: beim Zurückkehren in die App frisch laden.
         const onVisible = () => { if (document.visibilityState === "visible") load(); };
@@ -178,6 +178,6 @@ function EmptyState() {
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
     return <div role="alert" className="mt-7 rounded-[1.75rem] bg-red-50 px-5 py-5 text-sm text-red-800">
         <p className="font-medium">{message}</p>
-        <button type="button" onClick={onRetry} className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95">Erneut versuchen</button>
+        <button type="button" onClick={onRetry} className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-red-800 ring-1 ring-red-200 transition active:scale-95 relative hit">Erneut versuchen</button>
     </div>;
 }

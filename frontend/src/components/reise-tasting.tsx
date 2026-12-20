@@ -381,7 +381,7 @@ export function Tasting({ result, tone, xpBefore, cleared = [], chef = "m", phot
                 <p className="relative mt-1 font-display text-[5.75rem] leading-[0.95] font-semibold text-r-ink"><CountUp to={score} from={boosted ? juryScore : 0} duration={boosted ? 0.9 : 1.2} /><span className="ml-1 text-2xl font-normal text-r-muted">/100</span></p>
                 <div className={`mt-5 flex items-center justify-center gap-3 ${!exam ? "h-16" : passed && !gold ? "h-14" : "h-20"}`}>
                     {!exam && verdictShown && [0, 1, 2].map((index) => <motion.span key={`${index}-${index < stars}`}
-                        initial={reduceMotion ? false : { scale: 0, rotate: -60, opacity: 0 }} animate={{ scale: index < stars ? 1 : 0.8, rotate: 0, opacity: 1 }}
+                        initial={reduceMotion ? false : { scale: 0.5, rotate: -60, opacity: 0 }} animate={{ scale: index < stars ? 1 : 0.8, rotate: 0, opacity: 1 }}
                         transition={{ delay: boosted && index >= juryStars ? 0.35 : 0.25 + index * 0.43, type: "spring", stiffness: 420, damping: 13 }} className="relative">
                         <Star size={index === 1 ? 54 : 44} strokeWidth={1.5} className={index < stars ? "fill-r-gold text-r-gold drop-shadow-[0_4px_10px_var(--r-gold)]" : "fill-r-line text-r-muted/30"} />
                         {index < stars && index === stars - 1 && !reduceMotion && <Burst colors={["var(--r-gold)", "var(--r-accent)", "#ffffff"]} count={stars === 3 ? 26 : 12} distance={stars === 3 ? 170 : 90} />}
@@ -625,7 +625,7 @@ const CERTIFICATES: Record<number, { title: string; text: string }> = {
 function ExamOutcome({ result }: { result: ExamResult }) {
     const reduceMotion = useReducedMotion();
     const certificate = result.cleared_rank !== null ? CERTIFICATES[result.cleared_rank] : undefined;
-    const pop = { initial: reduceMotion ? false : { scale: 0, rotate: -90 }, animate: { scale: 1, rotate: 0 }, transition: { type: "spring" as const, stiffness: 300, damping: 14 } };
+    const pop = { initial: reduceMotion ? false : { scale: 0.5, opacity: 0, rotate: -90 }, animate: { scale: 1, opacity: 1, rotate: 0 }, transition: { type: "spring" as const, stiffness: 300, damping: 14 } };
     if (!result.passed) return <div className="rounded-[1.5rem] border border-r-exam/40 bg-r-exam/10 p-4">
         <p className="flex items-center gap-2 font-semibold text-r-ink"><RotateCcw size={16} className="text-r-exam" aria-hidden="true" />{result.already_passed ? "Diesmal nicht bestanden" : "Nicht bestanden"}</p>
         {result.weakest && <p className="mt-1 text-sm leading-6 text-r-ink"><span className="font-semibold">Am schwächsten: {result.weakest.name}.</span> {result.weakest.comment}</p>}

@@ -10,7 +10,7 @@ type AuthPageProps = {
 export function AuthPage({ mode }: AuthPageProps) {
     const isSignup = mode === "signup";
     return (
-        <main className="grid min-h-screen bg-linen lg:grid-cols-2">
+        <main className="grid min-h-dvh bg-linen lg:grid-cols-2">
             <section className="hidden bg-espresso p-12 text-white lg:flex lg:flex-col lg:justify-between">
                 <Link href="/" className="flex items-center gap-2 self-start font-bold tracking-[-0.07em]">
                     <span className="grid h-9 w-9 place-items-center rounded-xl bg-saffron text-espresso shadow-sm" aria-hidden="true"><ChefHat size={20} strokeWidth={2.25} /></span>
