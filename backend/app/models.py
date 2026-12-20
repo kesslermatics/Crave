@@ -65,6 +65,8 @@ class Recipe(Base):
     is_ai_generated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false", index=True)
     # Values from app.recipe_enums.Appliance; plain string so new machines need no enum migration.
     appliance: Mapped[str] = mapped_column(String(20), nullable=False, default="none", server_default="none")
+    # recipe_schemas.RecipeChatLine list: the recipe's chat with Crave; deferred, only /recipes/{id}/chat reads it.
+    chat: Mapped[list[dict[str, object]] | None] = mapped_column(JSONB(none_as_null=True), deferred=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     tags: Mapped[list[Tag]] = relationship(secondary=recipe_tags, back_populates="recipes", lazy="selectin")
 

@@ -4,13 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { BookmarkPlus, ChevronLeft, Clock3, Flame, Gauge, Minus, Pencil, Plus, RotateCcw, Share2, ShoppingBasket, Trash2, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion, useInView } from "framer-motion";
 
 import { ApplianceBadge } from "@/components/appliance-badge";
 import { LoadingIndicator } from "@/components/loading-indicator";
 import { ConfirmPanel } from "@/components/event-stage";
-import { RecipeEditChat } from "@/components/recipe-edit-chat";
+import { carrySuggestionChat, recipeChatStore, RecipeChatLauncher, suggestionChatStore } from "@/components/recipe-edit-chat";
 import type { RecipeDraft } from "@/lib/recipe-diff";
 import { IngredientChecklist, StepChecklist, useCookingProgress, useWakeLock } from "@/components/recipe-cooking";
 import { useStepTips } from "@/components/recipe-step-tips";
@@ -188,6 +188,7 @@ function FullView({ recipe, proposal, onCalculate, children }: { recipe: Recipe;
             const result: { id?: string; detail?: string } = await response.json().catch(() => ({}));
             if (!response.ok || !result.id) throw new Error(result.detail ?? "Das Rezept konnte nicht gespeichert werden.");
             sessionStorage.removeItem("crave_selected_suggestion");
+            await carrySuggestionChat(result.id);
             success();
             router.replace(`/recipes/${result.id}`);
         } catch (caught) {
@@ -294,11 +295,11 @@ function FullView({ recipe, proposal, onCalculate, children }: { recipe: Recipe;
         {proposal && <AnimatePresence>
             {!bottomSaveVisible && !toast && <motion.button key="save-fab" type="button" onClick={save} disabled={isSaving} aria-busy={isSaving}
                 initial={{ opacity: 0, y: 16, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16, scale: 0.9 }} transition={{ type: "spring", stiffness: 500, damping: 32 }}
-                className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 flex h-12 items-center gap-2 rounded-full bg-caramel pr-5 pl-4 text-sm font-semibold text-white shadow-[0_14px_30px_-10px_rgba(153,97,48,0.75)] active:scale-95 disabled:opacity-90 sm:hidden">
+                className="fixed right-[5.25rem] bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 flex h-12 items-center gap-2 rounded-full bg-caramel pr-5 pl-4 text-sm font-semibold text-white shadow-[0_14px_30px_-10px_rgba(153,97,48,0.75)] active:scale-95 disabled:opacity-90 sm:hidden">
                 {isSaving ? <LoadingIndicator label={savePhaseLabel[savePhase as Exclude<SavePhase, "idle">]} light /> : <><BookmarkPlus size={18} strokeWidth={2.25} aria-hidden="true" />In meine Rezepte</>}
             </motion.button>}
         </AnimatePresence>}
-        <Toast toast={toast} onDismiss={hideToast} />
+        <Toast toast={toast} onDismiss={hideToast} lifted />
     </main></MotionConfig>;
 }
 
@@ -338,9 +339,9 @@ export function SuggestionDetail() {
     }
 
     return <FullView recipe={recipe} proposal>
-        <RecipeEditChat buildRecipe={() => ({ ...recipe, appliance: recipe.appliance ?? "none" })} onApply={applyEdit}
+        <RecipeChatLauncher title={recipe.title} store={suggestionChatStore} buildRecipe={() => ({ ...recipe, appliance: recipe.appliance ?? "none" })} onApply={applyEdit}
             intro="Frag nach Alternativen oder sag, was anders sein soll – z. B. „mehr Protein“ oder „ohne Laktose“. Crave zeigt dir genau, was sich ändert, bevor du den Vorschlag speicherst."
-            appliedMessage="Erledigt – der Vorschlag oben ist angepasst. Mit „In meine Rezepte“ speicherst du ihn so." />
+            appliedMessage="Erledigt – der Vorschlag ist angepasst. Mit „In meine Rezepte“ speicherst du ihn so." />
     </FullView>;
 }
 
@@ -390,6 +391,7 @@ function DeleteRecipeButton({ recipeId, title }: { recipeId: string; title: stri
 
 export function StoredRecipeDetail({ recipeId }: { recipeId: string }) {
     const [recipe, setRecipe] = useState<Recipe | null>(null);
+    const chatStore = useMemo(() => recipeChatStore(recipeId), [recipeId]);
     const [error, setError] = useState("");
     useEffect(() => { const token = sessionStorage.getItem("crave_access_token"); fetch(`${apiUrl}/recipes/${recipeId}`, { headers: { Authorization: `Bearer ${token}` } }).then(async (response) => { if (!response.ok) throw new Error("Das Rezept konnte nicht geladen werden."); return response.json(); }).then(setRecipe).catch((caught) => setError(caught instanceof Error ? caught.message : "Das Rezept konnte nicht geladen werden.")); }, [recipeId]);
     if (error) return <Notice action={<Link href="/recipes" className="mt-4 inline-block text-sm font-semibold text-caramel hover:text-espresso">Zu deinen Rezepten</Link>}><span className="text-red-800">{error}</span></Notice>;
@@ -415,9 +417,9 @@ export function StoredRecipeDetail({ recipeId }: { recipeId: string }) {
     }
 
     return <FullView recipe={recipe} proposal={false} onCalculate={calculateNutrition}>
-        <RecipeEditChat buildRecipe={() => ({ ...recipe, appliance: recipe.appliance ?? "none" })} onApply={saveEdit} applyLabel="Übernehmen & speichern"
+        <RecipeChatLauncher title={recipe.title} store={chatStore} buildRecipe={() => ({ ...recipe, appliance: recipe.appliance ?? "none" })} onApply={saveEdit} applyLabel="Übernehmen & speichern"
             intro="Frag nach Alternativen, Mengen oder einzelnen Schritten. Wenn du etwas ändern möchtest, sag es – Crave zeigt dir vorher genau, was sich ändert, und speichert erst nach deinem OK."
-            appliedMessage="Gespeichert – das Rezept oben ist aktualisiert." />
+            appliedMessage="Gespeichert – das Rezept ist aktualisiert." />
         <DeleteRecipeButton recipeId={recipeId} title={recipe.title} />
     </FullView>;
 }

@@ -48,6 +48,8 @@ async def initialize_database() -> None:
         await connection.execute(text("ALTER TABLE recipes ADD COLUMN IF NOT EXISTS thumbnail_data TEXT"))
         # Calculated nutrition with its breakdown per ingredient (app.nutrition).
         await connection.execute(text("ALTER TABLE recipes ADD COLUMN IF NOT EXISTS nutrition JSONB"))
+        # The chat with Crave per saved recipe (app.recipes /chat).
+        await connection.execute(text("ALTER TABLE recipes ADD COLUMN IF NOT EXISTS chat JSONB"))
         # Event jury + penalty bank (events table predates these columns).
         for column in (
             "phase VARCHAR(16) NOT NULL DEFAULT 'cooking'",

@@ -18,6 +18,7 @@ import { forgeAvailable, forgeRemaining, openNumbersText, type ForgeOpen } from 
 import { dive, pop, success, tick, warn } from "@/lib/haptics";
 import { DIFFICULTY_LABELS, needsOvernight } from "@/lib/recipe-details";
 import { recipeTypeInfo } from "@/lib/recipe-types";
+import { clearSuggestionChat } from "@/components/recipe-edit-chat";
 
 type Suggestion = { title: string; description: string; recipe_type: string; total_time_minutes: number; calories: number; protein_g: number; carbs_g: number; fat_g: number; tags: string[]; servings: number; difficulty: string; ingredients: { name: string; amount: number; unit: string }[]; instructions: string[]; details: Record<string, unknown>; is_ai_generated: boolean; image_data: string | null; appliance?: string; emoji?: string | null };
 type Iteration = { prompt: string; recipes: Suggestion[]; detected_ingredients?: string[]; photo_count?: number; forge?: ForgeOpen | null };
@@ -265,6 +266,7 @@ export function HomeSuggestions() {
         if (diveFrom) return;
         dive();
         sessionStorage.setItem("crave_selected_suggestion", JSON.stringify(recipe));
+        clearSuggestionChat();
         if (reduceMotion) { router.push("/suggestions/auswahl"); return; }
         setDiveFrom(from);
         later(() => router.push("/suggestions/auswahl"), DIVE_MS);

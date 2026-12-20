@@ -7,7 +7,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only, selectinload
 
@@ -16,7 +16,7 @@ from app.db import get_session
 from app.models import Recipe, Tag, User
 from app.nutrition import apply_nutrition, calculate_nutrition, settle_nutrition
 from app.recipe_enums import Appliance, RecipeType
-from app.recipe_schemas import RecipeCreate, RecipeListItem, RecipeNutrition, RecipeRead
+from app.recipe_schemas import RecipeChat, RecipeCreate, RecipeListItem, RecipeNutrition, RecipeRead
 from app.thumbnails import make_thumbnail
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
@@ -255,6 +255,44 @@ async def recalculate_nutrition(
     await session.commit()
     await session.refresh(recipe, attribute_names=["tags"])
     return serialise_recipe(recipe)
+
+
+# Older lines fall away so a long-lived chat stays a reasonable size.
+CHAT_KEEP = 120
+
+
+@router.get("/{recipe_id}/chat", response_model=RecipeChat)
+async def get_recipe_chat(
+    recipe_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(get_current_user),
+) -> RecipeChat:
+    """The recipe's chat with Crave, so it is still there when the recipe is opened again."""
+    row = (await session.execute(select(Recipe.chat).where(Recipe.id == recipe_id, Recipe.owner_id == user.id))).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rezept nicht gefunden")
+    return RecipeChat.model_validate({"messages": row.chat or []})
+
+
+@router.put("/{recipe_id}/chat", response_model=RecipeChat)
+async def save_recipe_chat(
+    recipe_id: UUID,
+    payload: RecipeChat,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(get_current_user),
+) -> RecipeChat:
+    """Replace the recipe's chat; the client sends the whole conversation after every change."""
+    messages = payload.messages[-CHAT_KEEP:]
+    stored = await session.scalar(
+        update(Recipe)
+        .where(Recipe.id == recipe_id, Recipe.owner_id == user.id)
+        .values(chat=[line.model_dump() for line in messages] or None)
+        .returning(Recipe.id)
+    )
+    if stored is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rezept nicht gefunden")
+    await session.commit()
+    return RecipeChat(messages=messages)
 
 
 @router.delete("/{recipe_id}", status_code=status.HTTP_204_NO_CONTENT)

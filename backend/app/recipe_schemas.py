@@ -446,6 +446,17 @@ class RecipeSummary(BaseModel):
     appliance: Appliance = Appliance.NONE
 
 
+class RecipeChatLine(BaseModel):
+    """One message of a recipe's chat with Crave."""
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=8000)
+
+
+class RecipeChat(BaseModel):
+    messages: list[RecipeChatLine] = Field(default_factory=list, max_length=400)
+
+
 class RecipeListItem(BaseModel):
     """Lightweight list entry: carries a small thumbnail instead of the full-size image."""
 
