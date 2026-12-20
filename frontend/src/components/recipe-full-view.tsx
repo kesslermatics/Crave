@@ -63,7 +63,7 @@ function RecipeHero({ recipe, proposal, servings }: { recipe: Recipe; proposal: 
             <ApplianceBadge appliance={recipe.appliance} />
             <OvernightBadge details={recipe.details} className="px-3 text-xs" />
         </motion.div>
-        <motion.h1 {...rise(1)} className="mt-3 max-w-3xl text-[2.5rem] leading-[1.05] font-semibold tracking-[-0.05em] text-balance text-espresso sm:text-6xl">{recipe.title}</motion.h1>
+        <motion.h1 {...rise(1)} className="mt-3 max-w-3xl font-display text-[2.5rem] leading-[1.05] font-semibold tracking-[-0.02em] text-balance text-espresso sm:text-6xl">{recipe.title}</motion.h1>
         {recipe.description && <motion.p {...rise(2)} className="mt-5 max-w-2xl text-base leading-7 text-pretty text-bark sm:text-lg sm:leading-8">{recipe.description}</motion.p>}
 
         <motion.dl {...rise(3)} className="mt-8 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-espresso/10 pt-6 sm:flex sm:flex-wrap sm:gap-x-12">

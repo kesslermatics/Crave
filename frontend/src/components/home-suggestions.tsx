@@ -1,38 +1,41 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ReactNode, useEffect, useRef, useState } from "react";
-import { AnimatePresence, MotionConfig, motion, useReducedMotion, type Transition } from "framer-motion";
-import { ArrowUpRight, Camera, Check, ChevronDown, Clock3, History, Plus, RotateCcw, Scale } from "lucide-react";
+import { MouseEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, MotionConfig, animate, motion, useReducedMotion, type Transition } from "framer-motion";
+import { ArrowUpRight, Camera, Check, ChevronDown, Clock3, History, Moon, Plus, RotateCcw, Scale, type LucideIcon } from "lucide-react";
 
-import { ApplianceBadge } from "@/components/appliance-badge";
+import { applianceLabels } from "@/components/appliance-badge";
 import { LoadingIndicator } from "@/components/loading-indicator";
 import { NutritionLine } from "@/components/nutrition-panel";
-import { OvernightBadge } from "@/components/recipe-details";
 import { MIN_PROMPT_LENGTH, SuggestionComposer } from "@/components/suggestion-composer";
 import { Toast, toastActionClass, useToast } from "@/components/toast";
 import { apiUrl } from "@/lib/api";
 import { formatDuration } from "@/lib/duration";
 import { forgeAvailable, forgeRemaining, openNumbersText, type ForgeOpen } from "@/lib/forge";
-import { success, tick, warn } from "@/lib/haptics";
-import { DIFFICULTY_LABELS } from "@/lib/recipe-details";
+import { dive, pop, success, tick, warn } from "@/lib/haptics";
+import { DIFFICULTY_LABELS, needsOvernight } from "@/lib/recipe-details";
 import { recipeTypeInfo } from "@/lib/recipe-types";
 
-type Suggestion = { title: string; description: string; recipe_type: string; total_time_minutes: number; calories: number; protein_g: number; carbs_g: number; fat_g: number; tags: string[]; servings: number; difficulty: string; ingredients: { name: string; amount: number; unit: string }[]; instructions: string[]; details: Record<string, unknown>; is_ai_generated: boolean; image_data: string | null; appliance?: string };
+type Suggestion = { title: string; description: string; recipe_type: string; total_time_minutes: number; calories: number; protein_g: number; carbs_g: number; fat_g: number; tags: string[]; servings: number; difficulty: string; ingredients: { name: string; amount: number; unit: string }[]; instructions: string[]; details: Record<string, unknown>; is_ai_generated: boolean; image_data: string | null; appliance?: string; emoji?: string | null };
 type Iteration = { prompt: string; recipes: Suggestion[]; detected_ingredients?: string[]; photo_count?: number; forge?: ForgeOpen | null };
 type SearchHistory = { id: string; title: string; created_at: string; updated_at: string; iteration_count: number };
 type SearchHistoryDetail = SearchHistory & { iterations: Iteration[] };
 type StoredSuggestionSession = { history: Iteration[]; activeIteration: number; currentSessionId: string | null };
 type RequestKind = "new" | "refine" | "more";
-type Pending = { kind: RequestKind; prompt: string; photoCount: number; forge: boolean };
+type Pending = { kind: RequestKind; prompt: string; photos: string[]; forge: boolean };
 /** Die Checkbox „Passend zu meinen offenen Nährwerten“: Was Forge gerade als offen meldet. */
 type ForgeFit = { state: "off" } | { state: "loading" } | { state: "on"; open: ForgeOpen } | { state: "error"; message: string };
 /** `at`: wo die Meldung erscheint – direkt bei der Aktion, die sie ausgelöst hat. */
 type Notice = { message: string; at: "composer" | "more" | "history"; tone: "error" | "hint"; retryable?: boolean };
+type Point = { x: number; y: number };
+/** Wo der Wunsch im Eingabefeld stand – in Seitenkoordinaten, damit Scrollen dazwischen nichts verschiebt. */
+type Flight = { x: number; y: number; size: number; lineHeight: number };
 
 const suggestionSessionKey = "crave_suggestion_session";
-const examplePrompts = ["Schnell & proteinreich", "Etwas Cremiges mit Pasta", "Gemütliches Sonntagsessen", "Leichtes Abendessen unter 30 Minuten"];
+const examplePrompts = ["Etwas Warmes für einen kalten Abend", "Schnell & proteinreich", "Etwas Cremiges mit Pasta", "Gemütliches Sonntagsessen", "Leichtes Abendessen unter 30 Minuten", "Was Knuspriges mit Kichererbsen"];
 
 /** Was Crave gerade tut – wechselt alle paar Sekunden, damit sich das Warten nicht wie Stillstand anfühlt. */
 const thinkingSteps = {
@@ -44,6 +47,12 @@ const thinkingSteps = {
 const THINKING_STEP_MS = 2400;
 /** So lange klappt eine Runde zu – erst danach stimmt die Scrollposition der nächsten. */
 const COLLAPSE_MS = 320;
+/** Abstand, mit dem die zweite Karte nach der ersten auf den Tisch kommt (Sekunden). */
+const CARD_STAGGER = 0.14;
+/** Der Teller ploppt kurz nach seiner Karte – die Haptik tickt im selben Moment. */
+const PLATE_DELAY = 0.12;
+/** So lange läuft die Welle vom Finger aus, bevor die Rezeptseite übernimmt. */
+const DIVE_MS = 420;
 
 const ease = [0.22, 1, 0.36, 1] as const;
 const collapse: Transition = { duration: COLLAPSE_MS / 1000, ease };
@@ -58,7 +67,19 @@ function roundTitle(iteration: Pick<Iteration, "prompt" | "photo_count" | "forge
     return iteration.prompt || (iteration.photo_count ? "Aus deinen Fotos" : iteration.forge ? "Passend zu deinen offenen Nährwerten" : "Ohne Beschreibung");
 }
 
+function pendingTitle(pending: Pending) {
+    return pending.prompt || (pending.photos.length ? "Aus deinen Fotos" : "Passend zu deinen offenen Nährwerten");
+}
+
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+function measureField(field: HTMLTextAreaElement | null): Flight | null {
+    if (!field) return null;
+    const rect = field.getBoundingClientRect();
+    const style = window.getComputedStyle(field);
+    const size = parseFloat(style.fontSize);
+    return { x: rect.left + parseFloat(style.paddingLeft) + window.scrollX, y: rect.top + parseFloat(style.paddingTop) + window.scrollY, size, lineHeight: parseFloat(style.lineHeight) || size * 1.5 };
+}
 
 export function HomeSuggestions() {
     const router = useRouter();
@@ -76,10 +97,23 @@ export function HomeSuggestions() {
     const [historyAttempt, setHistoryAttempt] = useState(0);
     const [hasForge, setHasForge] = useState(false);
     const [forgeFit, setForgeFit] = useState<ForgeFit>({ state: "off" });
+    const [flight, setFlight] = useState<Flight | null>(null);
+    const [diveFrom, setDiveFrom] = useState<Point | null>(null);
+    const fieldRef = useRef<HTMLTextAreaElement>(null);
     const scrollTimer = useRef<number | null>(null);
+    const timers = useRef<number[]>([]);
     const historyToLoad = searchParams.get("history");
 
-    useEffect(() => () => { if (scrollTimer.current) window.clearTimeout(scrollTimer.current); }, []);
+    useEffect(() => {
+        const scheduled = timers.current;
+        return () => {
+            if (scrollTimer.current) window.clearTimeout(scrollTimer.current);
+            scheduled.forEach((timer) => window.clearTimeout(timer));
+        };
+    }, []);
+
+    // Die Rezeptseite liegt schon bereit, wenn die Welle sie aufdeckt.
+    useEffect(() => { router.prefetch("/suggestions/auswahl"); }, [router]);
 
     useEffect(() => {
         let active = true;
@@ -132,6 +166,10 @@ export function HomeSuggestions() {
         return () => controller.abort();
     }, [historyToLoad, historyAttempt, router]);
 
+    function later(run: () => void, ms: number) {
+        timers.current.push(window.setTimeout(run, ms));
+    }
+
     /** Scrollt zu einer Runde – erst wenn die vorige zugeklappt ist, sonst landet man daneben. */
     function scrollToRound(index: number, onlyIfOutOfView = false) {
         if (scrollTimer.current) window.clearTimeout(scrollTimer.current);
@@ -159,9 +197,13 @@ export function HomeSuggestions() {
         tick();
         hideToast();
         setNotice(null);
-        setPending({ kind, prompt: text, photoCount: photos.length, forge: fitForge || (kind !== "new" && history.some((round) => round.forge)) });
+        // Gemessen wird, bevor das Feld verschwindet: Von dort fliegt der Wunsch in die Überschrift.
+        if (kind === "new") setFlight(text && !reduceMotion ? measureField(fieldRef.current) : null);
+        setPending({ kind, prompt: text, photos, forge: fitForge || (kind !== "new" && history.some((round) => round.forge)) });
         // Tastatur schließen: Dann sieht man, wie die Ideen entstehen.
         if (kind !== "more" && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        // Die Suche beginnt sofort als Runde 1 – die Ideen entstehen dort, wo sie gleich liegen werden.
+        if (kind === "new") { setActiveIteration(0); window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" }); }
         if (kind === "refine") { setActiveIteration(history.length); scrollToRound(history.length); }
         try {
             const token = sessionStorage.getItem("crave_access_token");
@@ -177,11 +219,8 @@ export function HomeSuggestions() {
             const nextIterations = kind === "more" ? history.map((entry, index) => index === history.length - 1 ? { ...entry, recipes: [...entry.recipes, ...result.recipes!] } : entry) : kind === "new" ? [round] : [...history, round];
             setHistory(nextIterations);
             setCurrentSessionId(result.history_id);
-            success();
-            if (kind === "new") {
-                setActiveIteration(0);
-                window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
-            }
+            // Wie Teller, die nacheinander auf den Tisch kommen: ein Puls, wenn jeder Teller ploppt.
+            result.recipes.forEach((_, index) => later(pop, (PLATE_DELAY + index * CARD_STAGGER) * 1000));
             if (kind === "refine") {
                 // Wer beim Warten eine ältere Runde aufgeklappt hat, wird zur neuen zurückgebracht.
                 setActiveIteration(nextIterations.length - 1);
@@ -192,7 +231,9 @@ export function HomeSuggestions() {
         } catch (caught) {
             warn();
             // Alles zugeklappt lassen: So rücken Eingabefeld und Meldung genau dorthin, wo die Runde entstehen sollte.
-            if (kind === "refine") setActiveIteration(-1);
+            // Bei einer neuen Suche geht es zurück zum Start – Text und Fotos stehen noch im Feld.
+            if (kind !== "more") setActiveIteration(-1);
+            if (kind === "new") setFlight(null);
             setNotice({ message: caught instanceof Error ? caught.message : "Die Rezeptideen konnten nicht erstellt werden.", at: kind === "more" ? "more" : "composer", tone: "error", retryable: true });
         } finally {
             setPending(null);
@@ -203,7 +244,7 @@ export function HomeSuggestions() {
     function startOver() {
         tick();
         const snapshot = { history, activeIteration, currentSessionId };
-        setHistory([]); setActiveIteration(-1); setCurrentSessionId(null); setNotice(null);
+        setHistory([]); setActiveIteration(-1); setCurrentSessionId(null); setNotice(null); setFlight(null);
         window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
         showToast("Suche im Verlauf gespeichert", <button type="button" className={toastActionClass} onClick={() => {
             tick();
@@ -219,10 +260,16 @@ export function HomeSuggestions() {
         if (opening) scrollToRound(index, true);
     }
 
-    function openSuggestion(iteration: Iteration, index: number) {
-        tick();
-        sessionStorage.setItem("crave_selected_suggestion", JSON.stringify(iteration.recipes[index]));
-        router.push("/suggestions/auswahl");
+    /** Eine warme Welle läuft vom Finger aus über die Seite, dann übernimmt das Rezept. */
+    function openSuggestion(recipe: Suggestion, from: Point) {
+        if (diveFrom) return;
+        dive();
+        sessionStorage.setItem("crave_selected_suggestion", JSON.stringify(recipe));
+        if (reduceMotion) { router.push("/suggestions/auswahl"); return; }
+        setDiveFrom(from);
+        later(() => router.push("/suggestions/auswahl"), DIVE_MS);
+        // Bleibt die Seite doch stehen (etwa offline), gibt die Welle sie wieder frei.
+        later(() => setDiveFrom(null), 2400);
     }
 
     /** Beim Ankreuzen fragt Crave Forge sofort: So sieht man, wonach gesucht wird, bevor es losgeht. */
@@ -233,6 +280,7 @@ export function HomeSuggestions() {
         setForgeFit({ state: "loading" });
         try {
             const open = await forgeRemaining();
+            if (open.remaining) success(); else warn();
             setForgeFit((current) => current.state !== "loading" ? current
                 : open.remaining ? { state: "on", open } : { state: "error", message: "In Forge sind noch keine Tagesziele hinterlegt." });
         } catch (caught) {
@@ -246,11 +294,6 @@ export function HomeSuggestions() {
         if (notice?.at === "composer") setNotice(null);
     }
 
-    function applyExample(example: string) {
-        tick();
-        changePrompt(example);
-    }
-
     const composerProps = {
         value: prompt, onChange: changePrompt, images, onImagesChange: setImages,
         onError: (message: string, tone: Notice["tone"] = "error") => setNotice({ message, at: "composer", tone }),
@@ -258,9 +301,12 @@ export function HomeSuggestions() {
 
     const view = !hasRestoredSession ? "boot"
         : historyToLoad ? (notice?.at === "history" ? "history-error" : "loading")
-            : history.length === 0 ? "start" : "results";
+            : history.length === 0 && pending?.kind !== "new" ? "start" : "results";
     const ideaCount = history.reduce((sum, round) => sum + round.recipes.length, 0);
-    const rounds = pending?.kind === "refine" ? [...history.map((round, index) => ({ index, round })), { index: history.length, round: null }] : history.map((round, index) => ({ index, round }));
+    const summary = history.length ? `${plural(history.length, "Runde", "Runden")} · ${plural(ideaCount, "Idee", "Ideen")}` : "";
+    const heading = history[0] ? roundTitle(history[0]) : pending ? pendingTitle(pending) : "";
+    const rounds: { index: number; round: Iteration | null }[] = history.map((round, index) => ({ index, round }));
+    if (pending && pending.kind !== "more") rounds.push({ index: history.length, round: null });
 
     return <MotionConfig reducedMotion="user">
         <main className="flex-1 bg-linen">
@@ -273,7 +319,7 @@ export function HomeSuggestions() {
                     </AnimatePresence>
                     <div className="-mr-2 flex items-center gap-0.5">
                         <AnimatePresence initial={false}>
-                            {view === "results" && <motion.button key="restart" type="button" onClick={startOver} disabled={pending !== null}
+                            {view === "results" && history.length > 0 && <motion.button key="restart" type="button" onClick={startOver} disabled={pending !== null}
                                 initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.18 }} className={headerAction}>
                                 <RotateCcw size={16} strokeWidth={2} aria-hidden="true" />Neue Suche
                             </motion.button>}
@@ -284,11 +330,12 @@ export function HomeSuggestions() {
 
                 <AnimatePresence mode="wait">
                     {view === "start" && <motion.section key="start" exit={leave}>
-                        <motion.h1 {...rise(0)} className="mt-1 text-[2.5rem] leading-[1.04] font-semibold tracking-[-0.05em] text-balance text-espresso sm:text-5xl">Sag Crave, wie sich dein Essen anfühlen soll.</motion.h1>
+                        <motion.h1 {...rise(0)} className="mt-1 font-display text-[2.6rem] leading-[1.04] font-semibold tracking-[-0.02em] text-balance text-espresso sm:text-5xl">Sag Crave, wie sich dein Essen anfühlen soll.</motion.h1>
                         <motion.p {...rise(1)} className="mt-3 max-w-md text-sm leading-6 text-bark sm:text-base sm:leading-7">Beschreibe deinen Wunsch oder fotografiere, was du im Kühlschrank hast.</motion.p>
                         <motion.div {...rise(2)} className="mt-7">
-                            <SuggestionComposer {...composerProps} onSubmit={() => submit("new")} isLoading={pending?.kind === "new"} allowEmpty={forgeFit.state === "on"} disabled={forgeFit.state === "loading"}
-                                placeholder={forgeFit.state === "on" ? "Optional genauer: z. B. warm, schnell, mit Reis…" : "z. B. etwas Warmes, Cremiges mit viel Gemüse…"}
+                            <SuggestionComposer {...composerProps} fieldRef={fieldRef} examples={forgeFit.state === "on" ? undefined : examplePrompts}
+                                onSubmit={() => submit("new")} isLoading={pending?.kind === "new"} allowEmpty={forgeFit.state === "on"} disabled={forgeFit.state === "loading"}
+                                placeholder="Optional genauer: z. B. warm, schnell, mit Reis…"
                                 submitLabel="2 Ideen finden" loadingLabel="Ideen entstehen…" label="Deinen Essenswunsch beschreiben" />
                         </motion.div>
                         <AnimatePresence initial={false}>
@@ -297,38 +344,22 @@ export function HomeSuggestions() {
                             </motion.div>}
                         </AnimatePresence>
                         <NoticeSlot notice={notice} at="composer" onRetry={() => submit("new")} />
-                        <AnimatePresence initial={false}>
-                            {pending?.kind === "new"
-                                ? <motion.div key="thinking" {...grow} className="-mx-3 overflow-hidden px-3">
-                                    <div className="pt-8 pb-4">
-                                        <ThinkingStatus steps={pending.photoCount ? thinkingSteps.photos : pending.forge ? thinkingSteps.forge : thinkingSteps.text} />
-                                        <div className="mt-4 grid gap-3 sm:grid-cols-2"><CardSkeletons /></div>
-                                    </div>
-                                </motion.div>
-                                : <motion.div key="examples" {...grow} className="-mx-1 overflow-hidden px-1">
-                                    <ul className="flex flex-wrap gap-2 pt-5 pb-1" aria-label="Beispiele">
-                                        {examplePrompts.map((example, index) => <motion.li key={example} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 480, damping: 30, delay: 0.22 + index * 0.04 }}>
-                                            <button type="button" onClick={() => applyExample(example)} aria-pressed={prompt === example}
-                                                className={`min-h-9 rounded-full px-3.5 py-1.5 text-xs font-medium ring-1 transition select-none active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 ${prompt === example ? "bg-caramel/10 text-espresso ring-caramel/40" : "bg-white/60 text-bark ring-espresso/[0.08] hover:bg-white hover:text-espresso"}`}>
-                                                {example}
-                                            </button>
-                                        </motion.li>)}
-                                    </ul>
-                                </motion.div>}
-                        </AnimatePresence>
                     </motion.section>}
 
-                    {view === "results" && <motion.section key="results" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={leave} transition={{ duration: 0.45, ease }}>
-                        <h1 className="mt-1 text-[2rem] leading-[1.1] font-semibold tracking-[-0.045em] text-balance text-espresso sm:text-4xl">{roundTitle(history[0])}</h1>
-                        <p className="mt-3 h-5 text-sm text-bark" aria-live="polite">{plural(history.length, "Runde", "Runden")} · {plural(ideaCount, "Idee", "Ideen")}</p>
+                    {view === "results" && <motion.section key="results" exit={leave}>
+                        <WishTitle from={flight} onLanded={setFlight}>{heading}</WishTitle>
+                        <motion.p {...rise(1)} className="mt-3 h-5 text-sm text-bark" aria-live="polite">
+                            <AnimatePresence mode="wait" initial={false}>
+                                <motion.span key={summary} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22, ease }} className="block">{summary}</motion.span>
+                            </AnimatePresence>
+                        </motion.p>
 
                         <ol className="mt-8">
                             {rounds.map(({ index, round }) => {
                                 const isLast = index === history.length - 1;
                                 return <RoundEntry key={index} index={index} round={round} pending={round ? null : pending} isOpen={index === activeIteration}
-                                    onToggle={() => toggleRound(index)} onOpenRecipe={(recipeIndex) => round && openSuggestion(round, recipeIndex)}>
+                                    extraSlots={isLast && pending?.kind === "more" ? 2 : 0} onToggle={() => toggleRound(index)} onOpenRecipe={openSuggestion}>
                                     {round && isLast && <>
-                                        {pending?.kind === "more" && <div className="mt-3 grid gap-3 sm:grid-cols-2"><CardSkeletons /></div>}
                                         <motion.button type="button" onClick={() => submit("more")} disabled={pending !== null} whileTap={pending ? undefined : { scale: 0.95 }}
                                             className="mt-4 -ml-3 inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-caramel transition-colors hover:bg-caramel/10 active:bg-caramel/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:opacity-50">
                                             {pending?.kind === "more" ? <LoadingIndicator label="Weitere Ideen entstehen…" /> : <><Plus size={16} strokeWidth={2.5} aria-hidden="true" />2 weitere Ideen</>}
@@ -338,7 +369,7 @@ export function HomeSuggestions() {
                                 </RoundEntry>;
                             })}
 
-                            <motion.li {...rise(Math.min(rounds.length, 4))} className="relative pl-10">
+                            {history.length > 0 && <motion.li key="next" {...rise(Math.min(rounds.length, 4) + 2)} className="relative pl-10">
                                 <span className="absolute top-0.5 left-0 grid h-7 w-7 place-items-center rounded-full bg-white text-caramel ring-1 ring-caramel/40" aria-hidden="true"><Plus size={14} strokeWidth={2.5} /></span>
                                 <p className="pt-1.5 text-[11px] font-semibold tracking-[0.14em] text-bark/70">NÄCHSTE RUNDE</p>
                                 <p className="mt-1 text-sm leading-6 text-bark">Verfeinere die Suche – Crave berücksichtigt alle bisherigen Wünsche.</p>
@@ -347,7 +378,7 @@ export function HomeSuggestions() {
                                         placeholder="z. B. aber bitte High Protein" submitLabel="Neue Runde" loadingLabel="Entsteht…" label="Wunsch für die nächste Runde" />
                                 </div>
                                 <NoticeSlot notice={notice} at="composer" onRetry={() => submit("refine")} />
-                            </motion.li>
+                            </motion.li>}
                         </ol>
                     </motion.section>}
 
@@ -359,18 +390,50 @@ export function HomeSuggestions() {
                     </motion.section>}
                 </AnimatePresence>
             </div>
+            <AnimatePresence>{diveFrom && <DiveWave key="dive" from={diveFrom} />}</AnimatePresence>
             <Toast toast={toast} onDismiss={hideToast} />
         </main>
     </MotionConfig>;
 }
 
-/** Eine Runde auf der Zeitleiste. Ohne `round` entsteht sie gerade noch – gleicher Key, damit sie an Ort und Stelle fertig wird. */
-function RoundEntry({ index, round, pending, isOpen, onToggle, onOpenRecipe, children }: {
-    index: number; round: Iteration | null; pending: Pending | null; isOpen: boolean; onToggle: () => void; onOpenRecipe: (recipeIndex: number) => void; children?: ReactNode;
+const titleClass = "mt-1 font-display text-[2.1rem] leading-[1.12] font-semibold tracking-[-0.015em] text-balance text-espresso sm:text-4xl";
+
+/** Die Überschrift der Suche. Mit `from` fliegt der Wunsch aus dem Eingabefeld hierher und wächst dabei auf Titelgröße. */
+function WishTitle({ from, onLanded, children }: { from: Flight | null; onLanded: (flight: null) => void; children: ReactNode }) {
+    const ref = useRef<HTMLHeadingElement>(null);
+    // Nur beim Erscheinen zählt, woher der Wunsch kommt – danach bleibt der Titel einfach stehen.
+    const [flight] = useState(from);
+    useLayoutEffect(() => {
+        const element = ref.current;
+        if (!flight || !element) return;
+        const rect = element.getBoundingClientRect();
+        const style = window.getComputedStyle(element);
+        const scale = flight.size / parseFloat(style.fontSize);
+        const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.12;
+        const x = flight.x - (rect.left + window.scrollX);
+        // Mitte der ersten Zeile auf Mitte der Feldzeile – so wirkt es, als hebe sich genau dieser Text ab.
+        const y = flight.y + flight.lineHeight / 2 - (rect.top + window.scrollY + (lineHeight * scale) / 2);
+        element.style.transformOrigin = "0 0";
+        element.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+        const animation = animate(element, { x: [x, 0], y: [y, 0], scale: [scale, 1], opacity: [0.55, 1] }, { duration: 0.62, ease });
+        animation.then(() => onLanded(null));
+        return () => animation.stop();
+    }, [flight, onLanded]);
+    return flight
+        ? <h1 ref={ref} className={titleClass}>{children}</h1>
+        : <motion.h1 {...rise(0)} className={titleClass}>{children}</motion.h1>;
+}
+
+/** Eine Runde auf der Zeitleiste. Ohne `round` entsteht sie gerade – gleicher Key, damit die Platzhalter an Ort und Stelle zu Karten werden. */
+function RoundEntry({ index, round, pending, isOpen, extraSlots, onToggle, onOpenRecipe, children }: {
+    index: number; round: Iteration | null; pending: Pending | null; isOpen: boolean; extraSlots: number; onToggle: () => void; onOpenRecipe: (recipe: Suggestion, from: Point) => void; children?: ReactNode;
 }) {
-    const title = round ? (round.prompt ? `„${round.prompt}“` : roundTitle(round)) : pending?.prompt ? `„${pending.prompt}“` : pending?.photoCount ? "Aus deinen Fotos" : "Passend zu deinen offenen Nährwerten";
-    const withPhotos = round ? Boolean(round.photo_count) : Boolean(pending?.photoCount);
-    return <motion.li id={`round-${index}`} {...rise(Math.min(index, 4))} className="relative scroll-mt-24 pb-9 pl-10">
+    const title = round ? (round.prompt ? `„${round.prompt}“` : roundTitle(round)) : pending ? (pending.prompt ? `„${pending.prompt}“` : pendingTitle(pending)) : "";
+    const withPhotos = round ? Boolean(round.photo_count) : Boolean(pending?.photos.length);
+    // Jeder Platz bleibt derselbe: erst Platzhalter, dann Karte. „Weitere Ideen“ hängt zwei Plätze an.
+    const slots: (Suggestion | null)[] = round ? [...round.recipes, ...Array<null>(extraSlots).fill(null)] : [null, null];
+    const steps = pending?.photos.length ? thinkingSteps.photos : pending?.forge ? thinkingSteps.forge : pending?.kind === "refine" ? thinkingSteps.refine : thinkingSteps.text;
+    return <motion.li id={`round-${index}`} {...rise(Math.min(index, 4) + 2)} className="relative scroll-mt-24 pb-9 pl-10">
         <span className="absolute top-9 bottom-0 left-[13.5px] w-px bg-espresso/10" aria-hidden="true" />
         <RoundDot number={index + 1} state={!round ? "pending" : isOpen ? "active" : "idle"} />
 
@@ -378,7 +441,7 @@ function RoundEntry({ index, round, pending, isOpen, onToggle, onOpenRecipe, chi
             className="group flex w-full items-start justify-between gap-4 rounded-2xl text-left transition-transform select-none [-webkit-touch-callout:none] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 disabled:active:scale-100">
             <span className="min-w-0">
                 <span className="block pt-1.5 text-[11px] font-semibold tracking-[0.14em] text-bark/70">RUNDE {index + 1}{round && ` · ${plural(round.recipes.length, "IDEE", "IDEEN")}`}</span>
-                <span className={`mt-1 flex items-center gap-2 text-lg leading-snug font-semibold tracking-[-0.02em] transition-colors duration-200 ${isOpen ? "text-espresso" : "text-bark group-hover:text-espresso"}`}>
+                <span className={`mt-1 flex items-center gap-2 font-display text-xl leading-snug font-semibold transition-colors duration-200 ${isOpen ? "text-espresso" : "text-bark group-hover:text-espresso"}`}>
                     {withPhotos && <Camera size={17} strokeWidth={2} className="shrink-0 text-caramel" aria-label="Mit Fotos" />}
                     <span className="truncate">{title}</span>
                 </span>
@@ -388,22 +451,36 @@ function RoundEntry({ index, round, pending, isOpen, onToggle, onOpenRecipe, chi
 
         <AnimatePresence initial={false}>
             {isOpen && <motion.div key="panel" id={`round-panel-${index}`} {...grow} className="-mx-3 -mb-6 overflow-hidden px-3 pb-6">
-                {round ? <>
-                    <DetectedIngredients items={round.detected_ingredients ?? []} />
-                    {round.forge?.remaining && <p className="mt-3 flex items-start gap-1.5 text-xs leading-5 text-bark">
-                        <Scale size={13} strokeWidth={2.25} className="mt-1 shrink-0 text-caramel" aria-hidden="true" />
-                        <span>Um {round.forge.time} Uhr laut Forge noch offen: <span className="text-espresso tabular-nums">{openNumbersText(round.forge.remaining)}</span></span>
-                    </p>}
-                    <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-                        {round.recipes.map((recipe, recipeIndex) => <motion.li key={`${recipe.title}-${recipeIndex}`} initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.5, ease, delay: 0.06 + (recipeIndex % 2) * 0.08 }}>
-                            <SuggestionCard recipe={recipe} onOpen={() => onOpenRecipe(recipeIndex)} />
-                        </motion.li>)}
-                    </ul>
-                    {children}
-                </> : <>
-                    <div className="mt-4"><ThinkingStatus steps={pending?.photoCount ? thinkingSteps.photos : pending?.forge ? thinkingSteps.forge : thinkingSteps.refine} /></div>
-                    <div className="mt-4 grid gap-3 sm:grid-cols-2"><CardSkeletons /></div>
-                </>}
+                <AnimatePresence initial={false}>
+                    {!round && <motion.div key="thinking" {...grow} className="overflow-hidden">
+                        {pending && pending.photos.length > 0 && <PhotoScan photos={pending.photos} />}
+                        <div className="pt-4"><ThinkingStatus steps={steps} /></div>
+                    </motion.div>}
+                </AnimatePresence>
+                {round && <DetectedIngredients items={round.detected_ingredients ?? []} />}
+                {round?.forge?.remaining && <p className="mt-3 flex items-start gap-1.5 text-xs leading-5 text-bark">
+                    <Scale size={13} strokeWidth={2.25} className="mt-1 shrink-0 text-caramel" aria-hidden="true" />
+                    <span>Um {round.forge.time} Uhr laut Forge noch offen: <span className="text-espresso tabular-nums">{openNumbersText(round.forge.remaining)}</span></span>
+                </p>}
+                <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <AnimatePresence initial={false}>
+                        {slots.map((recipe, slot) => {
+                            const delay = (slot % 2) * CARD_STAGGER;
+                            return <motion.li key={slot} className="grid" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.18 } }} transition={{ duration: 0.35, ease, delay: (slot % 2) * 0.08 }}>
+                                <AnimatePresence initial={false}>
+                                    {recipe
+                                        ? <motion.div key="card" className="[grid-area:1/1]" initial={{ opacity: 0, y: 12, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 340, damping: 28, delay }}>
+                                            <SuggestionCard recipe={recipe} plateDelay={delay + PLATE_DELAY} onOpen={(from) => onOpenRecipe(recipe, from)} />
+                                        </motion.div>
+                                        : <motion.div key="skeleton" className="[grid-area:1/1]" exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.2 } }}>
+                                            <CardSkeleton offset={slot % 2} />
+                                        </motion.div>}
+                                </AnimatePresence>
+                            </motion.li>;
+                        })}
+                    </AnimatePresence>
+                </ul>
+                {children}
             </motion.div>}
         </AnimatePresence>
     </motion.li>;
@@ -421,20 +498,28 @@ function RoundDot({ number, state }: { number: number; state: "pending" | "activ
     </span>;
 }
 
-function SuggestionCard({ recipe, onOpen }: { recipe: Suggestion; onOpen: () => void }) {
+function SuggestionCard({ recipe, plateDelay, onOpen }: { recipe: Suggestion; plateDelay: number; onOpen: (from: Point) => void }) {
     const type = recipeTypeInfo(recipe.recipe_type);
-    const Icon = type.icon;
-    return <button type="button" onClick={onOpen}
+    const appliance = recipe.appliance && recipe.appliance in applianceLabels ? applianceLabels[recipe.appliance as keyof typeof applianceLabels].label : null;
+    function open(event: MouseEvent<HTMLButtonElement>) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        // Per Tastatur ausgelöst, gibt es keinen Finger: Dann beginnt die Welle in der Kartenmitte.
+        onOpen(event.detail > 0 ? { x: event.clientX, y: event.clientY } : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    }
+    return <button type="button" onClick={open}
         className="group flex h-full w-full flex-col rounded-[1.5rem] bg-white p-5 text-left shadow-[0_1px_2px_rgba(66,52,33,0.05),0_14px_36px_-24px_rgba(66,52,33,0.4)] ring-1 ring-espresso/[0.06] transition duration-200 select-none [-webkit-touch-callout:none] hover:-translate-y-0.5 hover:shadow-[0_1px_2px_rgba(66,52,33,0.05),0_22px_40px_-22px_rgba(66,52,33,0.45)] hover:ring-caramel/30 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/50">
         <div className="flex items-center justify-between gap-3">
-            <span className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-caramel"><Icon size={13} strokeWidth={2.25} aria-hidden="true" />{type.label}</span>
-                <ApplianceBadge appliance={recipe.appliance} size="sm" />
-                <OvernightBadge details={recipe.details} className="py-0.5 text-[10px]" />
+            <span className="flex min-w-0 items-center gap-3">
+                <DishPlate emoji={recipe.emoji} icon={type.icon} delay={plateDelay} />
+                <span className="min-w-0 text-[11px] leading-4 font-semibold text-caramel">
+                    {type.label}
+                    {appliance && <span className="text-bark"> · {appliance}</span>}
+                    {needsOvernight(recipe.details) && <span className="text-espresso" title="Am Vortag beginnen"> · <Moon size={11} strokeWidth={2.5} className="inline -translate-y-px text-caramel" aria-hidden="true" /> Über Nacht</span>}
+                </span>
             </span>
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-linen text-bark transition-colors group-hover:bg-caramel group-hover:text-white group-active:bg-caramel group-active:text-white" aria-hidden="true"><ArrowUpRight size={15} strokeWidth={2.25} /></span>
         </div>
-        <h3 className="mt-3 text-lg leading-snug font-semibold tracking-[-0.03em] text-balance text-espresso">{recipe.title}</h3>
+        <h3 className="mt-3.5 font-display text-xl leading-[1.25] font-semibold text-balance text-espresso">{recipe.title}</h3>
         <p className="mt-2 line-clamp-2 text-sm leading-6 text-bark">{recipe.description}</p>
         <div className="mt-auto pt-5">
             <NutritionLine calories={recipe.calories} protein={recipe.protein_g} className="border-t border-espresso/[0.07] pt-4 text-[15px]" />
@@ -446,17 +531,39 @@ function SuggestionCard({ recipe, onOpen }: { recipe: Suggestion; onOpen: () => 
     </button>;
 }
 
-function CardSkeletons() {
-    return <>{[0, 1].map((item) => <motion.div key={item} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease, delay: item * 0.08 }}
-        className="flex min-h-52 flex-col rounded-[1.5rem] bg-white/70 p-5 ring-1 ring-espresso/[0.06]" aria-hidden="true">
-        <div className="flex flex-1 flex-col motion-safe:animate-shimmer" style={{ animationDelay: `${item * 0.2}s` }}>
-            <div className="h-3 w-20 rounded-full bg-espresso/[0.07]" />
+/** Ein kleiner Teller, auf dem das Gericht liegt – keine Emoji-Kachel. Ältere Suchen ohne Emoji legen das Typ-Symbol darauf. */
+function DishPlate({ emoji, icon: Icon, delay }: { emoji?: string | null; icon: LucideIcon; delay: number }) {
+    return <motion.span initial={{ scale: 0.55, rotate: -14 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 460, damping: 17, delay }} aria-hidden="true"
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_50%_40%,#ffffff_0%,#f8f4eb_56%,#e9dfcc_100%)] shadow-[inset_0_0_0_1px_rgba(66,52,33,0.06),0_3px_8px_-4px_rgba(66,52,33,0.4)]">
+        {emoji ? <span className="text-[19px] leading-none drop-shadow-[0_2px_1.5px_rgba(66,52,33,0.22)]">{emoji}</span> : <Icon size={17} strokeWidth={2.25} className="text-caramel" />}
+    </motion.span>;
+}
+
+/** Gleicher Aufbau wie die Karte (Teller, Titel, Text, Nährwerte), damit der Wechsel nicht springt. */
+function CardSkeleton({ offset }: { offset: number }) {
+    return <div className="flex h-full min-h-64 flex-col rounded-[1.5rem] bg-white/70 p-5 ring-1 ring-espresso/[0.06]" aria-hidden="true">
+        <div className="flex flex-1 flex-col motion-safe:animate-shimmer" style={{ animationDelay: `${offset * 0.2}s` }}>
+            <div className="flex items-center gap-3">
+                <span className="h-10 w-10 rounded-full bg-espresso/[0.06]" />
+                <span className="h-2.5 w-20 rounded-full bg-espresso/[0.07]" />
+            </div>
             <div className="mt-4 h-5 w-4/5 rounded-full bg-espresso/[0.07]" />
             <div className="mt-3 h-3 w-full rounded-full bg-espresso/[0.05]" />
             <div className="mt-2 h-3 w-2/3 rounded-full bg-espresso/[0.05]" />
             <div className="mt-auto h-3 w-1/2 rounded-full bg-espresso/[0.05]" />
         </div>
-    </motion.div>)}</>;
+    </div>;
+}
+
+/** Die eigenen Fotos, über die ein warmes Licht streicht, solange Crave die Zutaten erkennt. */
+function PhotoScan({ photos }: { photos: string[] }) {
+    return <ul className="flex gap-2 pt-4" aria-hidden="true">
+        {photos.map((photo, index) => <li key={index} className="relative h-14 w-14 overflow-hidden rounded-xl bg-cream ring-1 ring-espresso/10">
+            <Image src={photo} alt="" fill unoptimized className="object-cover" />
+            <motion.span className="absolute inset-x-0 top-0 h-1/2 bg-[linear-gradient(to_bottom,transparent,rgba(240,180,41,0.5),transparent)]"
+                initial={{ y: "-100%" }} animate={{ y: ["-100%", "200%"] }} transition={{ duration: 1.4, ease: "easeInOut", repeat: Infinity, repeatDelay: 0.35, delay: index * 0.18 }} />
+        </li>)}
+    </ul>;
 }
 
 /** Wechselnder Status statt drei Punkten, die sich ewig drehen. Bleibt am Ende auf dem letzten Schritt stehen. */
@@ -467,12 +574,9 @@ function ThinkingStatus({ steps }: { steps: string[] }) {
         const timer = window.setTimeout(() => setStep(step + 1), THINKING_STEP_MS);
         return () => window.clearTimeout(timer);
     }, [step, steps.length]);
-    return <p className="flex items-center gap-2.5 text-sm font-medium text-bark" role="status">
-        <span className="flex items-end gap-1" aria-hidden="true">
-            {[0, 1, 2].map((dot) => <motion.span key={dot} className="h-1.5 w-1.5 rounded-full bg-caramel" animate={{ y: [0, -4, 0], opacity: [0.45, 1, 0.45] }} transition={{ duration: 0.72, repeat: Infinity, delay: dot * 0.12, ease: "easeInOut" }} />)}
-        </span>
+    return <p className="text-sm font-medium text-bark" role="status">
         <span className="sr-only">Crave sucht Ideen für dich…</span>
-        <span className="relative block h-5 min-w-0 flex-1 overflow-hidden" aria-hidden="true">
+        <span className="relative block h-5 overflow-hidden" aria-hidden="true">
             <AnimatePresence mode="wait" initial={false}>
                 <motion.span key={step} initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -12, opacity: 0 }} transition={{ duration: 0.26, ease }} className="block truncate">{steps[step]}</motion.span>
             </AnimatePresence>
@@ -497,13 +601,30 @@ function ForgeFitCheck({ fit, onToggle, disabled }: { fit: ForgeFit; onToggle: (
     </label>;
 }
 
+/** Was auf den Fotos erkannt wurde – als Satz, Wort für Wort. */
 function DetectedIngredients({ items }: { items: string[] }) {
     if (!items.length) return null;
-    return <ul className="mt-3 flex flex-wrap items-center gap-1.5" aria-label="Auf deinen Fotos erkannt">
-        <li className="mr-1 inline-flex items-center gap-1 text-xs font-medium text-bark" aria-hidden="true"><Camera size={13} strokeWidth={2.25} />Erkannt:</li>
-        {items.map((item, index) => <motion.li key={item} initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 520, damping: 26, delay: 0.05 + Math.min(index, 12) * 0.035 }}
-            className="rounded-full bg-cream/80 px-2.5 py-0.5 text-xs text-espresso">{item}</motion.li>)}
-    </ul>;
+    return <motion.div {...grow} className="overflow-hidden">
+        <p className="pt-3 text-sm leading-6 text-bark">
+            <span className="sr-only">Auf deinen Fotos erkannt: {items.join(", ")}</span>
+            <span aria-hidden="true">
+                <Camera size={14} strokeWidth={2.25} className="mr-1.5 inline -translate-y-px text-caramel" />Erkannt:{" "}
+                {items.map((item, index) => <motion.span key={`${item}-${index}`} initial={{ opacity: 0, filter: "blur(4px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} transition={{ duration: 0.4, delay: 0.15 + Math.min(index, 14) * 0.06 }}>
+                    <span className="font-medium text-espresso">{item}</span>{index < items.length - 2 ? ", " : index === items.length - 2 ? " und " : "."}
+                </motion.span>)}
+            </span>
+        </p>
+    </motion.div>;
+}
+
+/** Warme Welle vom Finger aus: erst Creme, dann Leinen – darunter wartet die Rezeptseite im selben Ton. Kopfzeile und Navigation bleiben stehen. */
+function DiveWave({ from }: { from: Point }) {
+    const radius = Math.hypot(Math.max(from.x, window.innerWidth - from.x), Math.max(from.y, window.innerHeight - from.y));
+    const at = `at ${from.x}px ${from.y}px`;
+    return <motion.div aria-hidden="true" className="fixed inset-0 z-30" exit={{ opacity: 0, transition: { duration: 0.25 } }}>
+        {["bg-cream", "bg-linen"].map((tone, layer) => <motion.div key={tone} className={`absolute inset-0 ${tone}`}
+            initial={{ clipPath: `circle(0px ${at})` }} animate={{ clipPath: `circle(${radius}px ${at})` }} transition={{ duration: 0.5, ease, delay: layer * 0.07 }} />)}
+    </motion.div>;
 }
 
 /** Meldung an der Stelle `at`. „Erneut versuchen“ ruft die Aktion erst beim Tippen auf – mit dem dann aktuellen Stand. */
@@ -537,7 +658,7 @@ function ResultsSkeleton() {
                 </div>
             </div>
             <div className="mt-5 ml-10 grid gap-3 sm:grid-cols-2">
-                {[0, 1].map((item) => <div key={item} className="h-52 rounded-[1.5rem] bg-white ring-1 ring-espresso/[0.06]" />)}
+                {[0, 1].map((item) => <div key={item} className="h-64 rounded-[1.5rem] bg-white ring-1 ring-espresso/[0.06]" />)}
             </div>
         </div>
     </motion.div>;

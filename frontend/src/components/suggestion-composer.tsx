@@ -1,12 +1,12 @@
 "use client";
 
 import Image from "next/image";
-import { ChangeEvent, FormEvent, KeyboardEvent, useRef, useState } from "react";
+import { ChangeEvent, FocusEvent, FormEvent, KeyboardEvent, RefObject, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from "framer-motion";
 import { Camera, Sparkles, X } from "lucide-react";
 
 import { LoadingIndicator } from "@/components/loading-indicator";
-import { tick, warn } from "@/lib/haptics";
+import { pop, tick, warn } from "@/lib/haptics";
 import { compressImage } from "@/lib/image";
 
 export const MAX_PHOTOS = 4;
@@ -31,6 +31,10 @@ type ComposerProps = {
     disabled?: boolean;
     /** Auch ohne Text und Fotos bereit, etwa wenn Crave nach den offenen Nährwerten aus Forge sucht. */
     allowEmpty?: boolean;
+    /** Beispiele, die sich ins leere Feld tippen; beim Antippen des Felds lässt sich das gezeigte übernehmen. */
+    examples?: readonly string[];
+    /** Das Textfeld, etwa damit der Wunsch nach dem Absenden von dort aus in die Überschrift fliegen kann. */
+    fieldRef?: RefObject<HTMLTextAreaElement | null>;
 };
 
 const thumbSpring = { type: "spring", stiffness: 520, damping: 34 } as const;
@@ -46,9 +50,35 @@ function photoKeys(images: string[]) {
     });
 }
 
+type Typing = { index: number; length: number; deleting: boolean };
+
+/** Tippt die Beispiele nacheinander ein und löscht sie wieder. `hold`: ganz zeigen und stehen bleiben (Feld hat den Fokus). */
+function useTypedExample(examples: readonly string[] | undefined, active: boolean, hold: boolean) {
+    const reduceMotion = useReducedMotion();
+    const [typing, setTyping] = useState<Typing>({ index: 0, length: 0, deleting: false });
+    const example = examples?.length ? examples[typing.index % examples.length] : "";
+    useEffect(() => {
+        if (!examples?.length || !active) return;
+        const full = example.length;
+        const following: Typing = { index: typing.index + 1, length: reduceMotion ? examples[(typing.index + 1) % examples.length].length : 0, deleting: false };
+        const [next, delay]: [Typing, number] = hold || reduceMotion
+            ? typing.length < full || typing.deleting ? [{ ...typing, length: full, deleting: false }, 0] : hold ? [typing, -1] : [following, 3400]
+            : !typing.deleting ? typing.length < full ? [{ ...typing, length: typing.length + 1 }, typing.length === 0 ? 420 : 46] : [{ ...typing, deleting: true }, 2300]
+                : typing.length > 0 ? [{ ...typing, length: typing.length - 1 }, 18] : [following, 260];
+        if (delay < 0) return;
+        const timer = window.setTimeout(() => setTyping(next), delay);
+        return () => window.clearTimeout(timer);
+    }, [active, example, examples, hold, reduceMotion, typing]);
+    return { example, typed: example.slice(0, typing.length) };
+}
+
 /** Eingabefeld für Wünsche mit optionalen Fotos von Zutaten oder dem Kühlschrank. */
-export function SuggestionComposer({ value, onChange, images, onImagesChange, onSubmit, onError, isLoading, placeholder, submitLabel, loadingLabel, size = "hero", label, disabled = false, allowEmpty = false }: ComposerProps) {
+export function SuggestionComposer({ value, onChange, images, onImagesChange, onSubmit, onError, isLoading, placeholder, submitLabel, loadingLabel, size = "hero", label, disabled = false, allowEmpty = false, examples, fieldRef }: ComposerProps) {
     const fileRef = useRef<HTMLInputElement>(null);
+    const ownFieldRef = useRef<HTMLTextAreaElement>(null);
+    const field = fieldRef ?? ownFieldRef;
+    const submitRef = useRef<HTMLButtonElement>(null);
+    const [focused, setFocused] = useState(false);
     const [scope, animate] = useAnimate<HTMLFormElement>();
     const reduceMotion = useReducedMotion();
     const [isProcessing, setIsProcessing] = useState(false);
@@ -56,6 +86,31 @@ export function SuggestionComposer({ value, onChange, images, onImagesChange, on
     const isReady = value.trim().length >= MIN_PROMPT_LENGTH || images.length > 0 || allowEmpty;
     const isBusy = isLoading || isProcessing || disabled;
     const keys = photoKeys(images);
+    const showExample = Boolean(examples?.length) && value === "";
+    const { example, typed } = useTypedExample(examples, showExample, focused);
+
+    // Sobald genug dasteht, ploppt der Knopf einmal: Jetzt kann es losgehen.
+    const wasReady = useRef(isReady);
+    useEffect(() => {
+        if (isReady && !wasReady.current && !reduceMotion && submitRef.current) animate(submitRef.current, { scale: [1, 1.07, 1] }, { duration: 0.34, ease: "easeOut" });
+        wasReady.current = isReady;
+    }, [animate, isReady, reduceMotion]);
+
+    function adoptExample() {
+        tick();
+        onChange(example);
+        window.requestAnimationFrame(() => {
+            const element = field.current;
+            if (!element) return;
+            element.focus();
+            element.setSelectionRange(example.length, example.length);
+        });
+    }
+
+    /** Fokus im Feld oder auf „übernehmen“ – wechselt der Fokus nur dazwischen, bleibt das Beispiel stehen. */
+    function onFocusChange(event: FocusEvent<HTMLDivElement>) {
+        setFocused(event.type === "focus" || event.currentTarget.contains(event.relatedTarget as Node | null));
+    }
 
     async function addPhotos(event: ChangeEvent<HTMLInputElement>) {
         const files = Array.from(event.target.files ?? []);
@@ -67,7 +122,7 @@ export function SuggestionComposer({ value, onChange, images, onImagesChange, on
         try {
             const compressed = await Promise.all(files.slice(0, free).map((file) => compressImage(file)));
             onImagesChange([...images, ...compressed]);
-            tick();
+            pop();
             if (files.length > free) onError(`Es wurden nur ${free} Foto${free === 1 ? "" : "s"} übernommen – maximal ${MAX_PHOTOS} sind möglich.`);
         } catch (caught) {
             warn();
@@ -125,9 +180,17 @@ export function SuggestionComposer({ value, onChange, images, onImagesChange, on
             </motion.div>}
         </AnimatePresence>
 
-        <textarea value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={onKeyDown} placeholder={placeholder} aria-label={label} rows={isHero ? 3 : 1}
-            enterKeyHint={isHero ? undefined : "send"}
-            className={`block w-full resize-none bg-transparent px-5 text-espresso outline-none placeholder:text-bark/45 ${isHero ? "min-h-24 pt-5 text-base leading-7" : "min-h-12 pt-4 text-[15px] leading-6"}`} />
+        <div className="relative" onFocus={onFocusChange} onBlur={onFocusChange}>
+            <textarea ref={field} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={onKeyDown} placeholder={showExample ? "" : placeholder} aria-label={label} rows={isHero ? 3 : 1}
+                enterKeyHint={isHero ? undefined : "send"}
+                className={`block w-full resize-none bg-transparent px-5 text-espresso outline-none placeholder:text-bark/45 ${isHero ? "min-h-24 pt-5 text-base leading-7" : "min-h-12 pt-4 text-[15px] leading-6"}`} />
+            {showExample && <p className={`pointer-events-none absolute inset-x-0 top-0 px-5 text-bark/45 ${isHero ? "pt-5 text-base leading-7" : "pt-4 text-[15px] leading-6"}`}>
+                <span aria-hidden="true">{typed}</span>
+                {!focused && <span aria-hidden="true" className="ml-px inline-block h-[1.1em] w-[1.5px] translate-y-[0.2em] bg-caramel/70 motion-safe:animate-caret" />}
+                {focused && <>{" "}<button type="button" onPointerDown={(event) => event.preventDefault()} onClick={adoptExample} aria-label={`Beispiel übernehmen: ${example}`}
+                    className="pointer-events-auto rounded-md text-sm font-semibold text-caramel underline decoration-caramel/30 underline-offset-4 transition-colors hover:decoration-caramel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40">übernehmen</button></>}
+            </p>}
+        </div>
 
         <div className="flex items-center justify-between gap-2 px-3 pt-1 pb-3">
             <button type="button" onClick={() => { tick(); fileRef.current?.click(); }} disabled={images.length >= MAX_PHOTOS || isProcessing} title="Foto von Zutaten oder Kühlschrank hinzufügen"
@@ -139,10 +202,10 @@ export function SuggestionComposer({ value, onChange, images, onImagesChange, on
             {/* Ohne capture-Attribut bieten Handys Kamera und Galerie zur Auswahl an. */}
             <input ref={fileRef} type="file" accept="image/*" multiple onChange={addPhotos} className="hidden" tabIndex={-1} aria-hidden="true" />
             {/* Nicht „disabled“, solange nur Text fehlt: Ein Tipp erklärt dann, was noch fehlt. */}
-            <motion.button type="submit" disabled={isBusy} aria-disabled={!isReady || undefined} whileTap={isBusy ? undefined : { scale: 0.95 }}
-                className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 focus-visible:ring-offset-2 ${isLoading
+            <motion.button ref={submitRef} type="submit" disabled={isBusy} aria-disabled={!isReady || undefined} whileTap={isBusy ? undefined : { scale: 0.95 }}
+                className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-[background-color,color,box-shadow] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 focus-visible:ring-offset-2 ${isLoading
                     ? "bg-caramel text-white"
-                    : isReady && !disabled ? "bg-caramel text-white shadow-[0_8px_20px_-8px_rgba(153,97,48,0.6)] hover:bg-espresso" : "bg-espresso/[0.08] text-espresso/45"}`}>
+                    : isReady && !disabled ? "bg-caramel text-white shadow-[0_8px_22px_-8px_rgba(153,97,48,0.7),0_0_0_4px_rgba(240,180,41,0.18)] hover:bg-espresso" : "bg-espresso/[0.08] text-espresso/45"}`}>
                 <AnimatePresence mode="wait" initial={false}>
                     {isLoading
                         ? <motion.span key="loading" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}><LoadingIndicator label={loadingLabel} light /></motion.span>

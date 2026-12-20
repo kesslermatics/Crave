@@ -96,9 +96,15 @@ class RecipeSuggestionRequest(BaseModel):
         return self
 
 
+class SuggestedRecipe(RecipeCreate):
+    """A suggestion as the start page shows it: a full recipe plus the dish's emoji for its little plate."""
+
+    emoji: str | None = None
+
+
 class RecipeSuggestionsResponse(BaseModel):
     history_id: UUID
-    recipes: list[RecipeCreate] = Field(min_length=2, max_length=2)
+    recipes: list[SuggestedRecipe] = Field(min_length=2, max_length=2)
     detected_ingredients: list[str] = Field(default_factory=list)
     # What was still open in Forge when the round was made (only when the search fits it).
     forge: dict[str, Any] | None = None
@@ -271,9 +277,30 @@ class GeneratedRecipe(BaseModel):
         return RecipeCreate.model_validate({**self.model_dump(), "details": details})
 
 
+class GeneratedSuggestion(GeneratedRecipe):
+    emoji: str = Field(default="", max_length=16, description="Genau ein Essens-Emoji, das das Gericht zeigt, z. B. 🍝, 🍛, 🥗, 🍲 oder 🥞.")
+
+
 class GeneratedRecipeSuggestions(BaseModel):
     detected_ingredients: list[str] = Field(max_length=40)
-    recipes: list[GeneratedRecipe] = Field(min_length=2, max_length=2)
+    recipes: list[GeneratedSuggestion] = Field(min_length=2, max_length=2)
+
+
+# Only food may sit on the plate: no faces, sparkles, flames or the generic 🍽.
+FOOD_EMOJI = (
+    (0x1F32D, 0x1F330), (0x1F336, 0x1F336), (0x1F33D, 0x1F33D), (0x1F33F, 0x1F33F), (0x1F344, 0x1F37B), (0x1F37E, 0x1F37F),
+    (0x1F41F, 0x1F41F), (0x1F942, 0x1F942), (0x1F950, 0x1F96F), (0x1F980, 0x1F980), (0x1F990, 0x1F991), (0x1F99E, 0x1F99E),
+    (0x1F9AA, 0x1F9AA), (0x1F9C0, 0x1F9CB), (0x1FAD0, 0x1FADC), (0x2615, 0x2615),
+)
+
+
+def dish_emoji(raw: str) -> str | None:
+    """The model's emoji if it is exactly one food emoji; otherwise the card shows the recipe type's icon."""
+    emoji = raw.strip()
+    base = [char for char in emoji if char != "\ufe0f"]
+    if len(base) != 1 or not any(start <= ord(base[0]) <= end for start, end in FOOD_EMOJI):
+        return None
+    return emoji
 
 
 class ChatMessage(BaseModel):
@@ -844,7 +871,9 @@ Nutzerwunsch: {user_wish}"""
     try:
         suggestions = GeneratedRecipeSuggestions.model_validate(await complete_json(content, max_tokens=8_000))
         recipes = list(await asyncio.gather(*(with_nutrition(recipe.to_recipe_create()) for recipe in suggestions.recipes)))
-        serialised_recipes = [recipe.model_dump(mode="json") for recipe in recipes]
+        serialised_recipes = [
+            {**recipe.model_dump(mode="json"), "emoji": dish_emoji(generated.emoji)} for recipe, generated in zip(recipes, suggestions.recipes)
+        ]
         detected = [name.strip() for name in suggestions.detected_ingredients if name.strip()] if request.images else []
         if history is None:
             title = request.prompt or ("Rezepte aus deinen Fotos" if request.images else FORGE_TITLE)
@@ -864,7 +893,7 @@ Nutzerwunsch: {user_wish}"""
             }]
         await session.commit()
         await session.refresh(history)
-        return RecipeSuggestionsResponse(history_id=history.id, recipes=recipes, detected_ingredients=detected, forge=forge_open)
+        return RecipeSuggestionsResponse(history_id=history.id, recipes=serialised_recipes, detected_ingredients=detected, forge=forge_open)
     except ValidationError as error:
         logger.warning("Recipe suggestions violated the recipe schema: %s", error.errors())
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Die KI hat unvollständige Rezeptdaten zurückgegeben. Bitte versuche es noch einmal.") from None
