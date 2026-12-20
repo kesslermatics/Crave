@@ -14,7 +14,9 @@ import { pop, tick, warn } from "@/lib/haptics";
  * Ein KI-Aufruf nur beim ersten Antippen; die Antwort merkt sich das Gerät, solange der Schritt gleich bleibt.
  */
 
-const CACHE_KEY = "crave_step_tips";
+// v2: Tipps vor dem Dezember 2026 kamen teils abgeschnitten an (zu knappes Token-Budget) und werden neu geholt.
+const CACHE_KEY = "crave_step_tips_v2";
+const OLD_CACHE_KEY = "crave_step_tips";
 const CACHE_MAX = 300;
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -37,6 +39,7 @@ function readCache(): Record<string, string> {
 }
 
 function writeCache(key: string, text: string) {
+    localStorage.removeItem(OLD_CACHE_KEY);
     const entries = Object.entries({ ...readCache(), [key]: text });
     localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(entries.slice(-CACHE_MAX))));
 }
