@@ -1,4 +1,5 @@
 import { ApiError, apiUrl, errorText, getToken, send } from "@/lib/api";
+import type { SceneKey } from "@/lib/enthuellung";
 
 export type DropItem = { name: string; amount: number | null; unit: string; image_data: string | null; handicap: { id: string; title: string } | null };
 export type Drop = { day_index: number; date: string; state: "locked" | "available" | "revealed"; items?: DropItem[]; teaser?: string | null };
@@ -6,7 +7,8 @@ export type EventIngredient = { name: string; amount: number | null; unit: strin
 export type JudgedDish = { recipe_id: string; title: string; verdict: string; penalty: number; categories: { name: string; penalty: number; comment: string }[]; reveal_at?: string };
 /** Every dish has its own jury: hand in, get judged, get its own penalty points. */
 export type DishJury = { phase: "cooking" | "judging" | "judged"; error: string | null; verdict: JudgedDish | null };
-export type EventRecipe = { id: string; instructions: string[]; category: string; title: string; description: string; image_data: string | null; servings: number; total_time_minutes: number; difficulty: string; ingredients: EventIngredient[]; jury: DishJury };
+/** scene: wohinter sich das Gericht bis zum Enthüllen versteckt (fehlt bei Events von früher). */
+export type EventRecipe = { id: string; scene?: SceneKey; instructions: string[]; category: string; title: string; description: string; image_data: string | null; servings: number; total_time_minutes: number; difficulty: string; ingredients: EventIngredient[]; jury: DishJury };
 export type JuryVerdict = { recipes: JudgedDish[]; summary: string; penalty: number; reveal_at?: string };
 export type EventSubmission = { email: string; is_me: boolean; recipe_id: string; taste_rating: number | null; image_data: string | null };
 export type EventGuessing = {
@@ -20,7 +22,8 @@ export type Opener = {
     particles: "confetti" | "sparks" | "feathers" | "leaves" | "petals" | "snow" | "steam" | "stars" | "paper" | "coins"; color: string; image_data: string;
 };
 export type EventPhase = "cooking" | "judging" | "judged" | "finished";
-export type EventTip = { email: string; question: string; answer: string; truth: number | null; created_at: string };
+/** recipe_id: das Gericht, auf dessen Seite gefragt wurde (null: von früher, gilt für alle). */
+export type EventTip = { email: string; recipe_id?: string | null; question: string; answer: string; truth: number | null; created_at: string };
 export type EventDetail = {
     opener?: Opener | null;
     id: string; title: string; theme: string; status: "generating" | "active" | "failed"; progress: string; images_pending: boolean; is_creator: boolean; server_now: string;
@@ -33,7 +36,9 @@ export type EventDetail = {
     start_date: string; cook_date: string; today: string; days_total: number; is_cook_day: boolean; pantry: string[];
     drops: Drop[]; stats: { email: string; is_me: boolean; revealed: number; tips: number }[]; tip_count: number; recipes: EventRecipe[]; tips: EventTip[];
 };
-export type EventSummary = { id: string; title: string; status: string; start_date: string; cook_date: string; is_cook_day: boolean; open_drops: number; phase: EventPhase };
+export type EventSummary = { id: string; title: string; status: string; start_date: string; cook_date: string; is_cook_day: boolean; open_drops: number; phase: EventPhase;
+    /** Laufende Events bringen ihren Gegenstand mit, vergangene ihre Teller und Strafpunkte. */
+    opener?: Opener | null; plates?: string[]; penalty_earned?: number | null };
 
 export const EVENT_CATEGORIES = [
     { key: "fruehstueck", label: "Frühstück" },
@@ -45,6 +50,26 @@ export const EVENT_CATEGORIES = [
     { key: "gebaeck", label: "Plätzchen & Gebäck" },
     { key: "getraenk", label: "Getränk" },
 ];
+
+/** Was beim Öffnen eines Tages zum Vorschein kommt. */
+export type Revealed = { day_index: number; items: DropItem[]; teaser: string | null };
+
+/** Alles, was man in einem Event tun kann. Die echte Seite fragt damit den Server, die Vorschau spielt es auf dem Gerät nach.
+ *  Jede Aktion ist erst fertig, wenn das Event danach neu geladen ist; geht etwas schief, wirft sie einen deutschen Satz. */
+export type EventActions = {
+    reveal: (dayIndex: number) => Promise<Revealed>;
+    guess: (guesses: Record<string, string>) => Promise<void>;
+    judgeGuesses: () => Promise<void>;
+    game: (action: "memory-start" | "blind-reveal") => Promise<void>;
+    ask: (recipeId: string, question: string) => Promise<void>;
+    handIn: (recipeId: string, photo: string, taste: number) => Promise<void>;
+    judge: (recipeId: string) => Promise<void>;
+    finish: () => Promise<void>;
+    save: (recipeId: string) => Promise<{ id: string; already_saved: boolean }>;
+    debrief: (question: string, history: { role: "user" | "assistant"; content: string }[]) => Promise<string>;
+    remove: () => Promise<void>;
+    refresh: () => Promise<void>;
+};
 
 /** Authenticated JSON request; throws the backend's German error message (or a German sentence for the status). */
 export async function eventApi<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {

@@ -64,8 +64,8 @@ export function MobileNav() {
     const pathname = usePathname();
     const shoppingCount = useShoppingList().length;
     const keyboardOpen = useKeyboardOpen();
-    // In der dunklen Reise wird auch die Leiste dunkel, sonst reißt sie die Bühne auf.
-    const dark = pathname.startsWith("/reise") || pathname.startsWith("/events/vorschau");
+    // In der dunklen Reise und bei den Events wird auch die Leiste dunkel, sonst reißt sie die Bühne auf.
+    const dark = pathname.startsWith("/reise") || pathname.startsWith("/events");
     // Der helle Punkt hinter dem aktiven Symbol. Die Reise (Emblem) zeigt ihren eigenen Zustand; dort blendet der
     // Punkt aus und bleibt, wo er war, damit er beim nächsten Tab von dort aus weitergleitet.
     const activeIndex = tabs.findIndex((tab) => !tab.emblem && tab.matches(pathname));

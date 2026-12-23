@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { eventApi } from "@/lib/events";
 
 export const TIER_STYLE: Record<string, string> = {
-    light: "bg-saffron/30 text-espresso",
+    light: "bg-[color-mix(in_srgb,var(--color-saffron)_30%,white)] text-espresso",
     medium: "bg-orange-100 text-orange-800",
     heavy: "bg-red-100 text-red-700",
 };

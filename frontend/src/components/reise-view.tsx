@@ -27,6 +27,7 @@ import { MuskatProvider, MuskatReplay, MuskatStage, SleepyMuskat, useMuskat } fr
 import { AWAY_DAYS, TutorialStep } from "@/lib/muskat";
 import { Toast, useToast } from "@/components/toast";
 import { isOverlayEntry, useBackDismiss } from "@/lib/back-dismiss";
+import { useDarkChrome } from "@/lib/dark-chrome";
 import { useOverlayFocus } from "@/lib/overlay-focus";
 
 const WORLD_KEY = "crave_reise_world";
@@ -185,20 +186,7 @@ function ReiseApp() {
         playMuskat({ key: "zurueck", title: "Willkommen zurück", trigger: "", steps });
     }, [away, shownWorld, streetInfo, playMuskat]);
 
-    // Statusleiste und Overscroll-Hintergrund im dunklen Reise-Look (PWA).
-    useEffect(() => {
-        const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-        const previousMeta = meta?.content;
-        const color = "#15110d";
-        if (meta) meta.content = color;
-        document.documentElement.style.backgroundColor = color;
-        document.body.style.backgroundColor = color;
-        return () => {
-            if (meta && previousMeta) meta.content = previousMeta;
-            document.documentElement.style.backgroundColor = "";
-            document.body.style.backgroundColor = "";
-        };
-    }, []);
+    useDarkChrome();
 
     // Unter einer Ebene scrollt die Karte nicht mit.
     const covered = layer !== null || sheet !== null || street !== null;

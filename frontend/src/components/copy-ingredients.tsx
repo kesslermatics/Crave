@@ -13,7 +13,7 @@ const MAX_SERVINGS = 50;
  * one ingredient per line – ready to paste into a tracker like Yazio. With a Forge account under the same e-mail,
  * "An Forge senden" puts the recipe on Forge's Home, where it is tracked from.
  */
-export function CopyIngredients({ ingredients, baseServings, initialServings = baseServings, title, recipeId, className = "" }: { ingredients: TextIngredient[]; baseServings: number; initialServings?: number; title: string; recipeId?: string; className?: string }) {
+export function CopyIngredients({ ingredients, baseServings, initialServings = baseServings, title, recipeId, tone = "light", className = "" }: { ingredients: TextIngredient[]; baseServings: number; initialServings?: number; title: string; recipeId?: string; tone?: "light" | "dark"; className?: string }) {
     const base = Math.max(1, baseServings || 1);
     const [open, setOpen] = useState(false);
     const [servings, setServings] = useState(initialServings);
@@ -41,12 +41,12 @@ export function CopyIngredients({ ingredients, baseServings, initialServings = b
         catch { setState("error"); }
     }
 
-    if (!open) return <button type="button" onClick={() => { setServings(initialServings); setState("idle"); setOpen(true); }} className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-bark ring-1 ring-espresso/10 transition hover:bg-white hover:text-espresso focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 ${className} relative hit`}>
+    if (!open) return <button type="button" onClick={() => { setServings(initialServings); setState("idle"); setOpen(true); }} className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 ${tone === "dark" ? "text-r-accent ring-r-line active:bg-r-accent/10" : "text-bark ring-espresso/10 hover:bg-white hover:text-espresso"} ${className} relative hit`}>
         <ClipboardCopy size={16} strokeWidth={2.25} aria-hidden="true" />Zutaten kopieren
     </button>;
 
     const stepButton = "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-espresso ring-1 ring-espresso/10 transition hover:bg-cream disabled:opacity-40";
-    return <div className={`w-full min-w-0 rounded-3xl bg-cream/60 p-4 ${className}`}>
+    return <div className={`w-full min-w-0 rounded-3xl p-4 ${tone === "dark" ? "bg-cream" : "bg-cream/60"} ${className}`}>
         <div className="flex items-center justify-between gap-3">
             <p className="text-sm font-semibold text-espresso">Zutaten kopieren</p>
             <button type="button" onClick={() => setOpen(false)} aria-label="Schließen" className="grid h-9 w-9 place-items-center rounded-full text-bark hover:bg-white hover:text-espresso relative hit"><X size={16} aria-hidden="true" /></button>
