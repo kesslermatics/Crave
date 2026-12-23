@@ -3,18 +3,20 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "framer-motion";
-import { ChevronLeft, LoaderCircle, RotateCcw, ScrollText } from "lucide-react";
+import { Check, ChevronLeft, LoaderCircle, RotateCcw, ScrollText, ShoppingBasket } from "lucide-react";
 
 import { Chat, DishPage, DishState, KitchenDish, KitchenTable } from "@/components/event-kitchen";
 import { ParcelStill } from "@/components/event-parcel";
 import { DishNight, ItemArch, JuryPhoto, JuryShow, NightDish, NightGuess, PenaltyTotal, Unpack } from "@/components/event-show";
 import { day, playerName, plural } from "@/components/event-stage";
 import { HandicapName } from "@/components/handicap-visual";
+import { CartButton } from "@/components/ingredient-cart";
 import { ARCH, MainButton } from "@/components/reise-reveal";
 import { RevealObject } from "@/components/reise-reveal-scenes";
 import { MetaLine, Point, cssVars, ease, tint } from "@/components/reise-ui";
+import { Toast, useToast } from "@/components/toast";
 import { SceneKey } from "@/lib/enthuellung";
-import { Drop, EventDetail, EventSummary, eventApi, formatAmount } from "@/lib/events";
+import { Drop, DropItem, EventDetail, EventSummary, eventApi, formatAmount } from "@/lib/events";
 import { pop, success, tick } from "@/lib/haptics";
 import { reiseApi } from "@/lib/reise-api";
 
@@ -158,53 +160,61 @@ function Parcels({ show, onCook }: { show: Show; onCook: () => void }) {
     const reduceMotion = useReducedMotion();
     const { drops, todayIndex, tone } = show;
     const [opened, setOpened] = useState(false);
-    const [open, setOpen] = useState<number | null>(null);
+    const [open, setOpen] = useState<Spot | null>(null);
+    const [carted, setCarted] = useState<Set<string>>(new Set());  // nur in der Vorschau: Die echte Einkaufsliste bleibt, wie sie ist
+    const { toast, show: notify, hide } = useToast(2600);
     const today = drops[todayIndex];
-    const isOpen = (index: number) => index < todayIndex || (index === todayIndex && opened);
-    const mine = drops.flatMap((drop, index) => isOpen(index) ? drop.items ?? [] : []);
+    const spots = spotsOf(drops, todayIndex, opened);
+    const mine = spots.filter((spot) => spot.item);
+    const allCarted = mine.every((spot) => carted.has(spot.key));
+    const viewing = open?.kind === "item" || open?.kind === "hint";
     const daysLeft = Math.max(1, Math.round((Date.parse(show.cookDate) - Date.parse(today.date)) / 86_400_000));
     const weekday = day(today.date, { weekday: "long" });
     const other = show.players.find((player) => !player.me);
-    const rows = Array.from({ length: Math.ceil((drops.length + 1) / 3) }, (_, row) => row);
+    const rows = Array.from({ length: Math.ceil(spots.length / 3) }, (_, row) => spots.slice(row * 3, row * 3 + 3));
     const dateLabel = (drop: Drop) => String(Number(drop.date.slice(8, 10)));
+    const unwrap = () => { tick(); setOpen(spots.find((spot) => spot.kind === "today") ?? null); };
+    function toCart(wanted: { key: string; item?: DropItem }[]) {
+        const fresh = wanted.filter((entry) => !carted.has(entry.key));
+        if (!fresh.length) { tick(); notify(wanted.length === 1 ? "Steht schon auf der Liste" : "Steht schon alles auf der Liste"); return; }
+        success();
+        setCarted(new Set([...carted, ...fresh.map((entry) => entry.key)]));
+        notify(`${fresh.length === 1 ? fresh[0].item?.name : `${fresh.length} Zutaten`} auf der Liste (nur Vorschau)`);
+    }
 
     return <>
         <Title meta={[`Tag ${todayIndex + 1} von ${drops.length}`, daysLeft === 1 ? "Morgen wird gekocht" : `Noch ${daysLeft} Tage bis zum Kochtag`]}>{show.title}</Title>
         <AnimatePresence initial={false}>
             {!opened && <motion.section key="today" className="-mx-5 overflow-hidden px-5" exit={{ height: 0, opacity: 0, transition: { duration: 0.5, ease } }} aria-label="Dein heutiges Päckchen">
-                <button type="button" onClick={() => { tick(); setOpen(todayIndex); }} aria-label={`Päckchen für ${weekday} auspacken`} className="relative mx-auto mt-3 block h-[min(40svh,330px)] w-full outline-none">
+                <button type="button" onClick={unwrap} aria-label={`Päckchen für ${weekday} auspacken`} className="relative mx-auto mt-3 block h-[min(40svh,330px)] w-full outline-none">
                     <span aria-hidden="true" className="absolute inset-x-0 top-0 mx-auto h-full max-w-md opacity-50" style={{ background: `linear-gradient(to bottom, transparent, color-mix(in oklab, ${tone} 30%, rgba(255,240,205,0.6)) 22%, rgba(255,236,200,0.05) 85%, transparent)`, clipPath: "polygon(42% 0, 58% 0, 88% 100%, 12% 100%)" }} />
                     <span aria-hidden="true" className="absolute bottom-3 left-1/2 block h-16 w-56 -translate-x-1/2"><span className="absolute inset-x-0 bottom-0 h-11 rounded-b-[50%] bg-linear-to-r from-[#8d775a] via-[#efe0c4] to-[#6d5a42]" style={{ borderRadius: "0 0 50% 50% / 0 0 60% 60%" }} /><span className="absolute inset-x-0 top-1 h-9 rounded-[50%] bg-[#f8efdc]" /></span>
                     <motion.span className="absolute bottom-9 left-1/2 -ml-[6.5rem] block h-52 w-52 origin-bottom" animate={reduceMotion ? undefined : { rotate: [0, -3.5, 3, -1.5, 0], y: [0, -5, 0, -2, 0] }} transition={{ duration: 0.8, repeat: Infinity, repeatDelay: 2.2 }}><ParcelStill tone={tone} index={todayIndex} label={dateLabel(today)} className="h-full w-full drop-shadow-[0_18px_16px_rgba(0,0,0,0.4)]" /></motion.span>
                 </button>
-                <div className="-mx-5 flex justify-center px-8 pt-4 pb-10"><MainButton glow onClick={() => { tick(); setOpen(todayIndex); }}>Jetzt auspacken</MainButton></div>
+                <div className="-mx-5 flex justify-center px-8 pt-4 pb-10"><MainButton glow onClick={unwrap}>Jetzt auspacken</MainButton></div>
             </motion.section>}
         </AnimatePresence>
         {opened && <motion.p className="mt-5 text-center font-display text-[1.3rem] leading-snug text-balance" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4, duration: 0.5, ease }}>{todayIndex === drops.length - 1 ? "Alles ausgepackt. Morgen wird gekocht." : "Um Mitternacht steht das nächste Päckchen da."}</motion.p>}
 
         <section className={opened ? "mt-9" : "mt-1"} aria-labelledby="shelf-title">
-            <h2 id="shelf-title" className="flex items-baseline justify-between gap-3 font-display text-2xl font-semibold">Dein Regal<span className="font-sans text-sm font-normal text-r-muted tabular-nums">{todayIndex + (opened ? 1 : 0)} von {drops.length}</span></h2>
-            <div className="mt-5 space-y-6">{rows.map((row) => {
-                const places = drops.slice(row * 3, row * 3 + 3);
-                const cookday = row * 3 + places.length === drops.length && places.length < 3;
-                return <div key={row}>
-                    <div className="grid grid-cols-3 items-end gap-x-4 px-3">
-                        {places.map((drop, column) => <Place key={drop.day_index} drop={drop} index={row * 3 + column} tone={tone} open={isOpen(row * 3 + column)} today={row * 3 + column === todayIndex} fresh={row * 3 + column === todayIndex && opened} label={dateLabel(drop)} onOpen={() => { tick(); setOpen(row * 3 + column); }} />)}
-                        {cookday && <button type="button" onClick={() => { tick(); onCook(); }} aria-label="Kochtag" className="relative block aspect-[5/6] w-full transition active:scale-95"><span aria-hidden="true" className="absolute inset-2 rounded-full bg-r-gold/30 blur-xl" /><span className="absolute inset-x-0 bottom-0 block aspect-square"><RevealObject scene="golden" heat={0} open={false} tone={tone} /></span></button>}
-                    </div>
-                    <span aria-hidden="true" className="block h-3 rounded-[3px] bg-linear-to-b from-[#b98350] to-[#5f3c1e] shadow-[0_12px_18px_-8px_rgba(0,0,0,0.7)]" />
-                    <div className="mt-2 grid grid-cols-3 gap-x-2 px-1 text-center text-[13px] leading-[1.15rem]">
-                        {places.map((drop, column) => {
-                            const index = row * 3 + column;
-                            const items = drop.items ?? [];
-                            return <span key={drop.day_index} lang="de" className="px-1 break-words hyphens-auto">{isOpen(index)
-                                ? items.length ? <><span className="font-semibold text-r-ink"><HandicapName item={items[0]} /></span>{items.length > 1 && <span className="block text-r-muted">und {items.length - 1} mehr</span>}</> : <span className="text-r-muted">Ein Hinweis</span>
-                                : index === todayIndex ? <span className="font-semibold text-r-accent">Heute</span> : <span className="text-r-muted">{day(drop.date, { weekday: "long" })}</span>}</span>;
-                        })}
-                        {cookday && <span className="font-semibold text-r-gold">Kochtag</span>}
-                    </div>
-                </div>;
-            })}</div>
+            <div className="flex min-h-11 items-center justify-between gap-3">
+                <h2 id="shelf-title" className="font-display text-2xl font-semibold">Dein Regal</h2>
+                {mine.length > 1 && <button type="button" onClick={() => toCart(mine)} className="relative -mr-2 flex h-10 items-center gap-1.5 rounded-full px-2 text-sm font-semibold text-r-accent transition active:scale-95 hit">
+                    {allCarted ? <Check size={16} strokeWidth={2.5} aria-hidden="true" /> : <ShoppingBasket size={16} aria-hidden="true" />}{allCarted ? "Alles auf der Liste" : "Alle auf die Liste"}
+                </button>}
+            </div>
+            <div className="mt-4 space-y-6">{rows.map((row, position) => <div key={position}>
+                <div className="grid grid-cols-3 items-end gap-x-4 px-3">{row.map((spot) => <Place key={spot.key} spot={spot} tone={tone} when={spot.drop ? day(spot.drop.date, { weekday: "long", day: "numeric", month: "long" }) : ""} label={spot.drop ? dateLabel(spot.drop) : ""} fresh={opened && spot.index === todayIndex}
+                    carted={carted.has(spot.key)} onCart={() => toCart([spot])} onOpen={() => { tick(); if (spot.kind === "cook") onCook(); else setOpen(spot); }} />)}</div>
+                <span aria-hidden="true" className="block h-3 rounded-[3px] bg-linear-to-b from-[#b98350] to-[#5f3c1e] shadow-[0_12px_18px_-8px_rgba(0,0,0,0.7)]" />
+                <div className="mt-2 grid grid-cols-3 gap-x-2 px-1 text-center text-sm leading-[1.2rem]">{row.map((spot) => <span key={spot.key} lang="de" className="min-w-0 px-1 break-words hyphens-auto">
+                    {spot.kind === "item" && spot.item ? <><span className="block font-semibold text-r-ink"><HandicapName item={spot.item} /></span><span className="block text-r-muted tabular-nums">{formatAmount(spot.item.amount, spot.item.unit)}</span>{spot.item.handicap && <span className="block text-[#ff8f86]">{spot.item.handicap.title}</span>}</>
+                        : spot.kind === "hint" ? <span className="text-r-muted">Ein Hinweis</span>
+                            : spot.kind === "today" ? <span className="font-semibold text-r-accent">Heute</span>
+                                : spot.kind === "cook" ? <span className="font-semibold text-r-gold">Kochtag</span>
+                                    : <span className="text-r-muted">{spot.drop && day(spot.drop.date, { weekday: "long" })}</span>}
+                </span>)}</div>
+            </div>)}</div>
         </section>
 
         {other && <section className="mt-10" aria-labelledby="team-title">
@@ -219,32 +229,41 @@ function Parcels({ show, onCook }: { show: Show; onCook: () => void }) {
             })}</ul>
         </section>}
 
-        {mine.length > 0 && <section className="mt-10" aria-labelledby="mine-title">
-            <h2 id="mine-title" className="font-display text-2xl font-semibold">Deine Zutaten</h2>
-            <ul className="mt-1">{mine.map((item, index) => <li key={index} className="flex min-h-[4.25rem] items-center gap-3.5 border-b border-r-line/70 py-2 last:border-b-0">
-                <ItemArch item={item} className="h-[3.25rem] w-11 shrink-0" />
-                <span className="min-w-0 flex-1 text-[16px] leading-snug break-words"><HandicapName item={item} />{item.handicap && <span className="block text-sm text-[#ff8f86]">{item.handicap.title}</span>}</span>
-                <span className="shrink-0 text-sm font-medium text-r-muted tabular-nums">{formatAmount(item.amount, item.unit)}</span>
-            </li>)}</ul>
-        </section>}
-
         <AnimatePresence>
-            {open !== null && <Unpack key={open} items={drops[open].items ?? []} teaser={drops[open].teaser ?? null} day={day(drops[open].date, { weekday: "long" })} tone={tone} index={open} label={dateLabel(drops[open])} onClose={() => setOpen(null)}
-                onDone={() => { if (open === todayIndex && !opened) { setOpened(true); window.setTimeout(pop, 700); } setOpen(null); }} />}
+            {open?.drop && <Unpack key={open.key} items={viewing ? open.item ? [open.item] : [] : open.drop.items ?? []} teaser={open.drop.teaser ?? null} day={day(open.drop.date, { weekday: "long" })} tone={tone} index={open.index} label={dateLabel(open.drop)} viewing={viewing}
+                cart={{ has: (position) => carted.has(viewing ? open.key : itemKey(open.index, position)), add: (position) => { const item = viewing ? open.item : open.drop?.items?.[position]; if (item) toCart([{ key: viewing ? open.key : itemKey(open.index, position), item }]); } }}
+                onClose={() => setOpen(null)} onDone={() => { if (!viewing) { setOpened(true); window.setTimeout(pop, 700); } setOpen(null); }} />}
         </AnimatePresence>
+        {/* Über dem Auspacken (z-95), damit die Rückmeldung auch dort zu sehen ist. */}
+        <div className="relative z-[97]"><Toast toast={toast} onDismiss={hide} lifted={open !== null} /></div>
     </>;
 }
 
-/** Ein Platz im Regal: ausgepackt (die Zutat), heute dran (leer und beleuchtet, das Päckchen steht oben) oder noch verpackt im Dunkeln. */
-function Place({ drop, index, tone, open, today, fresh, label, onOpen }: { drop: Drop; index: number; tone: string; open: boolean; today: boolean; fresh: boolean; label: string; onOpen: () => void }) {
-    const items = drop.items ?? [];
-    const when = day(drop.date, { weekday: "long", day: "numeric", month: "long" });
-    if (open) return <motion.button type="button" onClick={onOpen} aria-label={`Päckchen vom ${when} noch einmal ansehen`} className="relative block aspect-[5/6] w-full origin-bottom" initial={fresh ? { y: -90, scale: 1.25, opacity: 0 } : false} animate={{ y: 0, scale: 1, opacity: 1 }} transition={{ delay: fresh ? 0.45 : 0, type: "spring", stiffness: 320, damping: 17 }} whileTap={{ scale: 0.95 }}>
-        {items.length ? <ItemArch item={items[0]} className="h-full w-full" /> : <span className={`grid h-full w-full place-items-center bg-[#2a2019] text-r-accent ${ARCH}`}><ScrollText size={26} aria-hidden="true" /></span>}
-        {items[1] && <span className={`absolute -right-2 bottom-0 block w-[44%] ring-2 ring-[#15110d] ${ARCH}`}><ItemArch item={items[1]} className="aspect-[5/6] w-full" /></span>}
-    </motion.button>;
-    if (today) return <button type="button" onClick={onOpen} aria-label={`Päckchen vom ${when} auspacken`} className={`relative block aspect-[5/6] w-full border-2 border-b-0 border-dashed border-r-accent/70 transition active:scale-95 ${ARCH}`} style={{ background: `radial-gradient(ellipse at 50% 100%, color-mix(in oklab, ${tone} 38%, transparent), transparent 72%)` }}><motion.span aria-hidden="true" className={`absolute inset-0 ${ARCH}`} style={{ boxShadow: `0 0 26px -2px ${tone}` }} animate={{ opacity: [0.25, 0.9, 0.25] }} transition={{ duration: 2.2, repeat: Infinity }} /></button>;
-    return <span role="img" aria-label={`${when}, noch verpackt`} className="flex aspect-[5/6] w-full items-end"><ParcelStill tone={tone} index={index} label={label} className="block w-full brightness-[0.62] saturate-[0.8]" /></span>;
+/** Ein Platz im Regal. Jede ausgepackte Zutat hat ihren eigenen, damit Bild, Menge und Einkaufskorb zusammenstehen. */
+type Spot = { key: string; kind: "item" | "hint" | "today" | "locked" | "cook"; index: number; drop?: Drop; item?: DropItem };
+const itemKey = (index: number, position: number) => `${index}-${position}`;
+
+function spotsOf(drops: Drop[], todayIndex: number, opened: boolean): Spot[] {
+    const spots = drops.flatMap((drop, index): Spot[] => {
+        if (index > todayIndex) return [{ key: `${index}`, kind: "locked", index, drop }];
+        if (index === todayIndex && !opened) return [{ key: `${index}`, kind: "today", index, drop }];
+        const items = drop.items ?? [];
+        return items.length ? items.map((item, position) => ({ key: itemKey(index, position), kind: "item", index, drop, item })) : [{ key: `${index}`, kind: "hint", index, drop }];
+    });
+    return [...spots, { key: "cook", kind: "cook", index: drops.length }];
+}
+
+function Place({ spot, tone, when, label, fresh, carted, onCart, onOpen }: { spot: Spot; tone: string; when: string; label: string; fresh: boolean; carted: boolean; onCart: () => void; onOpen: () => void }) {
+    if (spot.kind === "cook") return <button type="button" onClick={onOpen} aria-label="Kochtag" className="relative block aspect-[5/6] w-full transition active:scale-95"><span aria-hidden="true" className="absolute inset-2 rounded-full bg-r-gold/30 blur-xl" /><span className="absolute inset-x-0 bottom-0 block aspect-square"><RevealObject scene="golden" heat={0} open={false} tone={tone} /></span></button>;
+    if (spot.kind === "locked") return <span role="img" aria-label={`${when}, noch verpackt`} className="flex aspect-[5/6] w-full items-end"><ParcelStill tone={tone} index={spot.index} label={label} className="block w-full brightness-[0.62] saturate-[0.8]" /></span>;
+    if (spot.kind === "today") return <button type="button" onClick={onOpen} aria-label={`Päckchen vom ${when} auspacken`} className={`relative block aspect-[5/6] w-full border-2 border-b-0 border-dashed border-r-accent/70 transition active:scale-95 ${ARCH}`} style={{ background: `radial-gradient(ellipse at 50% 100%, color-mix(in oklab, ${tone} 38%, transparent), transparent 72%)` }}><motion.span aria-hidden="true" className={`absolute inset-0 ${ARCH}`} style={{ boxShadow: `0 0 26px -2px ${tone}` }} animate={{ opacity: [0.25, 0.9, 0.25] }} transition={{ duration: 2.2, repeat: Infinity }} /></button>;
+    const position = Number(spot.key.split("-")[1] ?? 0);
+    return <motion.div className="relative aspect-[5/6] w-full origin-bottom" initial={fresh ? { y: -90, scale: 1.25, opacity: 0 } : false} animate={{ y: 0, scale: 1, opacity: 1 }} transition={{ delay: fresh ? 0.45 + position * 0.14 : 0, type: "spring", stiffness: 320, damping: 17 }}>
+        <motion.button type="button" onClick={onOpen} whileTap={{ scale: 0.95 }} aria-label={spot.item ? `${spot.item.name} groß ansehen` : `Hinweis vom ${when} ansehen`} className={`block h-full w-full ${ARCH}`}>
+            {spot.item ? <ItemArch item={spot.item} className="h-full w-full" /> : <span className={`grid h-full w-full place-items-center bg-[#2a2019] text-r-accent ${ARCH}`}><ScrollText size={26} aria-hidden="true" /></span>}
+        </motion.button>
+        {spot.item && <CartButton name={spot.item.name} active={carted} onClick={onCart} className={`absolute -right-2 bottom-1.5 grid h-10 w-10 place-items-center rounded-full ring-[3px] ring-r-bg transition duration-150 active:scale-90 hit ${carted ? "bg-r-accent text-r-on-accent" : "bg-[#46362a] text-r-ink"}`} />}
+    </motion.div>;
 }
 
 /* ---------------------------------------------------------------- Der Kochtag */

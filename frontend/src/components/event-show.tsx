@@ -8,6 +8,7 @@ import { Check, ScrollText, Star, X } from "lucide-react";
 import { HandicapIcon } from "@/components/handicap-icons";
 import { HandicapName, HandicapPicture } from "@/components/handicap-visual";
 import { FULL_PULL, Parcel } from "@/components/event-parcel";
+import { CartButton } from "@/components/ingredient-cart";
 import { ARCH, MainButton } from "@/components/reise-reveal";
 import { Rays, RevealObject, RevealWave } from "@/components/reise-reveal-scenes";
 import { Burst, CountUp, MetaLine, ease } from "@/components/reise-ui";
@@ -52,13 +53,15 @@ const WHAT_HANDICAPS_DO: Record<string, string> = {
     makro_zoom: "Viel zu nah dran. Welche Zutat ist das?", dialekt_roulette: "So hat Oma dazu gesagt.", schwarzes_loch: "Wie viel davon, erfahrt ihr nicht.",
 };
 
-/** Ein Päckchen auspacken: am Band ziehen → die Schleife geht auf, der Deckel fliegt → jede Zutat steigt einzeln heraus. */
-export function Unpack({ items, teaser, day, tone, index, label, onDone, onClose }: {
-    items: DropItem[]; teaser: string | null; day: string; tone: string; index: number; label: string; onDone: () => void; onClose: () => void;
+/** Ein Päckchen auspacken: am Band ziehen → die Schleife geht auf, der Deckel fliegt → jede Zutat steigt einzeln heraus.
+ *  viewing: aus dem Regal noch einmal in die Hand genommen, also ohne Päckchen. cart: der Einkaufskorb neben dem großen Knopf. */
+export function Unpack({ items, teaser, day, tone, index, label, viewing = false, cart, onDone, onClose }: {
+    items: DropItem[]; teaser: string | null; day: string; tone: string; index: number; label: string; viewing?: boolean;
+    cart?: { has: (position: number) => boolean; add: (position: number) => void }; onDone: () => void; onClose: () => void;
 }) {
     const reduceMotion = useReducedMotion();
-    const [open, setOpen] = useState(false);
-    const [at, setAt] = useState(-1);  // -1: das Päckchen steht noch da
+    const [open, setOpen] = useState(viewing);
+    const [at, setAt] = useState(viewing ? 0 : -1);  // -1: das Päckchen steht noch da
     const [pulling, setPulling] = useState(false);
     const [unit, setUnit] = useState(1);
     const pull = useMotionValue(0);
@@ -149,10 +152,11 @@ export function Unpack({ items, teaser, day, tone, index, label, onDone, onClose
                 </div>}
                 <div className="relative min-h-0 flex-1">
                     <Rays tone={tone} />
-                    <AnimatePresence mode="wait"><Risen key={at} item={items[at]} tone={tone} first={at === 0} /></AnimatePresence>
+                    <AnimatePresence mode="wait"><Risen key={at} item={items[at]} tone={tone} first={at === 0 && !viewing} /></AnimatePresence>
                 </div>
-                <div className="relative z-10 flex min-h-[6.2rem] shrink-0 justify-center px-6 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-                    <MainButton key={at} onClick={() => { if (last) { success(); onDone(); } else { tick(); setAt(at + 1); } }}>{last ? "Ab ins Regal" : items.length - at === 2 ? "Da ist noch etwas drin" : `Noch ${items.length - at - 1} Zutaten`}</MainButton>
+                <div className="relative z-10 mx-auto flex min-h-[6.2rem] w-full max-w-md shrink-0 items-start justify-center gap-2.5 px-6 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+                    {cart && <CartButton key={`cart-${at}`} name={items[at].name} active={cart.has(at)} onClick={() => cart.add(at)} className={`grid h-14 w-14 shrink-0 place-items-center rounded-full border transition active:scale-90 ${cart.has(at) ? "border-r-accent bg-r-accent text-r-on-accent" : "border-white/20 bg-[#241a13] text-r-ink"}`} />}
+                    <MainButton key={at} onClick={() => { if (last) { if (viewing) tick(); else success(); onDone(); } else { tick(); setAt(at + 1); } }}>{viewing ? "Zurück ins Regal" : last ? "Ab ins Regal" : items.length - at === 2 ? "Da ist noch etwas drin" : `Noch ${items.length - at - 1} Zutaten`}</MainButton>
                 </div>
             </div>)}
     </ShowStage>;
