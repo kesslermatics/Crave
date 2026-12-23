@@ -7,6 +7,7 @@ import { Check, ScrollText, Star, X } from "lucide-react";
 
 import { HandicapIcon } from "@/components/handicap-icons";
 import { HandicapName, HandicapPicture } from "@/components/handicap-visual";
+import { OpenerStage } from "@/components/event-opener";
 import { FULL_PULL, Parcel } from "@/components/event-parcel";
 import { CartButton } from "@/components/ingredient-cart";
 import { ARCH, MainButton } from "@/components/reise-reveal";
@@ -14,7 +15,7 @@ import { Rays, RevealObject, RevealWave } from "@/components/reise-reveal-scenes
 import { Burst, CountUp, MetaLine, ease } from "@/components/reise-ui";
 import { useBackDismiss } from "@/lib/back-dismiss";
 import { SceneKey } from "@/lib/enthuellung";
-import { DropItem, JudgedDish, formatAmount } from "@/lib/events";
+import { DropItem, JudgedDish, Opener, formatAmount } from "@/lib/events";
 import { celebrate, pop, success, thud, tick } from "@/lib/haptics";
 import { useOverlayFocus } from "@/lib/overlay-focus";
 
@@ -54,15 +55,16 @@ const WHAT_HANDICAPS_DO: Record<string, string> = {
 };
 
 /** Ein Päckchen auspacken: am Band ziehen → die Schleife geht auf, der Deckel fliegt → jede Zutat steigt einzeln heraus.
- *  viewing: aus dem Regal noch einmal in die Hand genommen, also ohne Päckchen. cart: der Einkaufskorb neben dem großen Knopf. */
-export function Unpack({ items, teaser, day, tone, index, label, viewing = false, cart, onDone, onClose }: {
-    items: DropItem[]; teaser: string | null; day: string; tone: string; index: number; label: string; viewing?: boolean;
+ *  opener: Statt des Päckchens steht der Gegenstand des Events da. viewing: aus dem Regal noch einmal in die Hand genommen, also ohne Päckchen. cart: der Einkaufskorb neben dem großen Knopf. */
+export function Unpack({ items, teaser, day, tone, index, label, opener, viewing = false, cart, onDone, onClose }: {
+    items: DropItem[]; teaser: string | null; day: string; tone: string; index: number; label: string; opener?: Opener | null; viewing?: boolean;
     cart?: { has: (position: number) => boolean; add: (position: number) => void }; onDone: () => void; onClose: () => void;
 }) {
     const reduceMotion = useReducedMotion();
     const [open, setOpen] = useState(viewing);
     const [at, setAt] = useState(viewing ? 0 : -1);  // -1: das Päckchen steht noch da
     const [pulling, setPulling] = useState(false);
+    const [auto, setAuto] = useState(false);
     const [unit, setUnit] = useState(1);
     const pull = useMotionValue(0);
     const drift = useMotionValue(0);
@@ -86,10 +88,11 @@ export function Unpack({ items, teaser, day, tone, index, label, viewing = false
     });
     useEffect(() => {
         if (!open || at >= 0) return;
-        const timer = window.setTimeout(() => { celebrate(); setAt(0); }, reduceMotion ? 50 : 720);
+        const timer = window.setTimeout(() => { celebrate(); setAt(0); }, reduceMotion ? 50 : opener?.opening === "launch" ? 1300 : 760);
         return () => window.clearTimeout(timer);
-    }, [open, at, reduceMotion]);
+    }, [open, at, reduceMotion, opener]);
 
+    const openUp = useCallback(() => setOpen(true), []);
     function down(event: PointerEvent<HTMLDivElement>) {
         if (open) return;
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -117,26 +120,31 @@ export function Unpack({ items, teaser, day, tone, index, label, viewing = false
     /** Ohne Geste (Tastatur, Knopf): Das Band zieht sich selbst. */
     function pullForMe() {
         if (open || grab.current) return;
+        if (opener) { setAuto(true); setPulling(true); return; }
         grab.current = { x: 0, y: 0, time: 0, notch: 0 };
         setPulling(true);
         animate(pull, FULL_PULL, { duration: reduceMotion ? 0 : 0.65, ease: "easeIn" });
     }
 
     const last = at >= items.length - 1;
-    return <ShowStage label={`Päckchen vom ${day}`} tone={tone} onClose={onClose}>
+    return <ShowStage label={`${opener?.yours ?? "Dein Päckchen"} für ${day}`} tone={tone} onClose={onClose}>
         <AnimatePresence>
             {at < 0 && <motion.div key="parcel" className="absolute inset-0 flex flex-col px-6 pt-[calc(4.5rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]" exit={{ opacity: 0, transition: { duration: 0.25 } }}>
                 <motion.div className="text-center" animate={{ opacity: open ? 0 : 1 }} transition={{ duration: 0.2 }}>
-                    <h2 className="font-display text-[2.1rem] leading-[1.08] font-semibold text-balance">Dein Päckchen für {day}</h2>
-                    <p className="mt-2 text-[15px] leading-6 text-r-muted">{pulling ? "Weiter …" : "Zieh das Band nach unten."}</p>
+                    <h2 className="font-display text-[2.1rem] leading-[1.08] font-semibold text-balance">{opener?.yours ?? "Dein Päckchen"} für {day}</h2>
+                    <p className="mt-2 text-[15px] leading-6 text-r-muted">{opener ? opener.gesture : pulling ? "Weiter …" : "Zieh das Band nach unten."}</p>
                 </motion.div>
-                <div className="relative grid min-h-0 flex-1 touch-none place-items-center" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+                {opener ? <div className="relative grid min-h-0 flex-1 place-items-center">
+                    <motion.div className="relative w-[min(82vw,46svh,380px)]" initial={reduceMotion ? false : { y: -260, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 210, damping: 17 }}>
+                        <OpenerStage opener={opener} index={index} label={label} auto={auto} onStart={setPulling} onOpen={openUp} />
+                    </motion.div>
+                </div> : <div className="relative grid min-h-0 flex-1 touch-none place-items-center" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
                     <motion.div ref={stage} className="relative aspect-square w-[min(78vw,44svh,360px)]" initial={reduceMotion ? false : { y: -260, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 210, damping: 17 }}>
                         {open && !reduceMotion && <motion.span aria-hidden="true" className="absolute bottom-[52%] left-1/2 block h-[80svh] w-[150%] -translate-x-1/2" style={{ background: `linear-gradient(to top, rgba(255,226,150,0.95), color-mix(in oklab, ${tone} 40%, rgba(255,236,190,0.35)) 40%, transparent)`, clipPath: "polygon(36% 100%, 64% 100%, 100% 0, 0 0)", transformOrigin: "50% 100%" }} initial={{ opacity: 0, scaleY: 0.2 }} animate={{ opacity: 1, scaleY: 1 }} transition={{ duration: 0.45, delay: 0.15, ease }} />}
                         <Parcel tone={tone} index={index} label={label} pull={pull} drift={drift} unit={unit} open={open} inviting={!pulling && !open} />
                         {open && !reduceMotion && <Burst colors={["#ffd458", "#fff3cf", tone, "#f0b429"]} count={26} distance={230} />}
                     </motion.div>
-                </div>
+                </div>}
                 <motion.div className="flex min-h-14 shrink-0 justify-center" animate={{ opacity: open || pulling ? 0 : 1 }}>
                     <button type="button" onClick={pullForMe} disabled={open || pulling} className="min-h-12 rounded-full px-6 text-[15px] font-semibold text-r-muted transition active:scale-95">Für mich öffnen</button>
                 </motion.div>

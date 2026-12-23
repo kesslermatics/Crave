@@ -33,6 +33,7 @@ from app.auth import get_current_user, require_admin
 from app.config import get_settings
 from app.db import get_session, get_session_factory
 from app.handicaps import CATALOG, GOOD_COP_RULE, TwoTips, black_hole_pick, build_display, choose_handicaps, cook_view, disguise, plan_event_handicaps, public_item, three_words, tip_rules
+from app.event_opener import make_opener
 from app.models import Event, EventDrop, EventGuess, EventRecipe, EventSubmission, EventTip, IngredientImage, TeamSetting, User
 from app.thumbnails import make_thumbnail
 from app.models import Recipe
@@ -146,6 +147,13 @@ class EventCreate(BaseModel):
         if days > MAX_EVENT_DAYS:
             raise ValueError(f"Ein Event darf höchstens {MAX_EVENT_DAYS} Tage dauern.")
         return self
+
+
+class OpenerRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    theme: str = Field(default="", max_length=1_500)
+    cook_date: date
+    used: list[str] = Field(default_factory=list, max_length=20)
 
 
 class TipRequest(BaseModel):
@@ -650,6 +658,15 @@ async def create_event(request: EventCreate, background: BackgroundTasks, sessio
     await session.commit()
     background.add_task(run_generation, event.id, request.ideas)
     return {"id": str(event.id)}
+
+
+@admin_router.post("/events/opener")
+async def try_opener(request: OpenerRequest, _: User = Depends(require_admin)) -> dict[str, Any]:
+    """Tries out what the ingredients of such an event would be hidden in. Nothing is stored."""
+    opener = await make_opener(request.title.strip(), request.theme.strip(), request.cook_date, request.used)
+    if opener is None:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Das hat nicht geklappt. Im echten Event käme jetzt das Päckchen. Versuch es noch einmal.")
+    return opener
 
 
 @admin_router.get("/events")

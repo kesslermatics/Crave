@@ -14,9 +14,15 @@ export type EventGuessing = {
     mine: Record<string, string>; submitted: string[]; complete: string[]; bonus: number;
     results: { recipe_id: string; email: string; is_me: boolean; guess: string; correct: boolean | null; reason: string | null }[];
 };
+/** Worin die Zutaten eines Events stecken (backend/app/event_opener.py): pro Event ausgedacht und gemalt. null: das Päckchen. */
+export type Opener = {
+    name: string; yours: string; opening: "crack" | "lid" | "launch" | "tear" | "burst"; button: string; gesture: string; next_day: string;
+    particles: "confetti" | "sparks" | "feathers" | "leaves" | "petals" | "snow" | "steam" | "stars" | "paper" | "coins"; color: string; image_data: string;
+};
 export type EventPhase = "cooking" | "judging" | "judged" | "finished";
 export type EventTip = { email: string; question: string; answer: string; truth: number | null; created_at: string };
 export type EventDetail = {
+    opener?: Opener | null;
     id: string; title: string; theme: string; status: "generating" | "active" | "failed"; progress: string; images_pending: boolean; is_creator: boolean; server_now: string;
     guessing: EventGuessing | null;
     /** Client-side only: server clock minus device clock, set when the event is loaded. */

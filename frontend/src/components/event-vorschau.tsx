@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "framer-motion";
-import { Check, ChevronLeft, LoaderCircle, RotateCcw, ScrollText, ShoppingBasket } from "lucide-react";
+import { Check, ChevronLeft, LoaderCircle, RotateCcw, ScrollText, SendHorizontal, ShoppingBasket } from "lucide-react";
 
 import { Chat, DishPage, DishState, KitchenDish, KitchenTable } from "@/components/event-kitchen";
+import { OpenerStill, Pedestal } from "@/components/event-opener";
 import { ParcelStill } from "@/components/event-parcel";
 import { DishNight, ItemArch, JuryPhoto, JuryShow, NightDish, NightGuess, PenaltyTotal, Unpack } from "@/components/event-show";
 import { day, playerName, plural } from "@/components/event-stage";
@@ -13,10 +14,10 @@ import { HandicapName } from "@/components/handicap-visual";
 import { CartButton } from "@/components/ingredient-cart";
 import { ARCH, MainButton } from "@/components/reise-reveal";
 import { RevealObject } from "@/components/reise-reveal-scenes";
-import { MetaLine, Point, cssVars, ease, tint } from "@/components/reise-ui";
+import { CyclingLine, MetaLine, Point, cssVars, ease, tint } from "@/components/reise-ui";
 import { Toast, useToast } from "@/components/toast";
 import { SceneKey } from "@/lib/enthuellung";
-import { Drop, DropItem, EventDetail, EventSummary, eventApi, formatAmount } from "@/lib/events";
+import { Drop, DropItem, EventDetail, EventSummary, Opener, eventApi, formatAmount } from "@/lib/events";
 import { pop, success, tick } from "@/lib/haptics";
 import { reiseApi } from "@/lib/reise-api";
 
@@ -126,7 +127,8 @@ export function EventVorschau() {
         if (meta) meta.content = "#15110d";
         return () => { if (meta && before) meta.content = before; };
     }, []);
-    const tone = show?.tone ?? TONES[1];
+    const [opener, setOpener] = useState<Opener | null>(null);
+    const tone = opener?.color ?? show?.tone ?? TONES[1];
     return <MotionConfig reducedMotion="user">
         <main className="reise relative min-h-dvh flex-1 bg-r-bg text-r-ink" style={cssVars({ "--r-accent": tone })}>
             <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[70svh]" style={{ background: `radial-gradient(ellipse 100% 70% at 50% 0%, ${tint(tone, 38)}, transparent 75%)` }} />
@@ -141,7 +143,7 @@ export function EventVorschau() {
                 {error ? <p role="alert" className="mt-20 text-center text-[15px]">{error}</p>
                     : show === undefined ? <div className="grid h-[60svh] place-items-center"><LoaderCircle size={28} className="animate-spin text-r-accent" aria-label="Lädt" /></div>
                         : show === null ? <p className="mt-20 text-center text-[15px] leading-6 text-r-muted">Für die Vorschau braucht es ein abgeschlossenes Event oder ein paar Zutaten in der Reise.</p>
-                            : part === "parcels" ? <Parcels key={`parcels-${round}`} show={show} onCook={() => { setPart("kitchen"); window.scrollTo({ top: 0 }); }} /> : <Kitchen key={`kitchen-${round}`} show={show} />}
+                            : part === "parcels" ? <><TryOpener opener={opener} onOpener={(next) => { setOpener(next); setRound(round + 1); }} /><Parcels key={`parcels-${round}`} show={{ ...show, tone }} opener={opener} onCook={() => { setPart("kitchen"); window.scrollTo({ top: 0 }); }} /></> : <Kitchen key={`kitchen-${round}`} show={{ ...show, tone }} />}
             </div>
         </main>
     </MotionConfig>;
@@ -154,9 +156,43 @@ function Title({ children, meta }: { children: string; meta: string[] }) {
     </header>;
 }
 
+/* ---------------------------------------------------------------- Nur in der Vorschau: einen Anlass eintippen, die KI denkt sich etwas aus */
+
+const OCCASIONS = [{ title: "Osterbrunch", date: "2027-03-28" }, { title: "Silvester", date: "2026-12-31" }, { title: "Einfach Abendessen", date: "2027-01-13" }];
+const INVENTING = ["Die KI denkt sich etwas aus …", "Das Bild wird gemalt …", "Gleich steht es auf dem Podest …"] as const;
+
+function TryOpener({ opener, onOpener }: { opener: Opener | null; onOpener: (opener: Opener | null) => void }) {
+    const [text, setText] = useState("");
+    const [busy, setBusy] = useState("");
+    const [error, setError] = useState("");
+    const used = useRef<string[]>([]);
+    async function invent(title: string, date?: string) {
+        if (busy || title.trim().length < 3) return;
+        tick(); setBusy(title); setError("");
+        try {
+            const next = await eventApi<Opener>("/admin/events/opener", { method: "POST", body: { title: title.trim(), theme: title.trim(), cook_date: date ?? new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10), used: used.current.slice(-8) } });
+            used.current.push(next.name);
+            success(); setText(""); onOpener(next);
+        } catch (caught) { setError((caught as Error).message); } finally { setBusy(""); }
+    }
+    function submit(event: FormEvent) { event.preventDefault(); void invent(text); }
+    return <section className="mt-2 border-y border-r-line/70 py-3" aria-label="Anlass ausprobieren">
+        {busy ? <div className="flex min-h-[5.75rem] flex-col items-center justify-center gap-2 text-center" role="status"><LoaderCircle size={22} className="animate-spin text-r-accent" aria-hidden="true" /><CyclingLine lines={INVENTING} every={6000} className="text-[15px] text-r-muted" /></div> : <>
+            <form onSubmit={submit} className="flex items-center gap-2">
+                <input value={text} onChange={(event) => setText(event.target.value)} maxLength={200} placeholder="Welcher Anlass?" aria-label="Anlass für ein Event" enterKeyHint="go" className="h-12 min-w-0 flex-1 rounded-full border border-r-line bg-r-surface px-5 text-base text-r-ink outline-none placeholder:text-r-muted/70 focus:border-r-accent" />
+                <button type="submit" disabled={text.trim().length < 3} aria-label="Ausdenken lassen" className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-r-accent text-r-on-accent transition active:scale-90 disabled:opacity-40"><SendHorizontal size={18} aria-hidden="true" /></button>
+            </form>
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 text-sm text-r-muted">{opener
+                ? <><span className="py-2.5 text-r-ink">{opener.name}</span><button type="button" onClick={() => { tick(); onOpener(null); }} className="min-h-11 underline decoration-r-line underline-offset-4">Zurück zum Päckchen</button></>
+                : OCCASIONS.map((occasion) => <button key={occasion.title} type="button" onClick={() => void invent(occasion.title, occasion.date)} className="min-h-11 underline decoration-r-line underline-offset-4 active:opacity-60">{occasion.title}</button>)}</div>
+        </>}
+        {error && <p role="alert" className="pb-1 text-sm leading-5 text-r-exam">{error}</p>}
+    </section>;
+}
+
 /* ---------------------------------------------------------------- Die Päckchen-Tage */
 
-function Parcels({ show, onCook }: { show: Show; onCook: () => void }) {
+function Parcels({ show, opener, onCook }: { show: Show; opener: Opener | null; onCook: () => void }) {
     const reduceMotion = useReducedMotion();
     const { drops, todayIndex, tone } = show;
     const [opened, setOpened] = useState(false);
@@ -186,15 +222,15 @@ function Parcels({ show, onCook }: { show: Show; onCook: () => void }) {
         <Title meta={[`Tag ${todayIndex + 1} von ${drops.length}`, daysLeft === 1 ? "Morgen wird gekocht" : `Noch ${daysLeft} Tage bis zum Kochtag`]}>{show.title}</Title>
         <AnimatePresence initial={false}>
             {!opened && <motion.section key="today" className="-mx-5 overflow-hidden px-5" exit={{ height: 0, opacity: 0, transition: { duration: 0.5, ease } }} aria-label="Dein heutiges Päckchen">
-                <button type="button" onClick={unwrap} aria-label={`Päckchen für ${weekday} auspacken`} className="relative mx-auto mt-3 block h-[min(40svh,330px)] w-full outline-none">
+                <button type="button" onClick={unwrap} aria-label={opener ? `${opener.button}, für ${weekday}` : `Päckchen für ${weekday} auspacken`} className="relative mx-auto mt-3 block h-[min(40svh,330px)] w-full outline-none">
                     <span aria-hidden="true" className="absolute inset-x-0 top-0 mx-auto h-full max-w-md opacity-50" style={{ background: `linear-gradient(to bottom, transparent, color-mix(in oklab, ${tone} 30%, rgba(255,240,205,0.6)) 22%, rgba(255,236,200,0.05) 85%, transparent)`, clipPath: "polygon(42% 0, 58% 0, 88% 100%, 12% 100%)" }} />
-                    <span aria-hidden="true" className="absolute bottom-3 left-1/2 block h-16 w-56 -translate-x-1/2"><span className="absolute inset-x-0 bottom-0 h-11 rounded-b-[50%] bg-linear-to-r from-[#8d775a] via-[#efe0c4] to-[#6d5a42]" style={{ borderRadius: "0 0 50% 50% / 0 0 60% 60%" }} /><span className="absolute inset-x-0 top-1 h-9 rounded-[50%] bg-[#f8efdc]" /></span>
-                    <motion.span className="absolute bottom-9 left-1/2 -ml-[6.5rem] block h-52 w-52 origin-bottom" animate={reduceMotion ? undefined : { rotate: [0, -3.5, 3, -1.5, 0], y: [0, -5, 0, -2, 0] }} transition={{ duration: 0.8, repeat: Infinity, repeatDelay: 2.2 }}><ParcelStill tone={tone} index={todayIndex} label={dateLabel(today)} className="h-full w-full drop-shadow-[0_18px_16px_rgba(0,0,0,0.4)]" /></motion.span>
+                    <span className="absolute bottom-3 left-1/2 -ml-36 block h-72 w-72"><Pedestal /></span>
+                    <motion.span className="absolute bottom-9 left-1/2 -ml-[6.5rem] block h-52 w-52 origin-bottom" animate={reduceMotion ? undefined : { rotate: [0, -3.5, 3, -1.5, 0], y: [0, -5, 0, -2, 0] }} transition={{ duration: 0.8, repeat: Infinity, repeatDelay: 2.2 }}>{opener ? <OpenerStill opener={opener} index={todayIndex} label={dateLabel(today)} className="w-full text-[1.45rem] drop-shadow-[0_14px_14px_rgba(0,0,0,0.4)]" /> : <ParcelStill tone={tone} index={todayIndex} label={dateLabel(today)} className="h-full w-full drop-shadow-[0_18px_16px_rgba(0,0,0,0.4)]" />}</motion.span>
                 </button>
-                <div className="-mx-5 flex justify-center px-8 pt-4 pb-10"><MainButton glow onClick={unwrap}>Jetzt auspacken</MainButton></div>
+                <div className="-mx-5 flex justify-center px-8 pt-4 pb-10"><MainButton glow onClick={unwrap}>{opener?.button ?? "Jetzt auspacken"}</MainButton></div>
             </motion.section>}
         </AnimatePresence>
-        {opened && <motion.p className="mt-5 text-center font-display text-[1.3rem] leading-snug text-balance" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4, duration: 0.5, ease }}>{todayIndex === drops.length - 1 ? "Alles ausgepackt. Morgen wird gekocht." : "Um Mitternacht steht das nächste Päckchen da."}</motion.p>}
+        {opened && <motion.p className="mt-5 text-center font-display text-[1.3rem] leading-snug text-balance" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4, duration: 0.5, ease }}>{todayIndex === drops.length - 1 ? "Alles ausgepackt. Morgen wird gekocht." : opener?.next_day ?? "Um Mitternacht steht das nächste Päckchen da."}</motion.p>}
 
         <section className={opened ? "mt-9" : "mt-1"} aria-labelledby="shelf-title">
             <div className="flex min-h-11 items-center justify-between gap-3">
@@ -204,7 +240,7 @@ function Parcels({ show, onCook }: { show: Show; onCook: () => void }) {
                 </button>}
             </div>
             <div className="mt-4 space-y-6">{rows.map((row, position) => <div key={position}>
-                <div className="grid grid-cols-3 items-end gap-x-4 px-3">{row.map((spot) => <Place key={spot.key} spot={spot} tone={tone} when={spot.drop ? day(spot.drop.date, { weekday: "long", day: "numeric", month: "long" }) : ""} label={spot.drop ? dateLabel(spot.drop) : ""} fresh={opened && spot.index === todayIndex}
+                <div className="grid grid-cols-3 items-end gap-x-4 px-3">{row.map((spot) => <Place key={spot.key} spot={spot} opener={opener} tone={tone} when={spot.drop ? day(spot.drop.date, { weekday: "long", day: "numeric", month: "long" }) : ""} label={spot.drop ? dateLabel(spot.drop) : ""} fresh={opened && spot.index === todayIndex}
                     carted={carted.has(spot.key)} onCart={() => toCart([spot])} onOpen={() => { tick(); if (spot.kind === "cook") onCook(); else setOpen(spot); }} />)}</div>
                 <span aria-hidden="true" className="block h-3 rounded-[3px] bg-linear-to-b from-[#b98350] to-[#5f3c1e] shadow-[0_12px_18px_-8px_rgba(0,0,0,0.7)]" />
                 <div className="mt-2 grid grid-cols-3 gap-x-2 px-1 text-center text-sm leading-[1.2rem]">{row.map((spot) => <span key={spot.key} lang="de" className="min-w-0 px-1 break-words hyphens-auto">
@@ -230,7 +266,7 @@ function Parcels({ show, onCook }: { show: Show; onCook: () => void }) {
         </section>}
 
         <AnimatePresence>
-            {open?.drop && <Unpack key={open.key} items={viewing ? open.item ? [open.item] : [] : open.drop.items ?? []} teaser={open.drop.teaser ?? null} day={day(open.drop.date, { weekday: "long" })} tone={tone} index={open.index} label={dateLabel(open.drop)} viewing={viewing}
+            {open?.drop && <Unpack key={open.key} items={viewing ? open.item ? [open.item] : [] : open.drop.items ?? []} teaser={open.drop.teaser ?? null} day={day(open.drop.date, { weekday: "long" })} tone={tone} index={open.index} label={dateLabel(open.drop)} opener={opener} viewing={viewing}
                 cart={{ has: (position) => carted.has(viewing ? open.key : itemKey(open.index, position)), add: (position) => { const item = viewing ? open.item : open.drop?.items?.[position]; if (item) toCart([{ key: viewing ? open.key : itemKey(open.index, position), item }]); } }}
                 onClose={() => setOpen(null)} onDone={() => { if (!viewing) { setOpened(true); window.setTimeout(pop, 700); } setOpen(null); }} />}
         </AnimatePresence>
@@ -253,10 +289,10 @@ function spotsOf(drops: Drop[], todayIndex: number, opened: boolean): Spot[] {
     return [...spots, { key: "cook", kind: "cook", index: drops.length }];
 }
 
-function Place({ spot, tone, when, label, fresh, carted, onCart, onOpen }: { spot: Spot; tone: string; when: string; label: string; fresh: boolean; carted: boolean; onCart: () => void; onOpen: () => void }) {
+function Place({ spot, opener, tone, when, label, fresh, carted, onCart, onOpen }: { spot: Spot; opener: Opener | null; tone: string; when: string; label: string; fresh: boolean; carted: boolean; onCart: () => void; onOpen: () => void }) {
     if (spot.kind === "cook") return <button type="button" onClick={onOpen} aria-label="Kochtag" className="relative block aspect-[5/6] w-full transition active:scale-95"><span aria-hidden="true" className="absolute inset-2 rounded-full bg-r-gold/30 blur-xl" /><span className="absolute inset-x-0 bottom-0 block aspect-square"><RevealObject scene="golden" heat={0} open={false} tone={tone} /></span></button>;
-    if (spot.kind === "locked") return <span role="img" aria-label={`${when}, noch verpackt`} className="flex aspect-[5/6] w-full items-end"><ParcelStill tone={tone} index={spot.index} label={label} className="block w-full brightness-[0.62] saturate-[0.8]" /></span>;
-    if (spot.kind === "today") return <button type="button" onClick={onOpen} aria-label={`Päckchen vom ${when} auspacken`} className={`relative block aspect-[5/6] w-full border-2 border-b-0 border-dashed border-r-accent/70 transition active:scale-95 ${ARCH}`} style={{ background: `radial-gradient(ellipse at 50% 100%, color-mix(in oklab, ${tone} 38%, transparent), transparent 72%)` }}><motion.span aria-hidden="true" className={`absolute inset-0 ${ARCH}`} style={{ boxShadow: `0 0 26px -2px ${tone}` }} animate={{ opacity: [0.25, 0.9, 0.25] }} transition={{ duration: 2.2, repeat: Infinity }} /></button>;
+    if (spot.kind === "locked") return <span role="img" aria-label={`${when}, noch verschlossen`} className="flex aspect-[5/6] w-full items-end">{opener ? <OpenerStill opener={opener} index={spot.index} label={label} className="w-full text-[0.95rem] brightness-[0.62] saturate-[0.8]" /> : <ParcelStill tone={tone} index={spot.index} label={label} className="block w-full brightness-[0.62] saturate-[0.8]" />}</span>;
+    if (spot.kind === "today") return <button type="button" onClick={onOpen} aria-label={`${opener?.button ?? "Päckchen auspacken"}, ${when}`} className={`relative block aspect-[5/6] w-full border-2 border-b-0 border-dashed border-r-accent/70 transition active:scale-95 ${ARCH}`} style={{ background: `radial-gradient(ellipse at 50% 100%, color-mix(in oklab, ${tone} 38%, transparent), transparent 72%)` }}><motion.span aria-hidden="true" className={`absolute inset-0 ${ARCH}`} style={{ boxShadow: `0 0 26px -2px ${tone}` }} animate={{ opacity: [0.25, 0.9, 0.25] }} transition={{ duration: 2.2, repeat: Infinity }} /></button>;
     const position = Number(spot.key.split("-")[1] ?? 0);
     return <motion.div className="relative aspect-[5/6] w-full origin-bottom" initial={fresh ? { y: -90, scale: 1.25, opacity: 0 } : false} animate={{ y: 0, scale: 1, opacity: 1 }} transition={{ delay: fresh ? 0.45 + position * 0.14 : 0, type: "spring", stiffness: 320, damping: 17 }}>
         <motion.button type="button" onClick={onOpen} whileTap={{ scale: 0.95 }} aria-label={spot.item ? `${spot.item.name} groß ansehen` : `Hinweis vom ${when} ansehen`} className={`block h-full w-full ${ARCH}`}>
