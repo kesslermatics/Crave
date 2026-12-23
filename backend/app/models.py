@@ -165,6 +165,16 @@ class Event(Base):
     participants: Mapped[list[User]] = relationship(secondary=event_participants, lazy="selectin")
 
 
+class EventOpener(Base):
+    """What the daily ingredients of an event are hidden in (event_opener.py). A table of its own, because the picture is
+    big and only the event page needs it. No row: the event uses the parcel."""
+    __tablename__ = "event_openers"
+
+    event_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("events.id", ondelete="CASCADE"), primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    data: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
+
+
 class EventRecipe(Base):
     __tablename__ = "event_recipes"
 
@@ -175,6 +185,10 @@ class EventRecipe(Base):
     # Full RecipeCreate JSON (without image). Instructions are stored but never sent to players.
     recipe: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
     image_data: Mapped[str | None] = mapped_column(Text)
+    # Small version for the list of past events; made when it is first needed.
+    thumbnail_data: Mapped[str | None] = mapped_column(Text)
+    # What the dish hides behind until it is revealed: pot, oven, cloche … (zutaten.choose_scene).
+    scene: Mapped[str | None] = mapped_column(String(16))
     # Every dish has its own jury: cooking -> judging -> judged, with its own verdict and penalty points.
     jury_phase: Mapped[str] = mapped_column(String(16), nullable=False, default="cooking", server_default="cooking")
     verdict: Mapped[dict[str, object] | None] = mapped_column(JSONB)
@@ -203,6 +217,8 @@ class EventTip(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     event_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    # The dish the question was asked at. Older tips belong to the whole event.
+    event_recipe_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("event_recipes.id", ondelete="CASCADE"))
     question: Mapped[str] = mapped_column(Text, nullable=False)
     answer: Mapped[str] = mapped_column(Text, nullable=False)
     # Good Cop, Bad Cop: {"truth": 1|2}, revealed after the event.

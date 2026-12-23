@@ -64,8 +64,10 @@ async def initialize_database() -> None:
         ):
             await connection.execute(text(f"ALTER TABLE events ADD COLUMN IF NOT EXISTS {column}"))
         await connection.execute(text("ALTER TABLE event_tips ADD COLUMN IF NOT EXISTS meta JSONB"))
+        # Every dish has its own page: its own questions, its own cover before the reveal.
+        await connection.execute(text("ALTER TABLE event_tips ADD COLUMN IF NOT EXISTS event_recipe_id UUID REFERENCES event_recipes(id) ON DELETE CASCADE"))
         # Per-dish jury (the jury used to judge all dishes of an event at once).
-        for column in ("jury_phase VARCHAR(16) NOT NULL DEFAULT 'cooking'", "verdict JSONB", "jury_error TEXT"):
+        for column in ("jury_phase VARCHAR(16) NOT NULL DEFAULT 'cooking'", "verdict JSONB", "jury_error TEXT", "scene VARCHAR(16)", "thumbnail_data TEXT"):
             await connection.execute(text(f"ALTER TABLE event_recipes ADD COLUMN IF NOT EXISTS {column}"))
         # Events judged the old way: copy each dish's part of the event verdict onto the dish.
         await connection.execute(text(
