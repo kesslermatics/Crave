@@ -16,7 +16,7 @@ export type RevealDish = { title: string; description: string; minutes: number; 
 const stageLight = (tone: string) => `radial-gradient(ellipse 90% 62% at 50% 34%, color-mix(in oklab, ${tone} 46%, #150e09) 0%, #100b08 74%)`;
 
 /** Der eine große Knopf unten. */
-function MainButton({ children, onClick, glow = false }: { children: ReactNode; onClick: () => void; glow?: boolean }) {
+export function MainButton({ children, onClick, glow = false }: { children: ReactNode; onClick: () => void; glow?: boolean }) {
     const reduceMotion = useReducedMotion();
     return <motion.button type="button" onClick={onClick} whileTap={{ scale: 0.96 }} initial={reduceMotion ? false : { opacity: 0, y: 18, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 10, transition: { duration: 0.15 } }} transition={{ type: "spring", stiffness: 320, damping: 24 }}
