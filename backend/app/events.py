@@ -152,7 +152,7 @@ class EventCreate(BaseModel):
 class OpenerRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     theme: str = Field(default="", max_length=1_500)
-    cook_date: date
+    cook_date: date | None = None
     used: list[str] = Field(default_factory=list, max_length=20)
 
 

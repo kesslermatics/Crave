@@ -128,6 +128,7 @@ export function EventVorschau() {
         return () => { if (meta && before) meta.content = before; };
     }, []);
     const [opener, setOpener] = useState<Opener | null>(null);
+    const [occasion, setOccasion] = useState("");
     const tone = opener?.color ?? show?.tone ?? TONES[1];
     return <MotionConfig reducedMotion="user">
         <main className="reise relative min-h-dvh flex-1 bg-r-bg text-r-ink" style={cssVars({ "--r-accent": tone })}>
@@ -143,7 +144,7 @@ export function EventVorschau() {
                 {error ? <p role="alert" className="mt-20 text-center text-[15px]">{error}</p>
                     : show === undefined ? <div className="grid h-[60svh] place-items-center"><LoaderCircle size={28} className="animate-spin text-r-accent" aria-label="Lädt" /></div>
                         : show === null ? <p className="mt-20 text-center text-[15px] leading-6 text-r-muted">Für die Vorschau braucht es ein abgeschlossenes Event oder ein paar Zutaten in der Reise.</p>
-                            : part === "parcels" ? <><TryOpener opener={opener} onOpener={(next) => { setOpener(next); setRound(round + 1); }} /><Parcels key={`parcels-${round}`} show={{ ...show, tone }} opener={opener} onCook={() => { setPart("kitchen"); window.scrollTo({ top: 0 }); }} /></> : <Kitchen key={`kitchen-${round}`} show={{ ...show, tone }} />}
+                            : part === "parcels" ? <><TryOpener opener={opener} onOpener={(next, title) => { setOpener(next); setOccasion(title); setRound(round + 1); }} /><Parcels key={`parcels-${round}`} show={{ ...show, tone, title: occasion || show.title }} opener={opener} onCook={() => { setPart("kitchen"); window.scrollTo({ top: 0 }); }} /></> : <Kitchen key={`kitchen-${round}`} show={{ ...show, tone, title: occasion || show.title }} />}
             </div>
         </main>
     </MotionConfig>;
@@ -161,18 +162,20 @@ function Title({ children, meta }: { children: string; meta: string[] }) {
 const OCCASIONS = [{ title: "Osterbrunch", date: "2027-03-28" }, { title: "Silvester", date: "2026-12-31" }, { title: "Einfach Abendessen", date: "2027-01-13" }];
 const INVENTING = ["Die KI denkt sich etwas aus …", "Das Bild wird gemalt …", "Gleich steht es auf dem Podest …"] as const;
 
-function TryOpener({ opener, onOpener }: { opener: Opener | null; onOpener: (opener: Opener | null) => void }) {
+function TryOpener({ opener, onOpener }: { opener: Opener | null; onOpener: (opener: Opener | null, occasion: string) => void }) {
     const [text, setText] = useState("");
     const [busy, setBusy] = useState("");
     const [error, setError] = useState("");
-    const used = useRef<string[]>([]);
+    const used = useRef(new Map<string, string[]>());  // je Anlass: Ein zweiter Versuch bringt etwas anderes
     async function invent(title: string, date?: string) {
         if (busy || title.trim().length < 3) return;
         tick(); setBusy(title); setError("");
+        const name = title.trim(), before = used.current.get(name.toLowerCase()) ?? [];
         try {
-            const next = await eventApi<Opener>("/admin/events/opener", { method: "POST", body: { title: title.trim(), theme: title.trim(), cook_date: date ?? new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10), used: used.current.slice(-8) } });
-            used.current.push(next.name);
-            success(); setText(""); onOpener(next);
+            // Ein getippter Anlass geht ohne Datum raus: Mit einem erfundenen Tag im Dezember wurde aus Thanksgiving ein Adventskalender.
+            const next = await eventApi<Opener>("/admin/events/opener", { method: "POST", body: { title: name, cook_date: date ?? null, used: before.slice(-8) } });
+            used.current.set(name.toLowerCase(), [...before, next.name]);
+            success(); setText(""); onOpener(next, name);
         } catch (caught) { setError((caught as Error).message); } finally { setBusy(""); }
     }
     function submit(event: FormEvent) { event.preventDefault(); void invent(text); }
@@ -183,7 +186,7 @@ function TryOpener({ opener, onOpener }: { opener: Opener | null; onOpener: (ope
                 <button type="submit" disabled={text.trim().length < 3} aria-label="Ausdenken lassen" className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-r-accent text-r-on-accent transition active:scale-90 disabled:opacity-40"><SendHorizontal size={18} aria-hidden="true" /></button>
             </form>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 text-sm text-r-muted">{opener
-                ? <><span className="py-2.5 text-r-ink">{opener.name}</span><button type="button" onClick={() => { tick(); onOpener(null); }} className="min-h-11 underline decoration-r-line underline-offset-4">Zurück zum Päckchen</button></>
+                ? <><span className="py-2.5 text-r-ink">{opener.name}</span><button type="button" onClick={() => { tick(); onOpener(null, ""); }} className="min-h-11 underline decoration-r-line underline-offset-4">Zurück zum Päckchen</button></>
                 : OCCASIONS.map((occasion) => <button key={occasion.title} type="button" onClick={() => void invent(occasion.title, occasion.date)} className="min-h-11 underline decoration-r-line underline-offset-4 active:opacity-60">{occasion.title}</button>)}</div>
         </>}
         {error && <p role="alert" className="pb-1 text-sm leading-5 text-r-exam">{error}</p>}
