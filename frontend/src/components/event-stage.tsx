@@ -60,22 +60,18 @@ export function stageOf(event: Pick<EventSummary, "status" | "phase" | "is_cook_
     return { kind: "running", day: Math.min(now - start + 1, total), total, daysLeft: cook - now };
 }
 
-/** Zweiter Schritt einer folgenreichen Aktion – mit Erklärung statt Browser-Dialog. */
-export function ConfirmPanel({ title, children, confirmLabel, busyLabel, busy = false, variant = "danger", onConfirm, onCancel }: {
-    title: string; children: ReactNode; confirmLabel: string; busyLabel: string; busy?: boolean; variant?: "danger" | "light" | "dark"; onConfirm: () => void; onCancel: () => void;
+/** Zweiter Schritt vor dem Löschen – mit Erklärung statt Browser-Dialog. */
+export function ConfirmPanel({ title, children, confirmLabel, busyLabel, busy = false, onConfirm, onCancel }: {
+    title: string; children: ReactNode; confirmLabel: string; busyLabel: string; busy?: boolean; onConfirm: () => void; onCancel: () => void;
 }) {
     const id = useId();
-    const box = variant === "danger" ? "bg-red-50" : variant === "dark" ? "bg-espresso text-white" : "bg-cream/70";
-    const heading = variant === "danger" ? "text-red-900" : variant === "dark" ? "text-white" : "text-espresso";
-    const body = variant === "danger" ? "text-red-800" : variant === "dark" ? "text-white/75" : "text-bark";
-    const confirm = variant === "danger" ? "bg-red-600 text-white" : variant === "dark" ? "bg-saffron text-espresso" : "bg-espresso text-white";
     return <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.25, ease }}
-        role="alertdialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-text`} className={`rounded-[1.75rem] p-5 ${box}`}>
-        <p id={`${id}-title`} className={`font-semibold ${heading}`}>{title}</p>
-        <p id={`${id}-text`} className={`mt-1 text-sm leading-6 ${body}`}>{children}</p>
+        role="alertdialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-text`} className="rounded-[1.75rem] bg-red-50 p-5">
+        <p id={`${id}-title`} className="font-semibold text-red-900">{title}</p>
+        <p id={`${id}-text`} className="mt-1 text-sm leading-6 text-red-800">{children}</p>
         <div className="mt-4 grid grid-cols-2 gap-2">
             <button type="button" onClick={onCancel} disabled={busy} autoFocus className="min-h-11 rounded-full bg-white text-sm font-semibold text-espresso ring-1 ring-espresso/10 transition active:scale-95">Abbrechen</button>
-            <button type="button" onClick={onConfirm} disabled={busy} className={`min-h-11 rounded-full text-sm font-semibold transition active:scale-95 disabled:opacity-60 ${confirm}`}>{busy ? busyLabel : confirmLabel}</button>
+            <button type="button" onClick={onConfirm} disabled={busy} className="min-h-11 rounded-full bg-red-600 text-sm font-semibold text-white transition active:scale-95 disabled:opacity-60">{busy ? busyLabel : confirmLabel}</button>
         </div>
     </motion.div>;
 }

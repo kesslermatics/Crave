@@ -3,11 +3,8 @@
 import { useEffect, useState } from "react";
 import { eventApi } from "@/lib/events";
 
-export const TIER_STYLE: Record<string, string> = {
-    light: "bg-[color-mix(in_srgb,var(--color-saffron)_30%,white)] text-espresso",
-    medium: "bg-orange-100 text-orange-800",
-    heavy: "bg-red-100 text-red-700",
-};
+/** Die Farbe jeder Stufe, von Gold über Orange nach Rot. */
+export const TIER_TONE: Record<string, string> = { light: "#f2c14b", medium: "#f3904a", heavy: "#f0696b" };
 
 // AI-generated icons, loaded once per page session and shared by every HandicapIcon.
 let cache: Record<string, string> | null = null;
@@ -36,9 +33,9 @@ function useHandicapIcons() {
 }
 
 /** Generated icon; until it exists, a tier-coloured placeholder with the first letter of the title. */
-export function HandicapIcon({ id, tier, title = "", size = 18, className = "h-10 w-10" }: { id: string; tier: string; title?: string; size?: number; className?: string }) {
+export function HandicapIcon({ id, tier, title = "", size = 18, className = "h-10 w-10", shape = "rounded-2xl" }: { id: string; tier: string; title?: string; size?: number; className?: string; shape?: string }) {
     const src = useHandicapIcons()[id];
     return src
-        ? <img src={src} alt="" aria-hidden="true" className={`${className} shrink-0 rounded-2xl object-cover`} />
-        : <span className={`${className} grid shrink-0 place-items-center rounded-2xl font-bold ${TIER_STYLE[tier] ?? TIER_STYLE.heavy}`} style={{ fontSize: size }} aria-hidden="true">{title.replace(/^(Der|Die|Das)\s+/, "").charAt(0) || "?"}</span>;
+        ? <img src={src} alt="" aria-hidden="true" draggable={false} className={`${className} ${shape} shrink-0 object-cover`} />
+        : <span className={`${className} ${shape} grid shrink-0 place-items-center font-display font-semibold`} style={{ fontSize: size, color: TIER_TONE[tier] ?? TIER_TONE.heavy, background: `radial-gradient(circle at 50% 30%, color-mix(in oklab, ${TIER_TONE[tier] ?? TIER_TONE.heavy} 38%, #231c15), #231c15 80%)` }} aria-hidden="true">{title.replace(/^(Der|Die|Das)\s+/, "").charAt(0) || "?"}</span>;
 }

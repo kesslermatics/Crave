@@ -15,9 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user, is_admin, require_admin
 from app.db import get_session, get_session_factory
-from app.events import generate_image_data
+from app.events import generate_image_data, image_map, ingredient_key, small_images
 from app.handicaps import CATALOG
-from app.models import HandicapIconImage, User
+from app.models import HandicapIconImage, IngredientAlias, User
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["handicap-icons"])
@@ -62,6 +62,15 @@ MOTIFS: dict[str, str] = {
     "dreifach_saboteur": "three cartoon bombs with lit fuses sitting in a mixing bowl",
     "prozente": "a pie chart made of a real pie with slices of different sizes",
     "paralleles_universum": "a casserole dish reflected in a portal as a fancy dessert",
+}
+
+
+# The ingredients of the demonstrations in the shop (frontend: handicap-demo.tsx), each with other spellings the library may use.
+EXAMPLE_INGREDIENTS: dict[str, tuple[str, ...]] = {
+    "Tomate": ("Tomaten",), "Äpfel": ("Apfel",), "Butter": (), "Currypaste": ("Rote Currypaste",), "Eier": ("Ei",), "Hähnchenbrust": ("Hähnchenbrustfilet",),
+    "Kartoffeln": ("Kartoffel", "Festkochende Kartoffeln"), "Käse": ("Geriebener Käse", "Gouda", "Bergkäse"), "Kokosmilch": (), "Kokosraspel": (), "Mehl": ("Weizenmehl",),
+    "Milch": ("Vollmilch",), "Nudeln": ("Spaghetti", "Pasta"), "Reis": ("Basmatireis",), "Rosinen": (), "Sahne": ("Schlagsahne",), "Salz": (), "Wasser": (), "Zimt": (),
+    "Zucker": (),
 }
 
 
@@ -135,6 +144,22 @@ async def icons(session: AsyncSession = Depends(get_session), user: User = Depen
             if preview and preview.source in CATALOG else None,
         )
     return result
+
+
+@router.get("/handicaps/pictures")
+async def example_pictures(background: BackgroundTasks, session: AsyncSession = Depends(get_session), _: User = Depends(get_current_user)) -> dict[str, dict[str, str]]:
+    """Pictures for the demonstrations in the shop, straight from the shared ingredient library. Never paints: what is not there is left out."""
+    spellings = {name: (name, *others) for name, others in EXAMPLE_INGREDIENTS.items()}
+    known = {spelling.lower() for group in spellings.values() for spelling in group}
+    aliases = dict((await session.execute(select(IngredientAlias.spelling, IngredientAlias.key).where(IngredientAlias.spelling.in_(known)))).tuples().all())
+    keys = {name: list(dict.fromkeys(key for spelling in group for key in (ingredient_key(spelling), aliases.get(spelling.lower())) if key)) for name, group in spellings.items()}
+    small = await small_images(session, background, {key for group in keys.values() for key in group})
+    found = {name: key for name, group in keys.items() if (key := next((key for key in group if key in small), None))}
+    pictures = {name: small[key] for name, key in found.items()}
+    # The tomato stands alone and large, so it comes in full.
+    if tomato := found.get("Tomate"):
+        pictures |= {"Tomate": (await image_map(session, {tomato})).get(tomato, pictures["Tomate"])}
+    return {"pictures": pictures}
 
 
 @router.post("/admin/handicap-icons/preview")
