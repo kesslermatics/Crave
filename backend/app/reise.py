@@ -3926,6 +3926,8 @@ def exam_view(stage: LearnStage, attempts: list[LearnAttempt]) -> dict[str, Any]
         "hints": exam.get("hints", []), "photos": exam.get("photos", []), "minutes": exam.get("minutes"), "ingredients": exam.get("ingredients", []),
         "pantry": exam.get("pantry", []), "courses": exam.get("courses", []), "questions": questions, "plan": exam.get("plan"),
         "passed": passed, "solution": solution,
+        # A basket has no recipe; it is filled for one portion (of both courses).
+        "servings": recipe["servings"] if recipe else 1,
     }
 
 

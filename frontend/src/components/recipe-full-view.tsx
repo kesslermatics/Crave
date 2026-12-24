@@ -270,7 +270,7 @@ function FullView({ recipe, proposal, onCalculate, children }: { recipe: Recipe;
         <button type="button" onClick={shareRecipe} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-bark ring-1 ring-espresso/10 transition hover:bg-white hover:text-espresso active:scale-[0.97] active:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 relative hit" aria-label="Ganzes Rezept teilen oder kopieren">
             <Share2 size={16} strokeWidth={2.25} aria-hidden="true" />Rezept teilen
         </button>
-        <CopyIngredients key={servings} ingredients={recipe.ingredients} baseServings={originalServings} initialServings={servings} title={recipe.title} recipeId={recipe.id ?? undefined} />
+        <CopyIngredients className="max-sm:flex-1" title={recipe.title} ingredients={recipe.ingredients} baseServings={originalServings} cookedServings={servings} steps={recipe.instructions} recipeId={recipe.id ?? undefined} />
     </div>;
 
     return <MotionConfig reducedMotion="user"><main className="flex-1 bg-linen">

@@ -282,6 +282,8 @@ export type ExamInfo = {
     minutes: number | null;
     /** Regionsprüfung: die Zutaten des Gerichts. Große Prüfungen: der Warenkorb. */
     ingredients: { name: string; amount: string }[];
+    /** Für wie viele Portionen die Zutaten reichen. */
+    servings?: number;
     /** Große Prüfungen: was zusätzlich aus dem Vorrat erlaubt ist; Meisterprüfung: die zwei Gänge. */
     pantry: string[]; courses: string[];
     questions: ExamQuestion[];

@@ -13,13 +13,16 @@ function plainAmount(amount: number, unit: string): string {
     return format(amount, 2);
 }
 
-/** "200 g Mehl", "2 Eier" – amounts scaled by `factor`; percentages are never scaled. */
-export function ingredientLine(ingredient: TextIngredient, factor = 1): string {
+/** The amount alone ("200 g", "0,5 Bund"), scaled by `factor`; percentages are never scaled. */
+export function scaledAmount(ingredient: TextIngredient, factor = 1): string {
     const unit = ingredient.unit.trim();
-    const name = ingredient.name.trim();
-    if (ingredient.amount === null || !(ingredient.amount > 0)) return unit ? `${unit} ${name}` : name;
-    const amount = unit === "%" ? ingredient.amount : ingredient.amount * factor;
-    return [plainAmount(amount, unit), unit, name].filter(Boolean).join(" ");
+    if (ingredient.amount === null || !(ingredient.amount > 0)) return unit;
+    return [plainAmount(unit === "%" ? ingredient.amount : ingredient.amount * factor, unit), unit].filter(Boolean).join(" ");
+}
+
+/** "200 g Mehl", "2 Eier" – amounts scaled by `factor`. */
+export function ingredientLine(ingredient: TextIngredient, factor = 1): string {
+    return [scaledAmount(ingredient, factor), ingredient.name.trim()].filter(Boolean).join(" ");
 }
 
 export function ingredientLines(ingredients: TextIngredient[], factor = 1): string {
@@ -27,7 +30,7 @@ export function ingredientLines(ingredients: TextIngredient[], factor = 1): stri
 }
 
 export function servingsLabel(servings: number) {
-    const value = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 }).format(servings);
+    const value = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 }).format(servings);
     return `${value} ${servings === 1 ? "Portion" : "Portionen"}`;
 }
 

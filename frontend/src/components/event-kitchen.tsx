@@ -207,7 +207,7 @@ export function DishPage({ event, recipe, state, actions, origin, radius, tone, 
                         {memory === "waiting" && cooking ? <MemoryStart event={event} actions={actions} />
                             : <ul className="mt-1">{ingredients.map((item, index) => <IngredientRow key={`${item.name}-${index}`} item={item} done={checked.has(index)} onToggle={cooking && item.mask !== "memory" ? () => toggle(index) : undefined} />)}</ul>}
                         {memory === "expired" && cooking && <p className="mt-3 text-[15px] leading-6 text-r-muted">Die Zeit ist um. Ab jetzt kocht ihr aus dem Gedächtnis.</p>}
-                        {copyable.length > 0 && !(event.effects.includes("memory") && event.phase !== "finished") && <CopyIngredients tone="dark" className="mt-4" ingredients={copyable.map((item) => ({ name: item.name, amount: item.amount, unit: item.unit }))} baseServings={recipe.servings} title={mixed ? event.title : recipe.title} />}
+                        {copyable.length > 0 && !(event.effects.includes("memory") && event.phase !== "finished") && <CopyIngredients tone="dark" className="mt-4 w-full" title={mixed ? event.title : recipe.title} ingredients={copyable.map((item) => ({ name: item.name, amount: item.amount, unit: item.unit }))} baseServings={recipe.servings} steps={recipe.instructions} weighable={!mixed} />}
                     </motion.section>
 
                     {recipe.instructions.length > 0

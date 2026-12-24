@@ -223,3 +223,18 @@ input[placeholder="Zutat"] {
   --r-on-accent: #2a1c08;
   color-scheme: dark;
 }
+
+/* Blätter, die es hell (Rezepte) und dunkel (Reise, Events) gibt, nutzen überall die Reise-Farben; hier ihre hellen Werte. */
+.reise-hell {
+  --r-bg: #fcfbf6;
+  --r-surface: rgba(66, 52, 33, 0.05);
+  --r-raised: #fffdf8;
+  --r-ink: #423421;
+  --r-muted: #80644d;
+  --r-line: rgba(66, 52, 33, 0.13);
+  --r-gold: #f0b429;
+  --r-exam: #b3261e;
+  --r-accent: #996130;
+  --r-on-accent: #ffffff;
+  color-scheme: light;
+}
