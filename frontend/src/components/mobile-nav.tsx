@@ -21,8 +21,8 @@ const tabs: Tab[] = [
     { href: "/events", icon: Gift, label: "Events", matches: (path) => path.startsWith("/events") || path.startsWith("/handicaps") || path.startsWith("/admin") },
 ];
 
-/** Seiten ohne Navigation (vor dem Anmelden). */
-const bareRoutes = ["/login", "/signup", "/reise/kochbuch"];
+/** Seiten ohne Navigation: vor dem Anmelden und wo ein Ablauf den ganzen Bildschirm braucht. */
+const bareRoutes = ["/login", "/signup", "/reise/kochbuch", "/events/neu"];
 
 const isTextField = (element: Element | null) =>
     element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement

@@ -6,6 +6,7 @@ import { DropItem, eventApi, formatAmount } from "@/lib/events";
 import { HandicapName, HandicapPicture } from "@/components/handicap-visual";
 import { HandicapIcon } from "@/components/handicap-icons";
 import { LoadingIndicator } from "@/components/loading-indicator";
+import { useIsAdmin } from "@/lib/use-is-admin";
 
 type ShopItem = { id: string; cost: number; title: string; description: string; example: DropItem | null; example_text: string };
 type Tier = { tier: string; label: string; items: ShopItem[] };
@@ -16,6 +17,7 @@ const SAMPLE_IMAGE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http:
 export function HandicapShop() {
     const [tiers, setTiers] = useState<Tier[] | null>(null);
     const [error, setError] = useState("");
+    const isAdmin = useIsAdmin();
     useEffect(() => { eventApi<{ tiers: Tier[] }>("/handicaps").then((result) => setTiers(result.tiers)).catch((caught: Error) => setError(caught.message)); }, []);
 
     return <main className="mx-auto w-full max-w-3xl px-5 pt-4 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-8">
@@ -41,5 +43,6 @@ export function HandicapShop() {
                     </li>;
                 })}</ul>}
         </section>)}
+        {tiers && isAdmin && <Link href="/admin" className="mt-10 flex min-h-11 w-fit items-center text-sm font-semibold text-caramel">Symbole neu malen</Link>}
     </main>;
 }

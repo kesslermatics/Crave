@@ -13,9 +13,9 @@ import { ParcelStill } from "@/components/event-parcel";
 import { Stage, day, hyphenate, longestWord, plural, stageOf, todayInBerlin, toneOf } from "@/components/event-stage";
 import { RevealObject } from "@/components/reise-reveal-scenes";
 import { cssVars, ease, tint } from "@/components/reise-ui";
-import { apiUrl, getToken, send } from "@/lib/api";
 import { EventSummary, eventApi } from "@/lib/events";
 import { tick } from "@/lib/haptics";
+import { useIsAdmin } from "@/lib/use-is-admin";
 
 /** Alle Events: das wichtigste groß auf der Bühne, weitere als Zeile, vergangene mit ihren Tellern. */
 
@@ -92,7 +92,7 @@ export function Overview({ events, today, isAdmin, onPick }: { events: EventSumm
                 </Open></li>;
             })}</ul>
         </section>}
-        {isAdmin && <Link href="/admin" className="mt-8 flex min-h-14 items-center justify-center gap-2 text-[15px] font-semibold text-r-accent transition active:scale-[0.97]"><CalendarPlus size={18} aria-hidden="true" />Neues Event planen</Link>}
+        {isAdmin && <Link href="/events/neu" onClick={() => tick()} className="mt-8 flex min-h-14 items-center justify-center gap-2 text-[15px] font-semibold text-r-accent transition active:scale-[0.97]"><CalendarPlus size={18} aria-hidden="true" />Neues Event planen</Link>}
         {past.length > 0 && <section className="mt-10" aria-labelledby="past-title">
             <h2 id="past-title" className="font-display text-2xl font-semibold">Schon gekocht</h2>
             <ul className="mt-2">{past.map(({ event }) => <li key={event.id} className="border-b border-r-line/70 last:border-b-0"><Open event={event} onPick={pick(event)} className="flex w-full items-center gap-4 py-4 text-left transition active:opacity-70">
@@ -121,14 +121,13 @@ export function OverviewTop({ children }: { children?: ReactNode }) {
 
 export function LiveOverview() {
     const [data, setData] = useState<{ events: EventSummary[]; today: string } | null>(null);
-    const [isAdmin, setIsAdmin] = useState(false);
+    const isAdmin = useIsAdmin();
     const [error, setError] = useState("");
     const load = useCallback(() => {
         eventApi<EventSummary[]>("/events").then((events) => { setData({ events, today: todayInBerlin() }); setError(""); }).catch((caught: Error) => setError(caught.message));
     }, []);
     useEffect(() => {
         load();
-        send(`${apiUrl}/auth/me`, { headers: { Authorization: `Bearer ${getToken()}` } }).then((response) => response.json()).then((me) => setIsAdmin(Boolean(me.is_admin))).catch(() => undefined);
         // Jeden Tag darf etwas Neues geöffnet werden: beim Zurückkehren in die App frisch laden.
         const onVisible = () => { if (document.visibilityState === "visible") load(); };
         document.addEventListener("visibilitychange", onVisible);
