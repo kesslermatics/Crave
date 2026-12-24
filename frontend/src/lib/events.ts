@@ -8,7 +8,7 @@ export type JudgedDish = { recipe_id: string; title: string; verdict: string; pe
 /** Every dish has its own jury: hand in, get judged, get its own penalty points. */
 export type DishJury = { phase: "cooking" | "judging" | "judged"; error: string | null; verdict: JudgedDish | null };
 /** scene: wohinter sich das Gericht bis zum Enthüllen versteckt (fehlt bei Events von früher). */
-export type EventRecipe = { id: string; scene?: SceneKey; instructions: string[]; category: string; title: string; description: string; image_data: string | null; servings: number; total_time_minutes: number; difficulty: string; ingredients: EventIngredient[]; jury: DishJury };
+export type EventRecipe = { id: string; scene?: SceneKey; instructions: string[]; category: string; title: string; description: string; image_data: string | null; servings: number; cooked_grams?: number | null; total_time_minutes: number; difficulty: string; ingredients: EventIngredient[]; jury: DishJury };
 export type JuryVerdict = { recipes: JudgedDish[]; summary: string; penalty: number; reveal_at?: string };
 export type EventSubmission = { email: string; is_me: boolean; recipe_id: string; taste_rating: number | null; image_data: string | null };
 export type EventGuessing = {

@@ -438,7 +438,7 @@ function Task({ exam, type, source, progressKey, notify }: { exam: ExamInfo; typ
             {/* Also the basket of a big exam: in Forge's list to check, what was not used is taken out. Nobody knows what gets
                 cooked from it, so it has no weight. */}
             <IngredientList items={exam.ingredients} source={source} notify={notify} checked={cooking.checkedIngredients} onToggle={cooking.toggleIngredient}
-                servings={exam.servings ?? exam.solution?.servings} steps={exam.solution?.steps} weighable={type === "region"} />
+                servings={exam.servings ?? exam.solution?.servings} grams={exam.cooked_grams} weighable={type === "region"} />
             {exam.pantry.length > 0 && <>
                 <p className="mt-4 text-sm font-semibold text-r-ink">Aus dem Vorrat erlaubt</p>
                 <MetaLine className="mt-0.5" items={exam.pantry} />

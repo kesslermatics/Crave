@@ -31,13 +31,13 @@ from app.ai import (
 )
 from app.auth import get_current_user, require_admin
 from app.config import get_settings
+from app.cooked_weight import grams_of, weigh_shown, with_values
 from app.db import get_session, get_session_factory
 from app.handicaps import CATALOG, GOOD_COP_RULE, TwoTips, black_hole_pick, build_display, choose_handicaps, cook_view, disguise, plan_event_handicaps, public_item, three_words, tip_rules
 from app.event_opener import make_opener
 from app.models import Event, EventDrop, EventGuess, EventOpener, EventRecipe, EventSubmission, EventTip, IngredientImage, TeamSetting, User
 from app.thumbnails import make_thumbnail
 from app.models import Recipe
-from app.nutrition import with_nutrition
 from app.recipe_schemas import RecipeCreate
 from app.recipes import create_recipe
 
@@ -218,6 +218,8 @@ def event_effects(event: Event) -> set[str]:
 
 
 MEMORY_SECONDS = 180
+# Handicaps the weight of the pot would undo: the list hides something, or the total is what has to be guessed.
+WEIGHTLESS = {"phantom", "prozente", "kategorien_salat"}
 GUESS_BONUS = 3  # penalty points removed per correct guess
 GUESS_REVEAL_DELAY_SECONDS = 5
 
@@ -358,7 +360,7 @@ Setze image_data auf null und is_ai_generated auf true. Zutaten brauchen präzis
             payload = await complete_json(prompt, max_tokens=8_000)
             raw = dict(payload.get("recipe", payload))
             raw.update(recipe_type=recipe_type, appliance="none", image_data=None, is_ai_generated=True)
-            return (await with_nutrition(GeneratedRecipe.model_validate(raw).to_recipe_create())).model_dump(mode="json")
+            return (await with_values(GeneratedRecipe.model_validate(raw).to_recipe_create())).model_dump(mode="json")
         except (ValidationError, ValueError, json.JSONDecodeError, OpenAIError, AttributeError) as error:
             last_error = error
             logger.warning("Event recipe generation attempt failed: %s", error)
@@ -514,6 +516,8 @@ async def run_generation(event_id: UUID, ideas: list[str], opener: asyncio.Task[
             display, medium_ids, medium_details = await build_display(recipes, medium_ids, event.theme, str(event.id), exclusions)
             for row_recipe, shown in zip(recipes, display):
                 row_recipe["display_ingredients"], row_recipe["display_servings"] = shown["ingredients"], shown["servings"]
+            for row_recipe, weight in zip(recipes, await asyncio.gather(*(weigh_shown(row_recipe) for row_recipe in recipes))):
+                row_recipe["display_weight"] = weight
             for added, row_recipe in zip(added_rows, recipes):
                 added.recipe = dict(row_recipe)  # new object so SQLAlchemy writes the JSONB change
 
@@ -904,6 +908,7 @@ async def event_view(event_id: UUID, background: BackgroundTasks, session: Async
                             "scene": "cloche" if cover_only else row.scene or "cloche", "title": f"Geheimes Gericht {index + 1}" if blind else data["title"], "description": "" if blind else data["description"],
                             "instructions": data["instructions"] if unveiled else [],
                             "image_data": None if blind else row.image_data, "servings": data["servings"] if unveiled else data.get("display_servings", data["servings"]),
+                            "cooked_grams": grams_of(data) if unveiled else None if guess_open or effects & WEIGHTLESS else grams_of(data, "display_weight"),
                             "total_time_minutes": data["total_time_minutes"], "difficulty": data["difficulty"], "ingredients": shown,
                             "jury": {"phase": row.jury_phase, "error": row.jury_error, "verdict": row.verdict if row.jury_phase == "judged" and not blind else None}})
         if mixed is not None:

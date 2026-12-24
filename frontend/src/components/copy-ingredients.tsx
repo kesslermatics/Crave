@@ -6,7 +6,7 @@ import { AnimatePresence, animate, motion, useDragControls, useMotionValue, useR
 import { Check, ClipboardCopy, LoaderCircle, Send, X } from "lucide-react";
 
 import { useBackDismiss } from "@/lib/back-dismiss";
-import { estimateWeight, keepWeight, knownWeight, weightKey, type KnownWeight } from "@/lib/cooked-weight";
+import { keepOwnWeight, ownWeight, weightKey } from "@/lib/cooked-weight";
 import { forgeAvailable, sendToForge } from "@/lib/forge";
 import { success, tick, warn } from "@/lib/haptics";
 import { useOverlayFocus } from "@/lib/overlay-focus";
@@ -20,8 +20,8 @@ type Dish = {
     title: string; ingredients: TextIngredient[]; baseServings: number;
     /** The portions that were cooked, when they differ from the recipe: "Alles" on the ruler. */
     cookedServings?: number;
-    /** The steps tell the estimate what boils down and what is poured away. */
-    steps?: string[];
+    /** What the whole recipe weighs when it is cooked, in its original amount. It is part of the dish. */
+    cookedGrams?: number | null;
     /** A saved recipe: its picture goes along to Forge. */
     recipeId?: string;
     /** false: no grams, because the ingredients do not make one dish (the mixed bowl of an event). */
@@ -59,7 +59,7 @@ export function CopyIngredients({ tone = "light", className = "", ...dish }: Dis
     </>;
 }
 
-function PortionSheet({ title, ingredients, baseServings, cookedServings, steps, recipeId, weighable = true, tone, onClose }: Dish & { tone: "light" | "dark"; onClose: () => void }) {
+function PortionSheet({ title, ingredients, baseServings, cookedServings, cookedGrams, recipeId, weighable = true, tone, onClose }: Dish & { tone: "light" | "dark"; onClose: () => void }) {
     const reduceMotion = useReducedMotion();
     const controls = useDragControls();
     const shade = useMotionValue(1);
@@ -78,19 +78,9 @@ function PortionSheet({ title, ingredients, baseServings, cookedServings, steps,
 
     // Without a single amount (hidden by a handicap) there is nothing to weigh.
     const canWeigh = weighable && ingredients.some((item) => item.amount !== null && item.amount > 0);
-    const dish = { title, servings: base, ingredients, steps };
-    const [key] = useState(() => weightKey(dish));
-    const [weight, setWeight] = useState<KnownWeight>(() => canWeigh ? knownWeight(key) : {});
-    const [weighing, setWeighing] = useState(canWeigh && !weight.estimate);
-    useEffect(() => {
-        if (!weighing) return;
-        let active = true;
-        estimateWeight(dish).then((estimate) => { if (active) setWeight((known) => ({ ...known, estimate })); }).catch(() => undefined)
-            .finally(() => { if (active) setWeighing(false); });
-        return () => { active = false; };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opened sheet
-    }, []);
-    const total = weight.own ?? weight.estimate ?? null;
+    const [key] = useState(() => weightKey({ title, servings: base, ingredients }));
+    const [own, setOwn] = useState(() => canWeigh ? ownWeight(key) : null);
+    const total = own ?? cookedGrams ?? null;
     const perPortion = total === null ? null : total / base;
 
     const maxPortions = Math.min(MAX_PORTIONS, Math.max(4, 2 * Math.max(base, cooked)));
@@ -117,9 +107,11 @@ function PortionSheet({ title, ingredients, baseServings, cookedServings, steps,
         setPlate({ unit, amount: unit === "gram" ? Math.max(1, Math.round(grams ?? 0)) : Math.max(0.01, Math.round(portions * 100) / 100) });
     }
     function weighOwn(value: number | null) {
-        setWeight(keepWeight(key, { own: value === null ? undefined : value * base / cooked }));
+        const next = value === null ? null : value * base / cooked;
+        setOwn(next);
+        keepOwnWeight(key, next);
         // Grams set by hand cannot outlive the weight they were measured with.
-        if (value === null && !weight.estimate) setPlate({ unit: "portion", amount: Math.round(portions * 100) / 100 });
+        if (next === null && !cookedGrams) setPlate({ unit: "portion", amount: Math.round(portions * 100) / 100 });
         setCopied("idle"); setSending("idle"); setForgeError(null);
     }
 
@@ -133,7 +125,7 @@ function PortionSheet({ title, ingredients, baseServings, cookedServings, steps,
         catch (caught) { warn(); setSending("idle"); setForgeError(caught instanceof Error ? caught.message : "Senden an Forge hat nicht geklappt."); }
     }
 
-    const exact = weight.own !== undefined;
+    const exact = own !== null;
     const action = "flex min-h-13 flex-1 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-bold whitespace-nowrap transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-r-accent/50";
     const strong = "bg-r-accent text-r-on-accent shadow-[0_14px_30px_-14px_var(--r-accent)]";
     const quiet = "border border-r-line bg-r-surface text-r-ink";
@@ -164,7 +156,7 @@ function PortionSheet({ title, ingredients, baseServings, cookedServings, steps,
                         onPick={() => switchTo("portion")} onType={(value) => change({ unit: "portion", amount: clamp(value, 0.01, MAX_PORTIONS) })} />
                     {canWeigh && <>
                         <span className="pt-3 font-display text-3xl text-r-muted/70" aria-hidden="true">{exact ? "=" : "≈"}</span>
-                        <Reading value={grams} text={grams === null ? "–" : whole(grams)} label="Gramm" name="Gramm" active={plate.unit === "gram"} loading={weighing && grams === null}
+                        <Reading value={grams} text={grams === null ? "–" : whole(grams)} label="Gramm" name="Gramm" active={plate.unit === "gram"}
                             onPick={() => switchTo("gram")} onType={(value) => change({ unit: "gram", amount: clamp(value, 1, MAX_PORTIONS * (perPortion ?? 1)) })} />
                     </>}
                 </div>
@@ -173,7 +165,7 @@ function PortionSheet({ title, ingredients, baseServings, cookedServings, steps,
                         label={whole} spoken={(value) => `${whole(value)} Gramm`} onChange={(amount) => change({ unit: "gram", amount })} />
                     : <Ruler key="portion" step={PORTION_STEP} width={15} major={4} max={maxPortions} mark={cooked} value={portions}
                         label={whole} spoken={servingsLabel} onChange={(amount) => change({ unit: "portion", amount })} />}
-                {canWeigh && <Scale weighing={weighing} total={total === null ? null : total * cooked / base} own={exact} onWeigh={weighOwn} />}
+                {canWeigh && <Scale total={total === null ? null : total * cooked / base} own={exact} onWeigh={weighOwn} />}
 
                 <ul className="mt-5 border-t border-r-line px-5 pb-4" aria-label={`Zutaten für ${servingsLabel(portions)}`}>
                     {listed.map((item, index) => <li key={`${index}-${item.name}`} className="flex gap-4 border-b border-r-line/70 py-2.5 text-[15px] leading-6 last:border-b-0">
@@ -201,24 +193,22 @@ function PortionSheet({ title, ingredients, baseServings, cookedServings, steps,
 }
 
 /** One of the two big numbers: tapping the number types it, tapping its name puts it on the ruler. */
-function Reading({ value, text, label, name, active, loading = false, onPick, onType }: {
-    value: number | null; text: string; label: string; name: string; active: boolean; loading?: boolean; onPick: () => void; onType: (value: number) => void;
+function Reading({ value, text, label, name, active, onPick, onType }: {
+    value: number | null; text: string; label: string; name: string; active: boolean; onPick: () => void; onType: (value: number) => void;
 }) {
     const [draft, setDraft] = useState<string | null>(null);
     const fresh = useRef(false);
     const shown = draft ?? text;
     return <div className="flex w-34 min-w-0 flex-col items-center">
-        {loading
-            ? <span className="flex h-15 items-center" role="status" aria-label="Das Gewicht wird geschätzt"><span className="block h-9 w-20 rounded-xl bg-r-line motion-safe:animate-shimmer" /></span>
-            : <input type="text" inputMode="decimal" enterKeyHint="done" autoComplete="off" aria-label={name} value={shown} disabled={value === null}
-                // The first digit replaces the number. The tap that brings the focus sets the caret afterwards, so it selects once more.
-                onFocus={(event) => { onPick(); setDraft(text); fresh.current = true; event.currentTarget.select(); }}
-                onClick={(event) => { if (fresh.current) event.currentTarget.select(); fresh.current = false; }}
-                onChange={(event) => { fresh.current = false; setDraft(event.target.value); const typed = parseTyped(event.target.value); if (typed !== null) onType(typed); }}
-                onBlur={() => setDraft(null)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-                // Inline, because phones get 16px for every field from globals.css.
-                style={{ fontSize: shown.length > 5 ? "2.25rem" : "3.25rem" }}
-                className={`h-15 w-full rounded-xl bg-transparent text-center font-display leading-none font-semibold tracking-[-0.02em] tabular-nums caret-r-accent outline-none transition-colors duration-200 focus:bg-r-surface disabled:opacity-60 ${active ? "text-r-ink" : "text-r-muted"}`} />}
+        <input type="text" inputMode="decimal" enterKeyHint="done" autoComplete="off" aria-label={name} value={shown} disabled={value === null}
+            // The first digit replaces the number. The tap that brings the focus sets the caret afterwards, so it selects once more.
+            onFocus={(event) => { onPick(); setDraft(text); fresh.current = true; event.currentTarget.select(); }}
+            onClick={(event) => { if (fresh.current) event.currentTarget.select(); fresh.current = false; }}
+            onChange={(event) => { fresh.current = false; setDraft(event.target.value); const typed = parseTyped(event.target.value); if (typed !== null) onType(typed); }}
+            onBlur={() => setDraft(null)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+            // Inline, because phones get 16px for every field from globals.css.
+            style={{ fontSize: shown.length > 5 ? "2.25rem" : "3.25rem" }}
+            className={`h-15 w-full rounded-xl bg-transparent text-center font-display leading-none font-semibold tracking-[-0.02em] tabular-nums caret-r-accent outline-none transition-colors duration-200 focus:bg-r-surface disabled:opacity-60 ${active ? "text-r-ink" : "text-r-muted"}`} />
         <button type="button" onClick={onPick} disabled={value === null} aria-pressed={active} aria-label={`${name} am Lineal einstellen`}
             className={`relative mt-0.5 px-1 pb-1.5 text-[13px] font-semibold transition-colors ${active ? "text-r-accent" : "text-r-muted"} hit`}>
             {label}{active && <motion.span layoutId="portion-unit" className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-r-accent" transition={{ type: "spring", stiffness: 500, damping: 38 }} aria-hidden="true" />}
@@ -325,7 +315,7 @@ const Lines = memo(function Lines({ count, step, width, major, mark, label }: { 
 });
 
 /** What everything weighs together: estimated by Crave, or put on the scale by the user, which makes the grams exact. */
-function Scale({ weighing, total, own, onWeigh }: { weighing: boolean; total: number | null; own: boolean; onWeigh: (value: number | null) => void }) {
+function Scale({ total, own, onWeigh }: { total: number | null; own: boolean; onWeigh: (value: number | null) => void }) {
     const [draft, setDraft] = useState<string | null>(null);
     const typed = draft === null ? null : parseTyped(draft);
     const link = "relative font-semibold text-r-accent underline decoration-r-accent/40 underline-offset-4 transition active:opacity-60 hit";
@@ -336,9 +326,8 @@ function Scale({ weighing, total, own, onWeigh }: { weighing: boolean; total: nu
     </form>;
     return <p className="mt-1 px-5 text-center text-sm leading-6 text-balance text-r-muted">
         {total !== null
-            ? own ? <>Alles zusammen wiegt {whole(total)} g, von dir gewogen. <button type="button" onClick={() => { tick(); onWeigh(null); }} className={link}>Wieder schätzen</button></>
+            ? own ? <>Alles zusammen wiegt {whole(total)} g, von dir gewogen. <button type="button" onClick={() => { tick(); onWeigh(null); }} className={link}>Zurücksetzen</button></>
                 : <>Fertig gekocht wiegt alles etwa {whole(total)} g. <button type="button" onClick={() => { tick(); setDraft(""); }} className={link}>Selbst wiegen</button></>
-            : weighing ? "Crave schätzt, was das fertige Gericht wiegt …"
-                : <>Das Gewicht lässt sich gerade nicht schätzen. <button type="button" onClick={() => { tick(); setDraft(""); }} className={link}>Selbst wiegen</button></>}
+            : <>Noch weiß Crave nicht, was das fertige Gericht wiegt. <button type="button" onClick={() => { tick(); setDraft(""); }} className={link}>Selbst wiegen</button></>}
     </p>;
 }

@@ -1,4 +1,5 @@
 import { formatQuantity } from "@/lib/amount";
+import type { CookedWeight } from "@/lib/cooked-weight";
 import type { RecipeNutrition } from "@/lib/nutrition";
 import { DETAIL_LABELS, DETAIL_UNITS, ENUM_LABELS } from "@/lib/recipe-details";
 
@@ -22,6 +23,7 @@ export type RecipeDraft = {
     is_ai_generated: boolean;
     appliance?: string;
     nutrition?: RecipeNutrition | null;
+    cooked_weight?: CookedWeight | null;
 };
 
 export type FieldChange = { label: string; before: string; after: string };

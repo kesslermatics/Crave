@@ -39,12 +39,12 @@ from app.ai import (
     json_format_instruction,
 )
 from app.auth import get_current_user
+from app.cooked_weight import grams_of, with_values
 from app.db import get_session, get_session_factory
 from app.events import generate_image_data, recipe_image_prompt
 from app import zutaten
 from app.meister import MASTERS as SCHOOL_MASTERS
 from app.models import Ingredient, IngredientImage, LearnAttempt, LearnPantry, LearnProfile, LearnRegion, LearnRestaurant, LearnStage, LearnWorld, Recipe, User
-from app.nutrition import with_nutrition
 from app.recipe_schemas import RecipeCreate
 from app.recipes import create_recipe
 from app.thumbnails import make_thumbnail, same_picture
@@ -1839,7 +1839,7 @@ async def cook_recipe(world: LearnWorld, region: LearnRegion, stage: LearnStage,
                 payload = await complete_json(content, max_tokens=8_000)
                 raw = dict(payload.get("recipe", payload))
                 raw.update(recipe_type=stage_recipe_type(world, stage), appliance="none", image_data=None, is_ai_generated=True)
-                return (await with_nutrition(GeneratedRecipe.model_validate(raw).to_recipe_create())).model_dump(mode="json")
+                return (await with_values(GeneratedRecipe.model_validate(raw).to_recipe_create())).model_dump(mode="json")
             except (ValidationError, ValueError, json.JSONDecodeError, OpenAIError, AttributeError, TypeError) as error:
                 last_error = error
                 logger.warning("Reise recipe attempt failed: %s", error)
@@ -3927,7 +3927,7 @@ def exam_view(stage: LearnStage, attempts: list[LearnAttempt]) -> dict[str, Any]
         "pantry": exam.get("pantry", []), "courses": exam.get("courses", []), "questions": questions, "plan": exam.get("plan"),
         "passed": passed, "solution": solution,
         # A basket has no recipe; it is filled for one portion (of both courses).
-        "servings": recipe["servings"] if recipe else 1,
+        "servings": recipe["servings"] if recipe else 1, "cooked_grams": grams_of(recipe),
     }
 
 
@@ -4034,7 +4034,7 @@ def lesson_view(stage: LearnStage) -> dict[str, Any] | None:
         "glossary": lesson.get("glossary", []),
         # Die Einheiten der Zutaten: Daran erkennt der Kochmodus die Mengen in den Schritten und hebt sie hervor.
         "units": [item["unit"] for item in recipe["ingredients"]],
-        "nutrition": recipe.get("nutrition"),
+        "nutrition": recipe.get("nutrition"), "cooked_grams": grams_of(recipe),
     }
 
 

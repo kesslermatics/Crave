@@ -12,11 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only, selectinload
 
 from app.auth import get_current_user
+from app.cooked_weight import settle_values
 from app.db import get_session
 from app.models import Recipe, Tag, User
-from app.nutrition import apply_nutrition, calculate_nutrition, settle_nutrition
+from app.nutrition import apply_nutrition, calculate_nutrition
 from app.recipe_enums import Appliance, RecipeType
-from app.recipe_schemas import RecipeChat, RecipeCreate, RecipeListItem, RecipeNutrition, RecipeRead
+from app.recipe_schemas import CookedWeight, RecipeChat, RecipeCreate, RecipeListItem, RecipeNutrition, RecipeRead
 from app.thumbnails import make_thumbnail
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
@@ -28,6 +29,14 @@ def stored_nutrition(recipe: Recipe) -> RecipeNutrition | None:
 
 def nutrition_json(payload: RecipeCreate) -> dict[str, object] | None:
     return payload.nutrition.model_dump(mode="json") if payload.nutrition else None
+
+
+def stored_weight(recipe: Recipe) -> CookedWeight | None:
+    return CookedWeight.model_validate(recipe.cooked_weight) if recipe.cooked_weight else None
+
+
+def weight_json(payload: RecipeCreate) -> dict[str, object] | None:
+    return payload.cooked_weight.model_dump(mode="json") if payload.cooked_weight else None
 
 
 def serialise_recipe(recipe: Recipe) -> RecipeRead:
@@ -45,6 +54,7 @@ def serialise_recipe(recipe: Recipe) -> RecipeRead:
         carbs_g=recipe.carbs_g,
         fat_g=recipe.fat_g,
         nutrition=stored_nutrition(recipe),
+        cooked_weight=stored_weight(recipe),
         ingredients=recipe.ingredients,
         instructions=recipe.instructions,
         details=recipe.details,
@@ -108,7 +118,7 @@ async def create_recipe(
     user: User = Depends(get_current_user),
 ) -> RecipeRead:
     """Persist a fully validated recipe and its normalized tags for the current user."""
-    payload = await settle_nutrition(payload)
+    payload = await settle_values(payload)
     recipe = Recipe(
         owner_id=user.id,
         title=payload.title,
@@ -124,6 +134,7 @@ async def create_recipe(
         carbs_g=payload.carbs_g,
         fat_g=payload.fat_g,
         nutrition=nutrition_json(payload),
+        cooked_weight=weight_json(payload),
         ingredients=[ingredient.model_dump(mode="json") for ingredient in payload.ingredients],
         instructions=payload.instructions,
         details=payload.details,
@@ -212,7 +223,7 @@ async def update_recipe(
 ) -> RecipeRead:
     """Replace one of the current user's recipes with a fully validated edited draft."""
     recipe = await get_owned_recipe(session, recipe_id, user)
-    payload = await settle_nutrition(payload, stored_nutrition(recipe))
+    payload = await settle_values(payload, stored_nutrition(recipe), stored_weight(recipe))
     recipe.title = payload.title
     recipe.description = payload.description
     recipe.recipe_type = payload.recipe_type
@@ -226,6 +237,7 @@ async def update_recipe(
     recipe.carbs_g = payload.carbs_g
     recipe.fat_g = payload.fat_g
     recipe.nutrition = nutrition_json(payload)
+    recipe.cooked_weight = weight_json(payload)
     recipe.ingredients = [ingredient.model_dump(mode="json") for ingredient in payload.ingredients]
     recipe.instructions = payload.instructions
     recipe.details = payload.details

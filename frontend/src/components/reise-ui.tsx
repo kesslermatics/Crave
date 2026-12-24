@@ -278,13 +278,13 @@ export function Seal({ emoji, gold, size }: { emoji: string; gold: boolean; size
 
 /** Die Zutaten einer Station oder Prüfung im Kochmodus der Reise: abhaken (wenn onToggle), neue Zutaten (note) tragen „neu“
  *  und klappen ihre Erklärung auf, der Wagen pro Zutat, darunter „Zutaten kopieren“ (auch für Forge) und „Alle auf die Liste“.
- *  source: Name des Gerichts, auf der Einkaufsliste und in Forge. servings, steps und weighable: für das Portionieren. */
-export function IngredientList({ items, source, notify, checked, onToggle, onOpen, servings, steps, weighable }: {
+ *  source: Name des Gerichts, auf der Einkaufsliste und in Forge. servings, grams (so viel wiegt alles fertig) und weighable: für das Portionieren. */
+export function IngredientList({ items, source, notify, checked, onToggle, onOpen, servings, grams, weighable }: {
     items: { name: string; amount: string; note?: string | null; key?: string | null }[]; source: string; notify: (message: string, action?: ReactNode) => void;
     checked?: Set<number>; onToggle?: (index: number) => void;
     /** Eine Zutat im Zutatenbuch aufschlagen. */
     onOpen?: (key: string) => void;
-    servings?: number; steps?: string[]; weighable?: boolean;
+    servings?: number; grams?: number | null; weighable?: boolean;
 }) {
     const cart = useIngredientCart(source, notify);
     const parsed = items.map((item) => ({ name: item.name, ...parseAmountText(item.amount) }));
@@ -296,7 +296,7 @@ export function IngredientList({ items, source, notify, checked, onToggle, onOpe
             checked={checked} onToggle={onToggle} info={(index) => { const key = items[index]?.key; return onOpen && key ? () => onOpen(key) : undefined; }}
             cart={{ has: (index) => cart.has(items[index]?.name ?? ""), add: (index) => { const item = parsed[index]; if (item) cart.add([item]); } }} />
         {items.length > 0 && <div className="mt-4 flex flex-wrap gap-2">
-            <CopyIngredients tone="dark" className="flex-1" title={source} ingredients={portionable} baseServings={servings || 1} steps={steps} weighable={weighable} />
+            <CopyIngredients tone="dark" className="flex-1" title={source} ingredients={portionable} baseServings={servings || 1} cookedGrams={grams} weighable={weighable} />
             {items.length > 1 && <button type="button" onClick={() => cart.add(parsed)}
                 className="relative inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold whitespace-nowrap text-r-accent ring-1 ring-r-line transition active:scale-[0.97] active:bg-r-accent/10">
                 {all ? <Check size={16} aria-hidden="true" /> : <ShoppingBasket size={16} aria-hidden="true" />}{all ? "Alles auf der Liste" : "Alle auf die Liste"}

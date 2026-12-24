@@ -22,6 +22,7 @@ import { addShoppingItems, parseShoppingInput, shareText, syncShoppingList, type
 import { recipeShareText } from "@/lib/recipe-text";
 import { CopyIngredients } from "@/components/copy-ingredients";
 import { NutritionPanel } from "@/components/nutrition-panel";
+import type { CookedWeight } from "@/lib/cooked-weight";
 import type { RecipeNutrition } from "@/lib/nutrition";
 import { useIngredientCart } from "@/components/ingredient-cart";
 import { formatDuration } from "@/lib/duration";
@@ -35,7 +36,7 @@ type Recipe = {
     servings: number; total_time_minutes: number; difficulty: string;
     calories: number; protein_g: number; carbs_g: number; fat_g: number;
     ingredients: Ingredient[]; instructions: string[]; details: Record<string, unknown>;
-    tags: string[]; recipe_type: string; is_ai_generated: boolean; appliance?: string; nutrition?: RecipeNutrition | null;
+    tags: string[]; recipe_type: string; is_ai_generated: boolean; appliance?: string; nutrition?: RecipeNutrition | null; cooked_weight?: CookedWeight | null;
 };
 
 const pillGhost = "inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-bark transition hover:bg-espresso/[0.05] hover:text-espresso active:scale-95 active:bg-espresso/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40";
@@ -270,7 +271,7 @@ function FullView({ recipe, proposal, onCalculate, children }: { recipe: Recipe;
         <button type="button" onClick={shareRecipe} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-bark ring-1 ring-espresso/10 transition hover:bg-white hover:text-espresso active:scale-[0.97] active:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-caramel/40 relative hit" aria-label="Ganzes Rezept teilen oder kopieren">
             <Share2 size={16} strokeWidth={2.25} aria-hidden="true" />Rezept teilen
         </button>
-        <CopyIngredients className="max-sm:flex-1" title={recipe.title} ingredients={recipe.ingredients} baseServings={originalServings} cookedServings={servings} steps={recipe.instructions} recipeId={recipe.id ?? undefined} />
+        <CopyIngredients className="max-sm:flex-1" title={recipe.title} ingredients={recipe.ingredients} baseServings={originalServings} cookedServings={servings} cookedGrams={recipe.cooked_weight?.grams} recipeId={recipe.id ?? undefined} />
     </div>;
 
     return <MotionConfig reducedMotion="user"><main className="flex-1 bg-linen">

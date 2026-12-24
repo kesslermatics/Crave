@@ -250,6 +250,8 @@ export type Lesson = {
     units?: string[];
     /** Aus den Zutaten berechnet (neuere Stationen); kcal und protein oben sind dieselben Werte gerundet. */
     nutrition?: RecipeNutrition | null;
+    /** So viel wiegt das ganze Gericht fertig gekocht, in Gramm (geschätzt). */
+    cooked_grams?: number | null;
 };
 
 /** Warme Akzente, die zu Safran, Karamell und Espresso passen; jede Welt bekommt einen davon. */
@@ -282,8 +284,8 @@ export type ExamInfo = {
     minutes: number | null;
     /** Regionsprüfung: die Zutaten des Gerichts. Große Prüfungen: der Warenkorb. */
     ingredients: { name: string; amount: string }[];
-    /** Für wie viele Portionen die Zutaten reichen. */
-    servings?: number;
+    /** Für wie viele Portionen die Zutaten reichen, und was das Gericht fertig gekocht wiegt (nur Regionsprüfung). */
+    servings?: number; cooked_grams?: number | null;
     /** Große Prüfungen: was zusätzlich aus dem Vorrat erlaubt ist; Meisterprüfung: die zwei Gänge. */
     pantry: string[]; courses: string[];
     questions: ExamQuestion[];

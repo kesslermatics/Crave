@@ -388,6 +388,13 @@ class RecipeNutrition(BaseModel):
     items: list[NutritionItem] = Field(max_length=100)
 
 
+class CookedWeight(BaseModel):
+    """What the whole recipe weighs when it is cooked (app.cooked_weight), so a plate on the scale becomes portions."""
+
+    basis: str = Field(max_length=32)
+    grams: int = Field(gt=0, le=1_000_000)
+
+
 class RecipeCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1, max_length=2_000)
@@ -407,6 +414,7 @@ class RecipeCreate(BaseModel):
     tags: list[str] = Field(default_factory=list, max_length=30)
     appliance: Appliance = Appliance.NONE
     nutrition: RecipeNutrition | None = None
+    cooked_weight: CookedWeight | None = None
 
     @model_validator(mode="after")
     def validate_details_for_recipe_type(self):
@@ -481,6 +489,7 @@ class RecipeListItem(BaseModel):
 class RecipeRead(RecipeSummary):
     servings: int
     nutrition: RecipeNutrition | None = None
+    cooked_weight: CookedWeight | None = None
     ingredients: list[Ingredient]
     instructions: list[str]
     details: dict[str, Any]

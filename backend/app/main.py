@@ -12,6 +12,7 @@ from sqlalchemy import text
 from app.auth import router as auth_router
 from app.ai import router as ai_router
 from app.config import get_settings
+from app.cooked_weight import keep_weights
 from app.db import get_engine, initialize_database
 from app.handicaps import router as handicaps_router
 from app.handicap_icons import fill_missing_icons, router as handicap_icons_router
@@ -41,6 +42,8 @@ async def lifespan(_: FastAPI):
         await fail_stale_reise()
         # Fill in missing handicap icons in the approved style without delaying startup.
         icon_task = asyncio.create_task(fill_missing_icons())
+        # Dishes without a cooked weight (older ones, or the estimate failed) get it later.
+        weight_task = asyncio.create_task(keep_weights())
     yield
     if settings.database_url is not None:
         await get_engine().dispose()
