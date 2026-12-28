@@ -6,7 +6,7 @@ import { AnimatePresence, MotionConfig, animate, motion, useDragControls, useMot
 import { Archive, ArchiveRestore, BookOpen, Check, ChevronDown, Compass, LoaderCircle, Palette, Plus, RotateCcw, Sparkles, Star, Trash2, UtensilsCrossed, X } from "lucide-react";
 
 import { dive, success, tick, warn } from "@/lib/haptics";
-import { Chef, EXAM_JURY, KitchenProfile, Region, SkillInfo, StageDetail, Station, Street, World, WorldSummary, examType, juryName, rankLabel, stationLabel, streetSlots, worldStars, xpProgress } from "@/lib/reise";
+import { Chef, EXAM_JURY, KitchenProfile, Region, STAR_RANK_TEXT, SkillInfo, StageDetail, Station, Street, World, WorldSummary, examType, juryName, rankLabel, stationLabel, streetSlots, worldStars, xpProgress } from "@/lib/reise";
 import { SubmissionInput, reiseApi } from "@/lib/reise-api";
 import { Certificates, GearGrid, LexiconView, SkillNet, WishForm } from "@/components/reise-collection";
 import { KitchenProfileForm, WorldCreator } from "@/components/reise-create";
@@ -635,13 +635,13 @@ function ReiseApp() {
                     </p>
                     {progress.blocked && progress.next && <Notice className="mt-4" color="var(--r-gold)" icon={<Star size={19} aria-hidden="true" />} title={`Die XP für ${rankLabel(progress.next)} hast du`}
                         text={progress.next.exam === "Inspektor"
-                            ? "Es fehlt nur noch der Stern vom Inspektor: Er kommt unangekündigt zu einer deiner nächsten fünf Stationen und will mindestens 85 Punkte sehen."
+                            ? `Jetzt zählen deine Restaurants: Es fehlt nur noch ${STAR_RANK_TEXT[progress.index + 1] ?? "ein Sterne-Restaurant"}. Der Inspektor kommt unangekündigt in deine Straße, sobald ein Lokal gut genug läuft.`
                             : `Es fehlt nur noch die ${progress.next.exam}: Deine nächste Regionsprüfung – egal in welcher Welt – wird dazu.`} />}
                     <GearGrid gear={profile.gear} />
                     <Certificates certificates={profile.certificates} />
                     <Milestones items={profile.milestones ?? []} />
                     {profile.rival && <RivalProfile rival={profile.rival} />}
-                    <Guestbook inspections={profile.inspections ?? 0} showInspections={cleared.includes(9)} />
+                    <Guestbook starRanks={cleared.filter((rank) => rank in STAR_RANK_TEXT).length} showStarRanks={cleared.includes(9)} />
                     <Skills skills={profile.skills} />
                     <section className="mt-9">
                         <SectionTitle>Freischaltungen</SectionTitle>

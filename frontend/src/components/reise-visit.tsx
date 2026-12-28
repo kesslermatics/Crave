@@ -359,7 +359,7 @@ const NEWS: Partial<Record<VisitKey, (entry: GuestbookEntry) => string>> = {
 };
 
 /** Alle Gäste, die schon da waren (unbekannte als Silhouette), dazu das Zeitungsarchiv mit Kritiken, Roasts und Plaketten. */
-export function Guestbook({ inspections, showInspections }: { inspections: number; showInspections: boolean }) {
+export function Guestbook({ starRanks, showStarRanks }: { starRanks: number; showStarRanks: boolean }) {
     const [visits, setVisits] = useState<GuestbookEntry[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [open, setOpen] = useState<VisitKey | null>(null);
@@ -379,10 +379,10 @@ export function Guestbook({ inspections, showInspections }: { inspections: numbe
     return <section className="mt-9">
         <SectionTitle icon={<Users size={19} className="text-r-accent" aria-hidden="true" />} aside={visits ? `${byKey.size} von ${keys.length}` : undefined}>Gästebuch</SectionTitle>
         {visits && <XpBar ratio={keys.length ? byKey.size / keys.length : 0} className="mt-3 h-1.5" />}
-        {showInspections && <Notice className="mt-3" color="var(--r-gold)"
-            icon={<span className="flex gap-0.5">{[0, 1, 2].map((index) => <Star key={index} size={15} className={index < inspections ? "fill-r-gold text-r-gold" : "fill-r-line text-r-muted/40"} aria-hidden="true" />)}</span>}
-            title={inspections >= 3 ? "Alle drei Sterne-Inspektionen bestanden" : `${inspections} von 3 Sterne-Inspektionen bestanden`}
-            text={inspections >= 3 ? undefined : "Der Inspektor kommt unangekündigt zu einer deiner nächsten fünf Stationen."} />}
+        {showStarRanks && <Notice className="mt-3" color="var(--r-gold)"
+            icon={<span className="flex gap-0.5">{[0, 1, 2].map((index) => <Star key={index} size={15} className={index < starRanks ? "fill-r-gold text-r-gold" : "fill-r-line text-r-muted/40"} aria-hidden="true" />)}</span>}
+            title={starRanks >= 3 ? "Alle drei Sterne-Ränge verdient" : `${starRanks} von 3 Sterne-Rängen verdient`}
+            text={starRanks >= 3 ? undefined : "Der Inspektor isst in deinen Restaurants: Er kommt unangekündigt, sobald ein Lokal gut genug läuft."} />}
         {error && <p className="mt-2 text-sm text-r-muted">{error}</p>}
         {!visits && !error && <p className="mt-3 flex items-center gap-2 text-sm text-r-muted"><LoaderCircle size={15} className="animate-spin" aria-hidden="true" />Wird geladen …</p>}
         {visits && <>
