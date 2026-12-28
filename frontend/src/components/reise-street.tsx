@@ -101,7 +101,21 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
         notify(`Neuer Rang durch deine Restaurants: ${titles}!`);
     }, [newRanks]); // eslint-disable-line react-hooks/exhaustive-deps -- nur beim neuen Rang
     const letter = street?.restaurants.find((restaurant) => restaurant.inspection && !restaurant.inspection.seen) ?? null;
+    /** Safran für Sterne: Die Fäden fliegen in die Leiste, sobald der Brief zu ist. */
+    const starSaffron = useCallback((amount: number, balance: number) => {
+        const hud = document.querySelector("[data-euro-hud]");
+        saffron.fly(hud ?? { x: window.innerWidth - 60, y: 40 }, amount, balance);
+    }, [saffron]);
+    // Sterne von früher werden einmal nachgezahlt, ohne neuen Brief.
+    const backPay = street?.star_saffron ?? 0;
+    useEffect(() => {
+        if (!backPay || !street) return;
+        starSaffron(backPay, street.saffron);
+        notify(`Für deine Sterne vom Inspektor: +${backPay} Safran.`);
+    }, [backPay]); // eslint-disable-line react-hooks/exhaustive-deps -- nur einmal beim Nachzahlen
     async function letterSeen(id: string) {
+        const reward = letter?.inspection?.saffron ?? 0;
+        if (reward && street) starSaffron(reward, street.saffron);
         try { merge(await reiseApi.inspectionSeen(id)); } catch { load(); }
     }
 
@@ -284,6 +298,7 @@ function StreetScreen({ origin, radius, rank, target, onClose, onCook, onStreet,
                                     <SectionTitle icon={<Plus size={20} className="text-r-gold" aria-hidden="true" />} aside={`${free} ${free === 1 ? "Platz" : "Plätze"} frei`}>Neues Restaurant</SectionTitle>
                                     <p className="mt-1.5 text-sm leading-6 text-r-muted">
                                         Aus einem Drei-Sterne-Gericht wird ein Lokal, das nur dieses Gericht verkauft. Eröffnen kostet {district === "altstadt" ? <Price amount={street.open_price} className="font-semibold text-r-ink" /> : <span className="font-semibold text-r-ink">{euro(4000)}</span>}
+                                        {district === "altstadt" && !street.first && ", jeder weitere Platz mehr"}
                                         {street.first ? <>, dazu gibt es {euro(START_CAPITAL)} Startkapital und den ersten Koch gratis.</> : "."}
                                     </p>
                                     {street.eligible.length

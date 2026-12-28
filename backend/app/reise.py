@@ -195,10 +195,10 @@ SAFFRON_GOLD = 30
 SAFFRON_PERFECT = 50
 SAFFRON_VISIT = 10
 SAFFRON_RAMSAY = 40
-SAFFRON_INSPECTION = 100
+SAFFRON_INSPECTION = 100  # the first 1, 2 and 3 stars from the inspector (restaurant.star_reward)
 PRICES = {
     "joker": 40, "einspruch": 60, "kritik": 80, "icon": 100, "wahrzeichen": 100, "gast": 120, "ramsay": 400,
-    "wunsch": 150, "training": 150, "tausch": 50,
+    "wunsch": 80, "training": 80, "tausch": 50,
 }
 # Map styles: bought once, then free to pick in every world. The star era needs the first star.
 SKINS = {"schatzkarte": 300, "gewuerzroute": 300, "kreidetafel": 300, "winternacht": 300, "sterne": 600}

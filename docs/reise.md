@@ -281,8 +281,8 @@ Technisch: `learn_stages.rival` (Wurf, sein Gericht samt Bild, bestes Ergebnis) 
 Ein Spiel im Spiel (Phase 9): **„Deine Straße“** – eine kleine Straße am Abend, in der deine Restaurants nebeneinander stehen. Jedes entsteht aus einem deiner Lieblingsgerichte und verkauft nur dieses eine. Personal, Kasse und Ausbau laufen wie in einem Aufbauspiel; die Qualität aber kommt aus deinem echten Kochen. Gedacht für einmal am Tag: Kasse leeren, ein, zwei Entscheidungen.
 
 - **Freischaltung:** mit der Gesellenprüfung. Plätze in der Straße: 1 ab Jungkoch, 2 ab Chef de Partie, 3 ab Küchenchef, 4 ab der Meisterprüfung, 5 in der Sterne-Ära.
-- **Welches Gericht:** nur eine Station mit drei Sternen (80+). Holt ein Versuch die drei Sterne, taucht in der Verkostung ein Scout auf und bietet an, damit ein Restaurant zu eröffnen; sonst geht es über einen freien Platz in der Straße. **Eröffnen kostet 300 Safran.** Die KI entwirft das Konzept (Name, Stil, Slogan) und malt die Ladenfront als Ton-Diorama; mit jeder Ausbaustufe wird sie neu gemalt. Beim ersten Restaurant gibt es 300 € Startkapital; der erste Koch jedes Restaurants ist umsonst.
-- **Eigene Kasse in Euro:** Spielgeld nur für die Straße (Personal, Ausbau). Safran bleibt wertvoll und kommt nur über Meilensteine (1.000 / 10.000 / 100.000 € verdient: 30 / 60 / 100 Safran).
+- **Welches Gericht:** nur eine Station mit drei Sternen (80+). Holt ein Versuch die drei Sterne, taucht in der Verkostung ein Scout auf und bietet an, damit ein Restaurant zu eröffnen; sonst geht es über einen freien Platz in der Straße. **Eröffnen kostet Safran, jeder Platz der Altstadt mehr: 300 / 500 / 800 / 1.200 / 1.600** (`OPEN_PRICES`; gezählt werden die belegten Plätze, auch Filialen). Die KI entwirft das Konzept (Name, Stil, Slogan) und malt die Ladenfront als Ton-Diorama; mit jeder Ausbaustufe wird sie neu gemalt. Beim ersten Restaurant gibt es 300 € Startkapital; der erste Koch jedes Restaurants ist umsonst.
+- **Eigene Kasse in Euro:** Spielgeld nur für die Straße (Personal, Ausbau). Safran bleibt wertvoll und kommt nur über die ersten Sterne vom Inspektor, Siege gegen Günthers Läden und Meilensteine (1.000 / 10.000 / 100.000 € verdient: 30 / 60 / 100 Safran).
 - **Die Rechnung pro Stunde:** Gäste = das Kleinste aus Nachfrage (Ruf × Qualität × Preis), Plätzen, Küche, Service und Spülküche. Ohne Servicekraft bringt die Küche nebenbei bis zu 4 Teller pro Stunde selbst raus, ohne Spüler wird nebenbei für bis zu 6 Teller gespült – so verdient ein frisches Imbiss mit seinem Gratis-Koch schon ein wenig. Umsatz minus Wareneinsatz (30 %) minus Löhne landet in der Kasse des Restaurants. Sie füllt sich auch ohne dich, aber höchstens 8 Stunden lang („Die Kasse ist voll“); Leeren lässt die Münzen in die Leiste fliegen. Die App zeigt immer, was gerade bremst („Deine Küche schafft nur 5 Teller pro Stunde“).
 - **Preis:** günstig, fair oder gehoben – teurer bringt mehr pro Teller, aber weniger Gäste und lohnt sich nur bei hoher Qualität.
 - **Personal:** Koch (Teller pro Stunde), Service (Gäste pro Stunde, Trinkgeld) und Spüler (ohne genug Spülküche wird alles langsam). 30 feste Figuren, je 10 pro Rolle, jede mit Namen und Eigenart; dieselbe Person arbeitet nie in zwei Restaurants zugleich. Jeden Tag stellen sich drei vor. Wer bleibt, wird erfahrener (Stufe 1–5) und teurer.
@@ -465,7 +465,7 @@ Safran ist die Währung der Reise (Phase 7). Die Preise sind bewusst hoch, damit
 | Lehrplan der Welt abgeschlossen / Spezialisierung eines Zweigs abgeschlossen | 150 / 100 |
 | Sieg gegen den Rivalen (einmal pro Station) | 20 |
 | Besuch hat ein Urteil gesprochen | 10 (Ramsay 40) |
-| Sterne-Inspektion bestanden | 100 |
+| Zum ersten Mal ein Restaurant mit 1 / 2 / 3 Sternen vom Inspektor | je 100, zusammen höchstens 300 (steht im Brief; Sterne von früher werden nachgezahlt) |
 
 Was vor Phase 7 schon gekocht war, wird einmal nachgezahlt (nach denselben Regeln) und erscheint beim ersten Öffnen als Geschenk zum Einsammeln. Wer Safran bekommt, sieht die Fäden aus der Quelle springen und in die Safran-Leiste fliegen (oben neben Rang und XP, in der Verkostung eine eigene); die Leiste zählt mit jedem Faden hoch. Antippen der Leiste öffnet den Laden.
 
@@ -478,8 +478,8 @@ Was vor Phase 7 schon gekocht war, wird einmal nachgezahlt (nach denselben Regel
 | Zeitungskritik | 80 | Nach einer Verkostung: Der Kritiker schreibt über das Gericht, die Kritik steht im Zeitungsarchiv (einmal pro Versuch) |
 | Welt-Icon / Wahrzeichen neu malen | je 100 | Laden, mit optionalem Wunsch |
 | Gast einladen | 120 (Ramsay 400) | Laden: Gäste, die schon einmal da waren, und immer Ramsay. Er kommt zur nächsten Station, die geöffnet wird (egal welche Welt), wartet dort wie ein angekündigter Besuch und urteilt in der Verkostung |
-| Extra-Wunsch-Station | 150 | Laden: ein Wunsch über die freien hinaus, auch vor der Gesellenprüfung |
-| Trainingsstation | 150 | Laden: eine Extra-Station für eine frei gewählte Fähigkeit, direkt vor der aktuellen Station |
+| Extra-Wunsch-Station | 80 | Laden: ein Wunsch über die freien hinaus, auch vor der Gesellenprüfung |
+| Trainingsstation | 80 | Laden: eine Extra-Station für eine frei gewählte Fähigkeit, direkt vor der aktuellen Station |
 | Station tauschen | 50 | In der Lektion, solange die Station nicht gekocht ist: ein anderes Gericht mit demselben Lernziel, einmal pro Region |
 | Kartenstil | 300 (Sterne-Ära 600, erst mit dem ersten Stern) | Laden: Schatzkarte, Gewürzroute, Kreidetafel, Winternacht, Sterne-Ära – einmal gekauft, in jeder Welt wählbar |
 

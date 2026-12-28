@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/reise/restaurants", tags=["reise"])
 BERLIN = ZoneInfo("Europe/Berlin")
 
-OPEN_PRICE = 300            # Safran to open a restaurant
+OPEN_PRICES = (300, 500, 800, 1_200, 1_600)  # Safran to open a restaurant on the first, second … lot of the Altstadt
 START_CAPITAL = 300         # euro with the first restaurant
 THREE_STARS = reise.STAR_THRESHOLDS[-1]
 CAP_HOURS = 8               # the register fills for at most this long
@@ -168,6 +168,15 @@ def today_key(moment: datetime | None = None) -> str:
 def slots_for(profile: LearnProfile) -> int:
     rank = reise.rank_index(profile.xp, profile.cleared_ranks)
     return SLOTS_BY_RANK[min(rank, len(SLOTS_BY_RANK) - 1)]
+
+
+def open_price(taken: int) -> int:
+    """Safran for the next restaurant in the Altstadt, by how many of its lots are taken."""
+    return OPEN_PRICES[min(taken, len(OPEN_PRICES) - 1)]
+
+
+def altstadt_count(restaurants: list[LearnRestaurant]) -> int:
+    return sum(1 for restaurant in restaurants if (restaurant.district or stadt.ALTSTADT) == stadt.ALTSTADT)
 
 
 def next_slot_rank(profile: LearnProfile) -> int | None:
@@ -693,11 +702,13 @@ async def scout_offer(session: AsyncSession, profile: LearnProfile, stage: Learn
     slots = slots_for(profile)
     if not slots:
         return None
-    taken = await session.scalar(select(func.count()).select_from(LearnRestaurant).where(LearnRestaurant.user_id == profile.user_id)) or 0
+    # Only the Altstadt: the scout offers one of its lots (other districts cost euro).
+    taken = await session.scalar(select(func.count()).select_from(LearnRestaurant).where(
+        LearnRestaurant.user_id == profile.user_id, LearnRestaurant.district == stadt.ALTSTADT)) or 0
     exists = await session.scalar(select(LearnRestaurant.id).where(LearnRestaurant.user_id == profile.user_id, LearnRestaurant.stage_id == stage.id))
     if exists or taken >= slots:
         return None
-    return {"stage_id": str(stage.id), "price": OPEN_PRICE, "free": slots - taken}
+    return {"stage_id": str(stage.id), "price": open_price(taken), "free": slots - taken}
 
 
 # ---------------------------------------------------------------- views
@@ -814,12 +825,15 @@ async def street_view(session: AsyncSession, user: User, background: BackgroundT
     hired = {entry["key"] for restaurant in restaurants for entry in restaurant.staff or []} | imperium.manager_keys(profile)
     state = candidates(dict(profile.restaurant or {}), user.id, hired, [str(restaurant.id) for restaurant in restaurants], moment)
     profile.restaurant = state
+    star_saffron = 0
     if background is not None:
         state = roll_event(state, user.id, restaurants, moment)
         cap, retired = imperium.guenther_cap(profile)
         state = await maybe_guenther(state, user.id, restaurants, moment, background, cap, retired)
         for restaurant in restaurants:
             visit_inspector(restaurant, user.id, moment)
+            state, unannounced = star_reward(profile, state, restaurant)
+            star_saffron += unannounced
     new_ranks = earn_star_ranks(profile, restaurants, moment)
     profile.restaurant = state
     # Phase 11: the managers empty registers, decide events and hire; perks, crowns and titles follow the city.
@@ -829,13 +843,13 @@ async def street_view(session: AsyncSession, user: User, background: BackgroundT
     following = next_slot_rank(profile)
     view = {
         "slots": slots, "next_slot": {"rank": following, "title": reise_rank_title(following)} if following is not None else None,
-        "euro": int(state.get("euro", 0)), "saffron": profile.saffron, "open_price": OPEN_PRICE, "first": not state.get("started"),
+        "euro": int(state.get("euro", 0)), "saffron": profile.saffron, "open_price": open_price(altstadt_count(restaurants)), "first": not state.get("started"),
         "restaurants": [restaurant_view(restaurant, moment) for restaurant in restaurants],
         "eligible": await eligible_dishes(session, user.id, {restaurant.stage_id for restaurant in restaurants}),
         "milestones": [{"euro": euro, "saffron": saffron, "reached": euro in (state.get("milestones") or [])} for euro, saffron in MILESTONES],
         "total": int(state.get("total", 0)),
         "event": event_view(state.get("event"), restaurants), "guenther": guenther_view(state),
-        "star_ranks": star_rank_progress(profile, restaurants, moment), "new_ranks": new_ranks,
+        "star_ranks": star_rank_progress(profile, restaurants, moment), "new_ranks": new_ranks, "star_saffron": star_saffron,
         "districts": city["districts"], "empire": city["summary"],
     }
     await session.commit()
@@ -1202,6 +1216,23 @@ def visit_inspector(restaurant: LearnRestaurant, user_id: str, moment: datetime)
             + (f"{'Ein Stern' if restaurant.michelin == 1 else f'{restaurant.michelin} Sterne'} für {restaurant.name}!" if not reasons else "diesmal kein Stern. " + " ".join(reasons)))
     restaurant.inspection = {"date": moment.isoformat(), "passed": not reasons, "before": before, "after": restaurant.michelin, "plate": visit["plate"],
                              "wait": visit["wait"], "text": text, "seen": False}
+
+
+def star_reward(profile: LearnProfile, state: dict[str, Any], restaurant: LearnRestaurant) -> tuple[dict[str, Any], int]:
+    """The first restaurant to reach one, two and three stars pays Safran, each once per person (at most three times; the
+    old inspections at the stations paid already). The letter shows it; stars from before it paid have no new letter, so
+    their Safran is returned for the app to announce."""
+    paid = int(state.get("stars_paid", (profile.visits or {}).get("passes", 0)))
+    if restaurant.michelin <= paid:
+        return state, 0
+    amount = reise.SAFFRON_INSPECTION * (restaurant.michelin - paid)
+    profile.saffron += amount
+    state = {**state, "stars_paid": restaurant.michelin}
+    letter = restaurant.inspection or {}
+    if letter.get("passed") and not letter.get("seen"):
+        restaurant.inspection = {**letter, "saffron": amount}
+        return state, 0
+    return state, amount
 
 
 def running(restaurant: LearnRestaurant, moment: datetime) -> bool:
@@ -1681,7 +1712,7 @@ async def get_street(background: BackgroundTasks, session: AsyncSession = Depend
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def open_restaurant(request: OpenRequest, background: BackgroundTasks, session: AsyncSession = Depends(get_session), user: User = Depends(get_current_user)) -> dict[str, Any]:
-    """Opens a restaurant with a three-star station: 300 Safran, a free slot; the concept and storefront follow."""
+    """Opens a restaurant with a three-star station: Safran by the lot (OPEN_PRICES), a free slot; the concept and storefront follow."""
     profile = await reise.locked_profile(session, user.id)
     slots = slots_for(profile)
     if not slots:
@@ -1690,7 +1721,7 @@ async def open_restaurant(request: OpenRequest, background: BackgroundTasks, ses
     district = request.district if request.district in stadt.DISTRICT_BY_KEY else stadt.ALTSTADT
     from app import imperium  # the empire builds on this module
     if district == stadt.ALTSTADT:
-        if sum(1 for restaurant in restaurants if (restaurant.district or stadt.ALTSTADT) == stadt.ALTSTADT) >= slots:
+        if altstadt_count(restaurants) >= slots:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="In deiner Straße ist gerade kein Platz frei.")
     else:
         imperium.check_lot(profile, restaurants, district, request.flagship)
@@ -1708,8 +1739,9 @@ async def open_restaurant(request: OpenRequest, background: BackgroundTasks, ses
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Ein Restaurant gibt es nur mit einem Drei-Sterne-Gericht.")
     state = dict(profile.restaurant or {})
     if district == stadt.ALTSTADT:
-        reise.short_of(profile, OPEN_PRICE)
-        profile.saffron -= OPEN_PRICE
+        price = open_price(altstadt_count(restaurants))
+        reise.short_of(profile, price)
+        profile.saffron -= price
         if not state.get("started"):
             state.update(started=True, euro=int(state.get("euro", 0)) + START_CAPITAL)
         profile.restaurant = state

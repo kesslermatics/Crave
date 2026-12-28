@@ -12,7 +12,7 @@ import { Price, SaffronBar, SaffronIcon, useSaffron } from "@/components/reise-s
 import { Coin, Storefront, euro } from "@/components/reise-street-ui";
 
 /**
- * Ein Restaurant eröffnen: Gericht wählen, gedrückt halten (300 Safran), dann die Baustelle, während die KI Name,
+ * Ein Restaurant eröffnen: Gericht wählen, gedrückt halten (Safran je nach Platz), dann die Baustelle, während die KI Name,
  * Schild und Ladenfront macht – und zum Schluss das rote Band, das man selbst durchschneidet.
  */
 

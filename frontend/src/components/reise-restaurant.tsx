@@ -11,7 +11,7 @@ import { reiseApi } from "@/lib/reise-api";
 import { BackButton, Burst, CyclingLine, DiveLayer, HoldButton, MetaLine, Notice, Plate, Point, SectionTitle, ease } from "@/components/reise-ui";
 import { MuskatCameo } from "@/components/reise-muskat";
 import { CHEERS, pick } from "@/lib/muskat";
-import { Price, SaffronBar, useSaffron } from "@/components/reise-saffron";
+import { Price, SaffronBar, SaffronIcon, useSaffron } from "@/components/reise-saffron";
 import { Coin, EuroHud, Pips, ROLE_TONES, StaffPortrait, Storefront, StreetSheet, decimal, euro, hoursText, liveCash, plate, untilText, useEuro, useNow } from "@/components/reise-street-ui";
 import { BranchSection } from "@/components/reise-city";
 
@@ -1143,6 +1143,7 @@ export function InspectionLetter({ name, inspection, onClose }: { name: string; 
                     </div>
                     : <p className="my-4 font-display text-xl">Diesmal kein Stern.</p>}
                 <p className="text-sm leading-6 opacity-85">{inspection.text}</p>
+                {!!inspection.saffron && <p className="mt-3 flex items-center justify-center gap-1.5 text-[15px] font-bold tabular-nums"><SaffronIcon size={17} />+{inspection.saffron} Safran</p>}
             </div>
             <button type="button" onClick={() => { tick(); onClose(); }}
                 className="mt-4 min-h-14 w-full rounded-full bg-r-gold text-[15px] font-bold text-[#2a1a05] shadow-[0_14px_34px_-12px_var(--r-gold)]">{inspection.passed ? "Großartig!" : "Weiter"}</button>

@@ -572,13 +572,13 @@ export const SAFFRON_EARN: { label: string; amount: string }[] = [
     { label: "Gold-Siegel", amount: "30" },
     { label: "Perfekte Region", amount: "50" },
     { label: "Besuch (Ramsay)", amount: "10 (40)" },
-    { label: "Sterne-Inspektion bestanden", amount: "100" },
+    { label: "Erster 1. / 2. / 3. Restaurant-Stern", amount: "je 100" },
     { label: "Lehrplan / Spezialisierung abgeschlossen", amount: "150 / 100" },
     { label: "Sieg gegen den Rivalen", amount: "20" },
 ];
 /** Preise im Laden (gleiche Werte wie PRICES und SKINS in backend/app/reise.py). */
 export const PRICES = {
-    joker: 40, einspruch: 60, kritik: 80, icon: 100, wahrzeichen: 100, gast: 120, ramsay: 400, wunsch: 150, training: 150, tausch: 50,
+    joker: 40, einspruch: 60, kritik: 80, icon: 100, wahrzeichen: 100, gast: 120, ramsay: 400, wunsch: 80, training: 80, tausch: 50,
 } as const;
 export type SkinKey = "schatzkarte" | "gewuerzroute" | "kreidetafel" | "winternacht" | "sterne";
 export const SKINS: { key: SkinKey; name: string; text: string; price: number; rank?: number }[] = [
@@ -687,7 +687,9 @@ export const SUPPLIERS = [
     { name: "Bio-Hof", share: 42, quality: 4, text: "Beste Zutaten vom Hof – vier Punkte mehr." },
     { name: "Spitzenlieferant", share: 50, quality: 6, text: "Was Sterneköche kaufen – sechs Punkte mehr, aber teuer." },
 ];
-export type Inspection = { date: string; passed: boolean; before: number; after: number; plate: number; wait: number; text: string; seen: boolean };
+export type Inspection = { date: string; passed: boolean; before: number; after: number; plate: number; wait: number; text: string; seen: boolean;
+    /** Safran für den ersten 1., 2. oder 3. Stern überhaupt. */
+    saffron?: number };
 /** Die Sterne-Ränge hängen an den Restaurants: der beste Stern-Stand (stars) und so viele gut laufende Lokale (running). */
 export type StarRank = { rank: number; title: string; stars: number; running: number; best: number; count: number; done: boolean };
 /** Was ein Sterne-Rang braucht, in einem Satz (gleiche Werte wie STAR_RANK_NEEDS im Backend). */
@@ -732,6 +734,8 @@ export type Street = {
     opened?: string;
     event: StreetEvent | null; guenther: GuentherShop[];
     star_ranks: StarRank[]; new_ranks: number[];
+    /** Gerade nachgezahlter Safran für Sterne von früher (neue Sterne zeigt der Brief). */
+    star_saffron?: number;
     /** Phase 11: die Viertel der Stadt und der kurze Stand des Imperiums. */
     districts: StreetDistrict[]; empire: EmpireSummary;
 };
