@@ -578,7 +578,7 @@ export const SAFFRON_EARN: { label: string; amount: string }[] = [
 ];
 /** Preise im Laden (gleiche Werte wie PRICES und SKINS in backend/app/reise.py). */
 export const PRICES = {
-    joker: 40, einspruch: 60, kritik: 80, icon: 100, wahrzeichen: 100, gast: 120, ramsay: 400, wunsch: 150, training: 150, tausch: 200,
+    joker: 40, einspruch: 60, kritik: 80, icon: 100, wahrzeichen: 100, gast: 120, ramsay: 400, wunsch: 150, training: 150, tausch: 50,
 } as const;
 export type SkinKey = "schatzkarte" | "gewuerzroute" | "kreidetafel" | "winternacht" | "sterne";
 export const SKINS: { key: SkinKey; name: string; text: string; price: number; rank?: number }[] = [

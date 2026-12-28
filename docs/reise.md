@@ -480,7 +480,7 @@ Was vor Phase 7 schon gekocht war, wird einmal nachgezahlt (nach denselben Regel
 | Gast einladen | 120 (Ramsay 400) | Laden: Gäste, die schon einmal da waren, und immer Ramsay. Er kommt zur nächsten Station, die geöffnet wird (egal welche Welt), wartet dort wie ein angekündigter Besuch und urteilt in der Verkostung |
 | Extra-Wunsch-Station | 150 | Laden: ein Wunsch über die freien hinaus, auch vor der Gesellenprüfung |
 | Trainingsstation | 150 | Laden: eine Extra-Station für eine frei gewählte Fähigkeit, direkt vor der aktuellen Station |
-| Station tauschen | 200 | In der Lektion, solange die Station nicht gekocht ist: ein anderes Gericht mit demselben Lernziel, einmal pro Region |
+| Station tauschen | 50 | In der Lektion, solange die Station nicht gekocht ist: ein anderes Gericht mit demselben Lernziel, einmal pro Region |
 | Kartenstil | 300 (Sterne-Ära 600, erst mit dem ersten Stern) | Laden: Schatzkarte, Gewürzroute, Kreidetafel, Winternacht, Sterne-Ära – einmal gekauft, in jeder Welt wählbar |
 
 Bewusst nicht im Laden: Prüfungen überspringen oder Sterne kaufen.

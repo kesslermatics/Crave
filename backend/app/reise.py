@@ -198,7 +198,7 @@ SAFFRON_RAMSAY = 40
 SAFFRON_INSPECTION = 100
 PRICES = {
     "joker": 40, "einspruch": 60, "kritik": 80, "icon": 100, "wahrzeichen": 100, "gast": 120, "ramsay": 400,
-    "wunsch": 150, "training": 150, "tausch": 200,
+    "wunsch": 150, "training": 150, "tausch": 50,
 }
 # Map styles: bought once, then free to pick in every world. The star era needs the first star.
 SKINS = {"schatzkarte": 300, "gewuerzroute": 300, "kreidetafel": 300, "winternacht": 300, "sterne": 600}
